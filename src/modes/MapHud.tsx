@@ -5,6 +5,7 @@
  * Fog of discovery: unvisited regions show as grey "?" until entered.
  */
 import { useEffect, useRef, useState } from 'react';
+import { ArrowLeft, Map as MapIcon } from 'lucide-react';
 import { DISTRICTS } from '../lib/rules';
 import { GATE_SITE, MAIN_ISLE, REGIONS } from '../lib/regions';
 
@@ -139,13 +140,14 @@ export function Radar(props: RadarProps): React.JSX.Element {
         aria-label={props.lang === 'tr' ? 'Harita' : 'الخريطة'}>
         <canvas ref={ref} width={128} height={128} />
       </button>
-      <button type="button" className="world-radar-zoom"
-        data-testid="world-radar-zoom" onClick={props.onToggleZoom}>
-        {zoom <= 60 ? '＋' : '－'}
-      </button>
       <div className="world-radar-caption" data-testid="world-radar-caption">
         {props.caption}
       </div>
+      <button type="button" className="world-radar-zoom"
+        data-testid="world-radar-zoom" onClick={props.onToggleZoom}
+        aria-label={props.lang === 'tr' ? 'Yakınlaştır' : 'تكبير'}>
+        {zoom <= 60 ? '+' : '−'}
+      </button>
     </div>
   );
 }
@@ -247,9 +249,15 @@ export function FullMap(props: FullMapProps): React.JSX.Element {
     ctx.fillText('⛩️', px(GATE_SITE.x), pz(GATE_SITE.z));
     ctx.fillStyle = '#ffd166';
     ctx.font = `bold ${S / 30}px sans-serif`;
-    ctx.fillText('GATE', px(GATE_SITE.x), pz(GATE_SITE.z) + S / 24);
-    ctx.fillText(tr ? 'SINAV KITASI' : 'قارة الامتحان',
-      px(290), pz(0));
+    ctx.fillText('GATE', px(GATE_SITE.x), pz(GATE_SITE.z) - S / 20);
+    ctx.font = `bold ${S / 34}px sans-serif`;
+    if (tr) {
+      ctx.fillText('SINAV', px(290), pz(-14));
+      ctx.fillText('KITASI', px(290), pz(14));
+    } else {
+      ctx.fillText('قارة', px(290), pz(-14));
+      ctx.fillText('الامتحان', px(290), pz(14));
+    }
     if (props.waypoint) {
       ctx.font = `${S / 20}px sans-serif`;
       ctx.fillText('📍', px(props.waypoint.x), pz(props.waypoint.z));
@@ -297,12 +305,12 @@ export function FullMap(props: FullMapProps): React.JSX.Element {
   return (
     <div className="world-fullmap" data-testid="world-fullmap">
       <div className="world-fullmap-head">
-        <strong>🗺️ {tr ? 'Harita' : 'الخريطة'}</strong>
+        <strong><MapIcon size={18} /> {tr ? 'Harita' : 'الخريطة'}</strong>
         <span>{tr
           ? 'Dokun: işaret koy · Bölgeye hızlı git'
           : 'المس: ضع علامة · سافر بسرعة إلى منطقة'}</span>
         <button type="button" data-testid="world-fullmap-close"
-          onClick={props.onClose}>⬅ {tr ? 'Oyuna Dön' : 'عودة إلى اللعبة'}</button>
+          onClick={props.onClose}><ArrowLeft size={17} /> {tr ? 'Oyuna Dön' : 'عودة إلى اللعبة'}</button>
       </div>
       <canvas ref={ref} width={640} height={640} onClick={onTap}
         onPointerDown={onPointerDown} onPointerMove={onPointerMove}
@@ -319,12 +327,12 @@ export function FullMap(props: FullMapProps): React.JSX.Element {
         <span>{tr ? 'Kesikli çizgi: yön' : 'الخط المتقطع: اتجاه فقط'}</span>
         <button type="button" data-testid="fullmap-zoom-in"
           onClick={() => setView((v) => ({
-            ...v, scale: Math.min(3, v.scale * 1.35) }))}>＋</button>
+            ...v, scale: Math.min(3, v.scale * 1.35) }))}>+</button>
         <button type="button" data-testid="fullmap-zoom-out"
           onClick={() => setView((v) => ({
             ...v, scale: Math.max(1, v.scale / 1.35),
             ox: v.scale / 1.35 <= 1 ? 0 : v.ox,
-            oy: v.scale / 1.35 <= 1 ? 0 : v.oy }))}>－</button>
+            oy: v.scale / 1.35 <= 1 ? 0 : v.oy }))}>−</button>
       </div>
       <div className="world-fullmap-travel">
         {REGIONS.map((r) => (

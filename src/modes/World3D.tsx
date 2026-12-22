@@ -2,8 +2,9 @@ import {
   useCallback, useEffect, useMemo, useRef, useState,
 } from 'react';
 import {
-  BookOpen, CloudRain, Hammer, Info, PawPrint, ScrollText, ShoppingBag,
-  Sparkles, Sun, Swords, X,
+  ArrowLeft, BookOpen, CloudRain, Hammer, Info, Languages, LayoutGrid,
+  ChevronsUp, Moon, PawPrint, ScrollText, ShoppingBag, Sparkles, Sun,
+  Swords, X,
 } from 'lucide-react';
 import {
   DISTRICTS, FAMILY_COLOR, LESSON_CITIES, RULES, RULE_BY_ID,
@@ -77,6 +78,7 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
   const world = useGame((s) => s.world);
   const lastWorldEvents = useGame((s) => s.lastWorldEvents);
   const go = useGame((s) => s.go);
+  const setLang = useGame((s) => s.setLang);
   const refreshWorld = useGame((s) => s.refreshWorld);
   const craftWorldBuilding = useGame((s) => s.craftWorldBuilding);
   const upgradeWorldBuilding = useGame((s) => s.upgradeWorldBuilding);
@@ -110,6 +112,7 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
   const [toastQueue, setToastQueue] = useState<string[]>([]);
   const [rain, setRain] = useState(false);
   const [panel, setPanel] = useState<Panel | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [placing, setPlacing] = useState<BuildingId | null>(null);
   const [examWave, setExamWave] = useState<ExamWave | null>(null);
   const [seaDeniedAt, setSeaDeniedAt] = useState(0);
@@ -120,12 +123,12 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
   const layout = useMemo(() => buildLayout(), []);
 
   const showToast = useCallback((msg: string) => {
-    setToastQueue((q) => [...q.slice(-4), msg]);
+    setToastQueue((q) => (q.includes(msg) ? q : [...q.slice(-2), msg]));
   }, []);
   useEffect(() => {
     if (toastQueue.length === 0) return;
     const timer = window.setTimeout(
-      () => setToastQueue((q) => q.slice(1)), 3400);
+      () => setToastQueue((q) => q.slice(1)), 2600);
     return () => window.clearTimeout(timer);
   }, [toastQueue]);
 
@@ -452,6 +455,28 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
   // ---- virtual joystick ----
   const joyRef = useRef<HTMLDivElement>(null);
   const [knob, setKnob] = useState({ x: 0, y: 0 });
+  const [sprinting, setSprinting] = useState(false);
+  const sprintRef = useRef(false);
+  // Engine sprint/jump: prefer a direct API when the engine exposes
+  // one, else the keys it already listens to (Shift = sprint).
+  const setSprint = useCallback((on: boolean) => {
+    if (sprintRef.current === on) return;
+    sprintRef.current = on;
+    setSprinting(on);
+    const eng = engineRef.current as unknown as
+      { setSprint?: (v: boolean) => void } | null;
+    if (eng?.setSprint) eng.setSprint(on);
+    else window.dispatchEvent(new KeyboardEvent(
+      on ? 'keydown' : 'keyup', { key: 'Shift' }));
+  }, []);
+  const jump = useCallback(() => {
+    const eng = engineRef.current as unknown as
+      { jump?: () => void } | null;
+    if (eng?.jump) { eng.jump(); return; }
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: ' ' }));
+    window.setTimeout(() => window.dispatchEvent(
+      new KeyboardEvent('keyup', { key: ' ' })), 120);
+  }, []);
   const joyPointer = useRef<number | null>(null);
   const joyMove = (e: React.PointerEvent) => {
     const el = joyRef.current;
@@ -463,18 +488,22 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
     let dy = (e.clientY - cy) / (rect.height / 2);
     const mag = Math.hypot(dx, dy);
     if (mag > 1) { dx /= mag; dy /= mag; }
+    // Push the stick to its rim to run (Palworld/mobile grammar).
+    setSprint(mag > 0.92);
     setKnob({ x: dx * 34, y: dy * 34 });
     engineRef.current?.setMoveInput(dx, -dy);
   };
   const joyEnd = (e: React.PointerEvent) => {
     if (joyPointer.current !== e.pointerId) return;
     joyPointer.current = null;
+    setSprint(false);
     setKnob({ x: 0, y: 0 });
     engineRef.current?.setMoveInput(0, 0);
   };
 
   const startEncounter = useCallback((typeId: EncounterTypeId) => {
     setPanel(null);
+    setMenuOpen(false);
     setEncounter(typeId);
     engineRef.current?.setFrozen(true);
     void engineRef.current?.showFigures(ENCOUNTER_BY_ID[typeId].figureKeys);
@@ -487,6 +516,7 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
   // Far-continent exam wave: next unclaimed wave, enemy GLBs in-world.
   const startExamWave = useCallback(() => {
     setPanel(null);
+    setMenuOpen(false);
     setExamWave(nextWave);
     engineRef.current?.setFrozen(true);
     const kinds = [...new Set(nextWave.enemies.map((e) => e.kind))];
@@ -510,6 +540,7 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
     }
     const war = buildFinalWar();
     setPanel(null);
+    setMenuOpen(false);
     setExamWave(war);
     engineRef.current?.setFrozen(true);
     const kinds = [...new Set(war.enemies.map((e) => e.kind))];
@@ -705,19 +736,15 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
     </span>
   );
 
-  if (failed) {
-    return <p className="world-failed" data-testid="world-failed">{t(lang, 'worldNoWebgl')}</p>;
-  }
-
   const tabs: {
-    id: Panel; icon: typeof Hammer; label: StringKey; short: string;
+    id: Panel; icon: typeof Hammer; label: StringKey;
   }[] = [
-    { id: 'build', icon: Hammer, label: 'worldBuild', short: tr ? 'İnşa' : 'بناء' },
-    { id: 'quests', icon: ScrollText, label: 'worldQuests', short: tr ? 'Görev' : 'مهام' },
-    { id: 'creatures', icon: PawPrint, label: 'worldCreatures', short: tr ? 'Yaratık' : 'مخلوق' },
-    { id: 'story', icon: BookOpen, label: 'worldStory', short: tr ? 'Hikâye' : 'قصة' },
-    { id: 'shop', icon: ShoppingBag, label: 'shopTitle', short: tr ? 'Pazar' : 'سوق' },
-    { id: 'credits', icon: Info, label: 'worldCredits', short: tr ? 'Kredi' : 'فضل' },
+    { id: 'build', icon: Hammer, label: 'worldBuild' },
+    { id: 'quests', icon: ScrollText, label: 'worldQuests' },
+    { id: 'creatures', icon: PawPrint, label: 'worldCreatures' },
+    { id: 'story', icon: BookOpen, label: 'worldStory' },
+    { id: 'shop', icon: ShoppingBag, label: 'shopTitle' },
+    { id: 'credits', icon: Info, label: 'worldCredits' },
   ];
 
   const region = stats?.region ?? 'first-map';
@@ -770,6 +797,41 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
       + 360) % 360)
     : null;
 
+  const overlayOpen = menuOpen || panel !== null || encounter !== null
+    || examWave !== null || fullMapOpen;
+  const objectiveKey = region === 'continent'
+    ? 'objectiveContinent' : 'objectiveGate';
+  // Weekly event + objective changes surface as one toast, not a card.
+  const weeklyToastShown = useRef(false);
+  useEffect(() => {
+    if (weeklyToastShown.current) return;
+    weeklyToastShown.current = true;
+    const timer = window.setTimeout(() => {
+      setToastQueue((q) => (q.length > 0 ? q : [...q,
+        `🎪 ${t(lang, 'worldEvent')}: ${tr ? event.nameTr : event.nameAr}`]));
+    }, 1600);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const prevObjective = useRef(objectiveKey);
+  useEffect(() => {
+    if (prevObjective.current === objectiveKey) return;
+    prevObjective.current = objectiveKey;
+    showToast(`🎯 ${t(lang, objectiveKey)}`);
+  }, [objectiveKey, lang, showToast]);
+  const nightToastShown = useRef(false);
+  useEffect(() => {
+    if (night.threat === 'danger' && isDusk && !nightToastShown.current) {
+      nightToastShown.current = true;
+      showToast(`👹 ${t(lang, 'worldNightDanger')} (${
+        night.unreviewedDue.length})`);
+    }
+    if (night.threat !== 'danger') nightToastShown.current = false;
+  }, [night.threat, night.unreviewedDue.length, isDusk, lang, showToast]);
+
+  if (failed) {
+    return <p className="world-failed" data-testid="world-failed">{t(lang, 'worldNoWebgl')}</p>;
+  }
   return (
     <div className="world-wrap" data-testid="world-wrap"
       data-region={region} data-sea-gate={gate.canCross ? 'open' : 'closed'}
@@ -777,159 +839,144 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
       data-black-stones={blackStones}
       data-gate-open={gateOpen ? '1' : '0'}>
       <div className="world-host" ref={hostRef} />
-      <div className="world-hud world-hud-top">
-        <span className="world-pill" data-testid="world-power">
-          ⚡ {t(lang, 'level')} {power.level} · {power.xp}/{power.maxXp} XP
-        </span>
-        <span className="world-pill" data-testid="world-region">
-          {region === 'continent' ? '⚔️' : region === 'island' ? '🏝️'
-            : region === 'sea' ? '🌊' : '🗺️'} {t(lang, regionKey)}
-        </span>
-        <span className="world-pill" data-testid="world-clock">
-          {isNight ? '🌙' : '☀️'} {clock}
-        </span>
-        <span className="world-pill" data-testid="world-companions">
-          🐾 {capturedCount}
-        </span>
-        <span className="world-pill" data-testid="world-materials">
-          🧰 {materialTotal}
-        </span>
-        <span className="world-pill" data-testid="world-tokens">
-          🪙 {world.economy.tokens}
-        </span>
-        <span className="world-pill" data-testid="world-stones">
-          ⚫ {blackStones}/{BLACK_STONES_REQUIRED}
-        </span>
-        <span className="world-pill" data-testid="world-current-region">
-          {currentRegion
-            ? `${currentRegion.n}/15 ${tr
-              ? currentRegion.nameTr : currentRegion.nameAr}`
-            : `🏝️ ${t(lang, 'mainIsle')}`}
-        </span>
-        {mountItem && stats && (
-          <span className="world-pill" data-testid="world-stamina">
-            {mountItem.icon} {t(lang, 'worldStamina')} {
-              Math.round(stats.stamina * 100)}%
-          </span>
-        )}
-      </div>
 
-      <div className="world-powerbar" data-testid="world-sea-progress">
-        <div className="world-powerbar-track">
-          <div style={{ width: `${Math.round(power.fraction * 100)}%` }} />
+      {/* Always-on HUD only: back, vitals, compass, radar, joystick,
+          one menu button + contextual chip. Hidden under any overlay. */}
+      <div className={overlayOpen || placing
+        ? 'world-hud-layer hud-hidden' : 'world-hud-layer'}>
+        <button type="button" className="world-back" data-testid="world-back"
+          aria-label={t(lang, 'back')} onClick={() => go('home')}>
+          <ArrowLeft size={20} />
+        </button>
+        <div className="world-vitals" data-testid="world-power">
+          <span className="world-level-badge">
+            <small>{tr ? 'SEVİYE' : 'المستوى'}</small>
+            <strong>{power.level}</strong>
+          </span>
+          <span className="world-vitals-main">
+            <span className="world-xp-text">
+              ⚡ {power.xp}/{power.maxXp} XP
+            </span>
+            <span className="world-xp-bar">
+              <div style={{ width: `${Math.round(power.fraction * 100)}%` }} />
+            </span>
+            <span className="world-sea-line" data-testid="world-sea-progress">
+              🌊 {power.masteredCount}/{power.seaMasteredRequired}
+              {gate.canCross ? ' ✅' : ''}
+            </span>
+            {mountItem && stats && (
+              <span className="world-stamina-line" data-testid="world-stamina">
+                {mountItem.icon} {Math.round(stats.stamina * 100)}%
+              </span>
+            )}
+            {power.decay > 0 && (
+              <span className="world-decay" data-testid="world-decay">
+                ⚠️ -{power.decay} XP
+              </span>
+            )}
+          </span>
+          <span className="world-vitals-side">
+            <span data-testid="world-tokens">🪙 {world.economy.tokens}</span>
+            <span data-testid="world-stones">
+              ⚫ {blackStones}/{BLACK_STONES_REQUIRED}
+            </span>
+          </span>
         </div>
-        <span>
-          🌊 {t(lang, 'powerSeaGoal')}: {power.masteredCount}/
-          {power.seaMasteredRequired} {t(lang, 'powerMastered')}
-          {' · '}⚡{power.xp}/{power.seaXpRequired}
-          {gate.canCross ? ' ✅' : ''}
-        </span>
-        {stats && (
-          <span className="world-pill-dim" data-testid="world-stats">
-            {stats.fps}fps · {stats.drawCalls}dc · {stats.glbModels}glb
-          </span>
+        {isDusk && night.threat === 'danger' && (
+          <div className="world-night-chip" data-testid="world-night">
+            👹 {night.unreviewedDue.length}
+          </div>
         )}
-        {power.decay > 0 && (
-          <span className="world-decay" data-testid="world-decay">
-            ⚠️ {t(lang, 'powerDecay')}: -{power.decay} XP · {
-              revenge.revengeCount} {t(lang, 'powerRevenge')}
-          </span>
+        <CompassStrip heading={stats?.heading ?? Math.PI}
+          objectiveBearing={objectiveBearing} lang={lang} />
+        <Radar heroX={stats?.heroX ?? 0} heroZ={stats?.heroZ ?? 0}
+          heading={stats?.heading ?? Math.PI}
+          visited={visitedRegions} waypoint={waypoint}
+          objective={objectiveTarget}
+          caption={objectiveTarget
+            ? `${waypoint ? '📍' : '⚔️'} ${Math.round(Math.hypot(
+              objectiveTarget.x - (stats?.heroX ?? 0),
+              objectiveTarget.z - (stats?.heroZ ?? 0)))}m`
+            : region === 'sea' ? '🌊'
+              : region === 'continent' ? '⚔️'
+                : (currentRegion
+                  ? `${currentRegion.n}/15`
+                  : (tr ? 'Ana Ada' : 'الجزيرة الرئيسية'))}
+          zoom={radarZoom} lang={lang}
+          onToggleZoom={() => setRadarZoom((z) => (z <= 60 ? 110 : 45))}
+          onOpenMap={() => setFullMapOpen(true)} />
+        {!overlayOpen && toastQueue[0] && (
+          <div className="world-toast" data-testid="world-toast">
+            {toastQueue[0]}
+          </div>
         )}
-      </div>
-      <CompassStrip heading={stats?.heading ?? Math.PI}
-        objectiveBearing={objectiveBearing} lang={lang} />
-      <Radar heroX={stats?.heroX ?? 0} heroZ={stats?.heroZ ?? 0}
-        heading={stats?.heading ?? Math.PI}
-        visited={visitedRegions} waypoint={waypoint}
-        objective={objectiveTarget}
-        caption={objectiveTarget
-          ? `${waypoint ? '📍' : '⚔️'} ${Math.round(Math.hypot(
-            objectiveTarget.x - (stats?.heroX ?? 0),
-            objectiveTarget.z - (stats?.heroZ ?? 0)))}m`
-          : (currentRegion
-            ? `${currentRegion.n}/15`
-            : (tr ? 'Ana Ada' : 'الجزيرة الرئيسية'))}
-        zoom={radarZoom} lang={lang}
-        onToggleZoom={() => setRadarZoom((z) => (z <= 60 ? 110 : 45))}
-        onOpenMap={() => setFullMapOpen(true)} />
-      <div className="world-objective" data-testid="world-objective">
-        🎯 {t(lang, region === 'continent'
-          ? 'objectiveContinent' : 'objectiveGate')}
-      </div>
-
-      <div className="world-tabs" role="tablist">
-        {tabs.map(({ id, icon: Icon, short }) => (
-          <button key={id} type="button" role="tab"
-            aria-selected={panel === id}
-            className={panel === id ? 'world-tab active' : 'world-tab'}
-            data-testid={id === 'build' ? 'world-build' : `world-tab-${id}`}
-            onClick={() => setPanel(panel === id ? null : id)}>
-            <Icon size={20} />
-            <span>{short}</span>
+        <div className="world-bottom-end">
+          {stats?.sailing ? (
+            <span className="world-context-pill" data-testid="world-sailing">
+              ⛵ {tr ? 'Yelken' : 'إبحار'}
+            </span>
+          ) : region === 'sea' ? (
+            <span className="world-context-pill" data-testid="world-swimming">
+              🏊 {tr ? 'Yüzme' : 'سباحة'}
+            </span>
+          ) : mountItem ? (
+            <span className="world-context-pill" data-testid="world-riding">
+              {mountItem.icon} {tr ? mountItem.nameTr : mountItem.nameAr}
+            </span>
+          ) : null}
+          {prox.poiId ? (
+            <button type="button" className="world-chip"
+              data-testid="world-interact"
+              onClick={() => engineRef.current?.interact()}>
+              <Sparkles size={19} />
+              {claimedPois.has(prox.poiId) ? '✅ ' : ''}
+              {prox.poiDistrictId === 'continent'
+                ? t(lang, 'examTitle') : t(lang, 'worldInteract')}
+            </button>
+          ) : nearGate ? (
+            <button type="button" className="world-chip"
+              data-testid="world-gate-button"
+              onClick={() => setPanel('gate')}>
+              ⛩️ {t(lang, 'gateTitle')}
+              <small>⚫ {blackStones}/{BLACK_STONES_REQUIRED}</small>
+            </button>
+          ) : nearDistrict ? (
+            <button type="button" className="world-chip"
+              data-testid="world-near"
+              style={{ borderColor: nearDistrict.color }}
+              onClick={() => setPanel('city')}>
+              {nearState?.mystery === 'unknown'
+                ? `❓ ${t(lang, 'worldDistrictUnknown')}`
+                : `${nearDistrict.icon} ${
+                  tr ? nearDistrict.nameTr : nearDistrict.nameAr}`}
+              {nearState && !nearState.unlocked ? ' 🔒' : ''}
+              {nearState && (
+                <small>
+                  {nearState.mastered}/{nearState.total}
+                  {LESSON_CITIES[nearDistrict.id]
+                    ? ` · ${LESSON_CITIES[nearDistrict.id]?.mayorIcon} ${
+                      tr ? LESSON_CITIES[nearDistrict.id]?.mayorTr
+                        : LESSON_CITIES[nearDistrict.id]?.mayorAr}`
+                    : ''}
+                </small>
+              )}
+            </button>
+          ) : null}
+          <button type="button" className="world-jump-btn"
+            data-testid="world-jump"
+            aria-label={tr ? 'Zıpla' : 'اقفز'}
+            onPointerDown={(e) => { e.preventDefault(); jump(); }}>
+            <ChevronsUp size={26} />
           </button>
-        ))}
-      </div>
-
-      <div className="world-weekly" data-testid="world-weekly">
-        🎪 {t(lang, 'worldEvent')}: <strong>{tr ? event.nameTr : event.nameAr}</strong>
-        {' — '}{tr ? event.descTr : event.descAr}
-      </div>
-      {(isDusk || night.threat === 'danger') && (
-        <div className={`world-night ${night.threat}`} data-testid="world-night">
-          {night.threat === 'safe'
-            ? `🌙 ${t(lang, 'worldNightSafe')}`
-            : night.threat === 'danger'
-              ? `👹 ${t(lang, 'worldNightDanger')} (${night.unreviewedDue.length})`
-              : `🌆 ${t(lang, 'worldNightUneasy')} (${night.unreviewedDue.length})`}
+          <button type="button" className="world-menu-btn"
+            data-testid="world-menu-btn" aria-label={tr ? 'Menü' : 'القائمة'}
+            onClick={() => setMenuOpen(true)}>
+            <LayoutGrid size={26} />
+          </button>
         </div>
-      )}
-
-      {nearDistrict && !prox.poiId && (
-        <button type="button" className="world-banner world-banner-btn"
-          data-testid="world-near"
-          style={{ borderColor: nearDistrict.color }}
-          onClick={() => setPanel(panel === 'city' ? null : 'city')}>
-          {nearState?.mystery === 'unknown'
-            ? `❓ ${t(lang, 'worldDistrictUnknown')}`
-            : `${nearDistrict.icon} ${tr ? nearDistrict.nameTr : nearDistrict.nameAr}`}
-          {nearState && !nearState.unlocked ? ' 🔒' : ''}
-          {nearState?.gateOpen ? ` · ${t(lang, 'worldGateOpen')}` : ''}
-          {nearState
-            ? ` · ${nearState.mastered}/${nearState.total} ${t(lang, 'worldMasteredOf')}`
-            : ''}
-          {LESSON_CITIES[nearDistrict.id] && (
-            <small>
-              {LESSON_CITIES[nearDistrict.id]?.mayorIcon} {
-                tr ? LESSON_CITIES[nearDistrict.id]?.mayorTr
-                  : LESSON_CITIES[nearDistrict.id]?.mayorAr}
-            </small>
-          )}
-        </button>
-      )}
-      {nearGate && !panel && (
-        <button type="button" className="world-banner world-banner-btn"
-          data-testid="world-gate-button"
-          onClick={() => setPanel('gate')}>
-          ⛩️ {t(lang, 'gateTitle')} · ⚫ {blackStones}/
-          {BLACK_STONES_REQUIRED}
-        </button>
-      )}
-      {toastQueue[0] && (
-        <div className="world-toast" data-testid="world-toast">{toastQueue[0]}</div>
-      )}
-
-      <div className="world-tools">
-        <button type="button" className="world-tool" aria-pressed={rain}
-          data-testid="world-rain" onClick={() => setRain((r) => !r)}>
-          <CloudRain size={18} /> {t(lang, 'worldRain')}
-        </button>
-        <button type="button" className="world-tool" data-testid="world-daynight"
-          onClick={() => engineRef.current?.setTimeOfDay(isNight ? 0.38 : 0.9)}>
-          <Sun size={18} /> {t(lang, isNight ? 'worldDay' : 'worldNight')}
-        </button>
       </div>
 
-      {placing && (
+      {placing && !overlayOpen && (
         <div className="world-buildbar" data-testid="world-buildbar">
           <span>{BUILDING_BY_ID[placing].icon} {t(lang, 'worldPlaceHint')}</span>
           <button type="button" className="world-place" data-testid="world-place"
@@ -954,10 +1001,154 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
           </button>
         </div>
       )}
+      {!overlayOpen && (
+        <div
+          className={`world-joystick${
+            knob.x !== 0 || knob.y !== 0 ? ' active' : ''}${
+            sprinting ? ' sprinting' : ''}`}
+          style={{ zIndex: 6 }}
+          ref={joyRef} data-testid="world-joystick"
+          data-sprint={sprinting ? '1' : '0'}
+          role="application" aria-label="joystick"
+          onPointerDown={(e) => {
+            joyPointer.current = e.pointerId;
+            (e.target as HTMLElement).setPointerCapture(e.pointerId);
+            joyMove(e);
+          }}
+          onPointerMove={joyMove}
+          onPointerUp={joyEnd}
+          onPointerCancel={joyEnd}
+        >
+          <div className="world-knob"
+            style={{ transform: `translate(${knob.x}px, ${knob.y}px)` }} />
+        </div>
+      )}
+
+      {menuOpen && !panel && (
+        <section className="world-sheet" data-testid="world-menu">
+          <div className="world-sheet-inner">
+            <header className="world-sheet-head">
+              <strong>🌍 {t(lang, 'worldTitle')}</strong>
+              <button type="button" className="world-icon-btn"
+                aria-label={t(lang, 'worldClose')}
+                data-testid="world-menu-close"
+                onClick={() => setMenuOpen(false)}>
+                <X size={20} />
+              </button>
+            </header>
+            <div className="menu-status">
+              <div className="menu-status-grid">
+                <span className="menu-stat" data-testid="world-clock">
+                  {isNight ? <Moon size={17} /> : <Sun size={17} />}
+                  <strong>{clock}</strong>
+                </span>
+                <span className="menu-stat" data-testid="world-companions">
+                  <PawPrint size={17} />
+                  <strong>{capturedCount}</strong>
+                </span>
+                <span className="menu-stat" data-testid="world-materials">
+                  <span>🧰</span>
+                  <strong>{materialTotal}</strong>
+                </span>
+              </div>
+              <p className="menu-line" data-testid="world-region">
+                {region === 'continent' ? '⚔️' : region === 'island' ? '🏝️'
+                  : region === 'sea' ? '🌊' : '🗺️'} {t(lang, regionKey)}
+                <span className="dim" data-testid="world-current-region">
+                  {' · '}{currentRegion
+                    ? `${currentRegion.n}/15 ${tr
+                      ? currentRegion.nameTr : currentRegion.nameAr}`
+                    : `🏝️ ${t(lang, 'mainIsle')}`}
+                </span>
+              </p>
+              <p className="menu-line" data-testid="world-sea-goal">
+                🌊 {t(lang, 'powerSeaGoal')}: {power.masteredCount}/
+                {power.seaMasteredRequired} {t(lang, 'powerMastered')}
+                {' · '}⚡{power.xp}/{power.seaXpRequired}
+                {gate.canCross ? ' ✅' : ''}
+              </p>
+              <div className="world-progress">
+                <div style={{ width: `${Math.round(power.fraction * 100)}%` }} />
+              </div>
+              <p className="menu-line" data-testid="world-objective">
+                🎯 {t(lang, objectiveKey)}
+              </p>
+              <p className="menu-line" data-testid="world-weekly">
+                🎪 {t(lang, 'worldEvent')}:{' '}
+                <strong>{tr ? event.nameTr : event.nameAr}</strong>
+                <span className="dim">
+                  {' — '}{tr ? event.descTr : event.descAr}
+                </span>
+              </p>
+              {(isDusk || night.threat === 'danger') && (
+                <p className="menu-line" data-testid="world-night-menu">
+                  {night.threat === 'safe'
+                    ? `🌙 ${t(lang, 'worldNightSafe')}`
+                    : night.threat === 'danger'
+                      ? `👹 ${t(lang, 'worldNightDanger')} (${night.unreviewedDue.length})`
+                      : `🌆 ${t(lang, 'worldNightUneasy')} (${night.unreviewedDue.length})`}
+                </p>
+              )}
+              {power.decay > 0 && (
+                <p className="menu-line" data-testid="world-decay-menu">
+                  ⚠️ {t(lang, 'powerDecay')}: -{power.decay} XP · {
+                    revenge.revengeCount} {t(lang, 'powerRevenge')}
+                </p>
+              )}
+            </div>
+            <div className="menu-grid" role="tablist">
+              {tabs.map(({ id, icon: Icon, label }) => (
+                <button key={id} type="button" role="tab"
+                  aria-selected={panel === id} className="menu-tile"
+                  data-testid={id === 'build' ? 'world-build' : `world-tab-${id}`}
+                  onClick={() => { setMenuOpen(false); setPanel(id); }}>
+                  <Icon size={30} />
+                  <span>{t(lang, label)}</span>
+                </button>
+              ))}
+            </div>
+            <div className="menu-toggles">
+              <button type="button" className="world-tool" aria-pressed={rain}
+                data-testid="world-rain" onClick={() => setRain((r) => !r)}>
+                <CloudRain size={18} /> {t(lang, 'worldRain')}
+              </button>
+              <button type="button" className="world-tool"
+                data-testid="world-daynight"
+                onClick={() => engineRef.current?.setTimeOfDay(isNight ? 0.38 : 0.9)}>
+                {isNight ? <Sun size={18} /> : <Moon size={18} />}{' '}
+                {t(lang, isNight ? 'worldDay' : 'worldNight')}
+              </button>
+              <button type="button" className="world-tool"
+                data-testid="lang-toggle" aria-pressed={lang === 'ar'}
+                onClick={() => setLang(lang === 'tr' ? 'ar' : 'tr')}>
+                <Languages size={18} /> {lang === 'tr' ? 'عربي' : 'TR'}
+              </button>
+            </div>
+            <p className="world-note">{t(lang, 'worldHint')}</p>
+            <p className="world-note">
+              {tr
+                ? 'Kumandayı kenara it: koş · ⬆ düğmesi: zıpla'
+                : 'ادفع عصا التحكم إلى الحافة: اركض · زر ⬆: اقفز'}
+            </p>
+            {stats && (
+              <p className="menu-stats-footer" data-testid="world-stats">
+                {stats.fps}fps · {stats.drawCalls}dc · {stats.glbModels}glb
+              </p>
+            )}
+          </div>
+        </section>
+      )}
 
       {panel && (
-        <section className="world-panel" data-testid="world-panel">
-          <header className="world-panel-head">
+        <section className="world-sheet" data-testid="world-panel">
+          <div className="world-sheet-inner">
+          <header className="world-sheet-head">
+            <button type="button" className="world-icon-btn flip-rtl"
+              aria-label={tr ? 'Menü' : 'القائمة'}
+              data-testid="world-panel-menu"
+              onClick={() => { setPanel(null); setMenuOpen(true); }}>
+              <ArrowLeft size={20} />
+            </button>
             <strong>
               {panel === 'city'
                 ? `${nearDistrict?.icon ?? '🏙️'} ${
@@ -965,9 +1156,10 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
                 : panel === 'gate' ? `⛩️ ${t(lang, 'gateTitle')}`
                   : t(lang, tabs.find((x) => x.id === panel)?.label ?? 'worldTitle')}
             </strong>
-            <button type="button" className="world-tool" aria-label={t(lang, 'worldClose')}
+            <button type="button" className="world-icon-btn"
+              aria-label={t(lang, 'worldClose')}
               data-testid="world-panel-close" onClick={() => setPanel(null)}>
-              <X size={18} />
+              <X size={20} />
             </button>
           </header>
 
@@ -1504,37 +1696,8 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
               </ul>
             </div>
           )}
+          </div>
         </section>
-      )}
-
-      {!panel && (
-        <div
-          className="world-joystick" ref={joyRef} data-testid="world-joystick"
-          role="application" aria-label="joystick"
-          onPointerDown={(e) => {
-            joyPointer.current = e.pointerId;
-            (e.target as HTMLElement).setPointerCapture(e.pointerId);
-            joyMove(e);
-          }}
-          onPointerMove={joyMove}
-          onPointerUp={joyEnd}
-          onPointerCancel={joyEnd}
-        >
-          <div className="world-knob"
-            style={{ transform: `translate(${knob.x}px, ${knob.y}px)` }} />
-        </div>
-      )}
-
-      {!panel && (prox.poiId || prox.districtId) && (
-        <button type="button" className="world-interact" data-testid="world-interact"
-          onClick={() => engineRef.current?.interact()}>
-          {prox.poiId
-            ? <><Sparkles size={20} /> {
-              claimedPois.has(prox.poiId) ? '✅ ' : ''}{
-              prox.poiDistrictId === 'continent'
-                ? t(lang, 'examTitle') : t(lang, 'worldInteract')}</>
-            : <><Swords size={20} /> {t(lang, 'worldExpedition')}</>}
-        </button>
       )}
 
       {encounter && (
@@ -1576,7 +1739,6 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
         />
       )}
 
-      <p className="world-hint">{t(lang, 'worldHint')}</p>
     </div>
   );
 }
