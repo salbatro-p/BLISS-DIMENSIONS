@@ -28,6 +28,18 @@ for (const [name, width, height] of [['360x800', 360, 800], ['720x1600', 720, 16
   await page.screenshot({ path: `qa-screenshots/storm-feedback-${name}.png` });
   await page.locator('.icon-btn').first().click();
   await page.waitForTimeout(400);
+  // Chain Reaction map + arena
+  await page.locator('.mode-chain').click();
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: `qa-screenshots/chain-map-${name}.png` });
+  await page.getByTestId('chain-start').click();
+  await page.waitForTimeout(700);
+  await page.screenshot({ path: `qa-screenshots/chain-title-${name}.png` });
+  await page.getByTestId('game-title').click();
+  await page.waitForTimeout(1600);
+  await page.screenshot({ path: `qa-screenshots/chain-orbit-${name}.png` });
+  await page.locator('.icon-btn').first().click();
+  await page.waitForTimeout(400);
   // Grader mode
   await page.locator('.mode-grader').click();
   await page.waitForTimeout(600);
