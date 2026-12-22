@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { motion } from 'framer-motion';
 import {
-  ArrowLeft, CalendarCheck, Crown, Flame, Gavel, Ghost, Languages, Shield, Star, Zap,
+  ArrowLeft, CalendarCheck, Crown, Flame, Gavel, Ghost, Languages, Shield, Star, Wand2, Zap,
 } from 'lucide-react';
 import { App as CapacitorApp } from '@capacitor/app';
 import { TOPICS } from './lib/types';
@@ -13,8 +13,12 @@ import { Grader } from './modes/Grader';
 import { Nemesis } from './modes/Nemesis';
 import { Ironman } from './modes/Ironman';
 import { Daily } from './modes/Daily';
+import { ChainReaction } from './modes/ChainReaction';
 
 const MODES: { screen: Screen; icon: typeof Zap; title: StringKey; desc: StringKey; cls: string }[] = [
+  { screen: 'chain', icon: Wand2, title: 'modeChain', desc: 'modeChainDesc', cls: 'mode-chain' },
+];
+const OTHER_MODES: { screen: Screen; icon: typeof Zap; title: StringKey; desc: StringKey; cls: string }[] = [
   { screen: 'storm', icon: Zap, title: 'modeStorm', desc: 'modeStormDesc', cls: 'mode-storm' },
   { screen: 'boss', icon: Crown, title: 'modeBoss', desc: 'modeBossDesc', cls: 'mode-boss' },
   { screen: 'grader', icon: Gavel, title: 'modeGrader', desc: 'modeGraderDesc', cls: 'mode-grader' },
@@ -47,7 +51,7 @@ function Home() {
       </header>
 
       <div className="mode-list">
-        {MODES.map((m, i) => (
+        {[...MODES, ...OTHER_MODES].map((m, i) => (
           <motion.button
             key={m.screen}
             type="button"
@@ -135,6 +139,7 @@ export default function App() {
         {screen === 'nemesis' && <Nemesis />}
         {screen === 'ironman' && <Ironman />}
         {screen === 'daily' && <Daily />}
+        {screen === 'chain' && <ChainReaction />}
       </main>
       {saveFailed && (
         <button type="button" className="save-toast" role="alert"
