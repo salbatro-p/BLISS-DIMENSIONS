@@ -1,4 +1,5 @@
 """Pytest tests for bank_v1.json (schema, counts, coverage, traps)."""
+import hashlib
 import json
 import re
 from collections import Counter
@@ -32,16 +33,16 @@ def problems(bank):
 
 
 def test_version_and_total_count(bank, problems):
-    assert bank["version"] == 1
-    assert len(problems) >= 147
+    assert bank["version"] == 2
+    assert len(problems) >= 168
 
 
-def test_exactly_21_topics_each_at_least_7(problems):
+def test_exactly_21_topics_each_at_least_8(problems):
     counts = Counter(p["topic"] for p in problems)
     assert set(counts) == set(ALL_TOPICS)
     assert len(counts) == 21
     for topic in ALL_TOPICS:
-        assert counts[topic] >= 7, topic
+        assert counts[topic] >= 8, topic
 
 
 def test_no_series_or_multivariable_topics(problems):
@@ -97,7 +98,7 @@ def _load_problems():
 def test_problem_schema(p):
     assert re.fullmatch(rf"{p['course']}-{p['topic']}-\d{{2}}", p["id"])
     assert p["difficulty"] in (1, 2, 3)
-    assert p["type"] in ("mcq", "numeric", "expression", "antiderivative")
+    assert p["type"] in ("mcq", "numeric", "expression", "antiderivative", "interval", "scalar_or_dne")
     assert p["promptTex"].strip()
     assert "$" not in p["promptTex"]
     # Turkish + Arabic instructions non-empty; Arabic really Arabic script
@@ -116,6 +117,13 @@ def test_problem_schema(p):
         assert sum(1 for c in choices if c["correct"] is True) == 1
         assert len({c["tex"] for c in choices}) == 4
         assert all(c["tex"].strip() for c in choices)
+    elif p["type"] in ("interval", "scalar_or_dne"):
+        assert "choices" not in p
+        answer = p["answer"]
+        if p["type"] == "interval":
+            assert set(answer["interval"]) == {"lo", "hi", "loOpen", "hiOpen"}
+        else:
+            assert answer["dne"] is True
     else:
         assert "choices" not in p
         answer = p["answer"]
@@ -140,3 +148,58 @@ def test_problem_schema(p):
         assert 0 <= trap["bugLine"] <= 3
         assert trap["explanationTr"].strip()
         assert trap["explanationAr"].strip()
+
+
+# ---- v2 contract tests (dual schema, deterministic bank, pedagogy fields)
+SCHEMA = BANK.parent / "bank.schema.json"
+
+
+def test_json_schema_is_valid_and_bank_conforms(bank):
+    from jsonschema import Draft202012Validator
+    schema = json.loads(SCHEMA.read_text(encoding="utf-8"))
+    Draft202012Validator.check_schema(schema)
+    errors = list(Draft202012Validator(schema).iter_errors(bank))
+    assert errors == [], [e.message for e in errors[:5]]
+
+
+def test_json_schema_rejects_empty_and_extra_fields():
+    from jsonschema import Draft202012Validator
+    schema = json.loads(SCHEMA.read_text(encoding="utf-8"))
+    v = Draft202012Validator(schema)
+    assert list(v.iter_errors({"version": 2, "problems": []}))
+    assert list(v.iter_errors({"version": 2, "problems": [], "surprise": 1}))
+
+
+def test_bank_deterministic_and_hash_matches(bank):
+    raw = BANK.read_bytes()
+    again = (json.dumps(bank, ensure_ascii=False, indent=2, sort_keys=True,
+                        allow_nan=False) + "\n").encode("utf-8")
+    assert raw == again
+    digest = hashlib.sha256(raw).hexdigest()
+    assert (BANK.parent / "bank_v1.sha256").read_text().strip() == digest
+
+
+def test_v2_pedagogy_fields(problems):
+    for p in problems:
+        mo = p["methodOptions"]
+        assert len(mo) == 4 and len({m["id"] for m in mo}) == 4
+        assert p["correctMethod"] in {m["id"] for m in mo}
+        assert all(m["tr"].strip() and m["ar"].strip() for m in mo)
+        assert p["hintTr"].strip() and p["hintAr"].strip()
+        assert len(p["rubricStepsTr"]) == len(p["rubricStepsAr"]) == 3
+        assert 800 <= p["elo"] <= 1600
+        assert len(p["modeTags"]) >= 4
+        if "trap" in p:
+            tr = p["trap"]
+            assert tr["category"] in ("sign", "missing_chain_factor",
+                                      "substitution_factor", "extra_term",
+                                      "domain", "constant")
+            assert tr["reasonTr"].strip() and tr["reasonAr"].strip()
+            assert len(tr["validLinesTex"]) == 3
+            assert tr["wrongTex"] != tr["correctTex"]
+
+
+def test_interval_and_dne_kinds_present(problems):
+    types = Counter(p["type"] for p in problems)
+    assert types["interval"] >= 2
+    assert types["scalar_or_dne"] >= 2

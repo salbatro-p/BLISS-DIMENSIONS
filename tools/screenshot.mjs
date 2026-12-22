@@ -19,6 +19,9 @@ for (const [name, width, height] of [['360x800', 360, 800], ['720x1600', 720, 16
   // Storm mode
   await page.locator('.mode-storm').click();
   await page.waitForTimeout(600);
+  await page.screenshot({ path: `qa-screenshots/storm-method-${name}.png` });
+  const method = page.locator('[data-testid="method-option"]').first();
+  if (await method.count()) { await method.click(); await page.waitForTimeout(900); }
   await page.screenshot({ path: `qa-screenshots/storm-${name}.png` });
   const choice = page.locator('.choice').first();
   if (await choice.count()) { await choice.click(); await page.waitForTimeout(500); }

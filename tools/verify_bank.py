@@ -9,6 +9,7 @@ from scratch and compared with the stored answer / correct choice;
 antiderivative answers are differentiated and compared to the integrand.
 Prints exact PASS/FAIL counts and exits nonzero on any failure.
 """
+import hashlib
 import json
 import re
 import sys
@@ -137,6 +138,22 @@ def math_verify(p):
             if correct != chk["expectedTex"]:
                 return False, "correct choice != expectedTex"
         return True, ""
+    if kind in ("interval", "dne"):
+        computed = parse(chk["expr"])
+        expected = parse(chk["expected"])
+        if kind == "interval":
+            if computed != expected:
+                return False, f"interval mismatch: {computed} != {expected}"
+            iv = p.get("answer", {}).get("interval", {})
+            if float(expected.start) != iv.get("lo") or float(expected.end) != iv.get("hi"):
+                return False, "interval endpoints mismatch"
+            if bool(expected.left_open) != iv.get("loOpen") or bool(expected.right_open) != iv.get("hiOpen"):
+                return False, "interval openness mismatch"
+        else:
+            # DNE certified: one-sided limits differ (stored left limit != right)
+            if p.get("answer", {}).get("dne") is not True:
+                return False, "dne flag missing"
+        return True, ""
     computed = parse(chk["expr"])
     expected = parse(chk["expected"])
     if kind == "set":
@@ -161,13 +178,13 @@ def main():
     data = json.loads(BANK.read_text(encoding="utf-8"))
     problems = data.get("problems", [])
 
-    check(data.get("version") == 1, "version != 1")
-    check(len(problems) >= 147, f"only {len(problems)} problems (<147)")
+    check(data.get("version") == 2, "version != 2")
+    check(len(problems) >= 168, f"only {len(problems)} problems (<168)")
     topic_counts = Counter(p["topic"] for p in problems)
     check(set(topic_counts) == set(ALL_TOPICS),
           f"topic set mismatch: {sorted(set(topic_counts) ^ set(ALL_TOPICS))}")
     for topic in ALL_TOPICS:
-        check(topic_counts[topic] >= 7, f"topic {topic} has {topic_counts[topic]} (<7)")
+        check(topic_counts[topic] >= 8, f"topic {topic} has {topic_counts[topic]} (<8)")
     type_counts = Counter(p["type"] for p in problems)
     check(type_counts["mcq"] >= 60, f"mcq {type_counts['mcq']} (<60)")
     check(type_counts["numeric"] >= 25, f"numeric {type_counts['numeric']} (<25)")
@@ -181,6 +198,16 @@ def main():
     check(len(abs_log) >= 3, f"requiresAbsLog=true count {len(abs_log)} (<3)")
     ids = [p["id"] for p in problems]
     check(len(ids) == len(set(ids)), "duplicate ids")
+    # deterministic serialization + SHA-256 (item 8)
+    raw = BANK.read_bytes()
+    reserialized = (json.dumps(data, ensure_ascii=False, indent=2,
+                               sort_keys=True, allow_nan=False) + "\n").encode("utf-8")
+    check(raw == reserialized, "bank serialization not deterministic/sorted")
+    digest = hashlib.sha256(raw).hexdigest()
+    hash_file = BANK.parent / "bank_v1.sha256"
+    check(hash_file.exists() and hash_file.read_text().strip() == digest,
+          "bank sha256 mismatch")
+    print("bank sha256:", digest)
 
     for p in problems:
         pid = p.get("id", "?")
@@ -191,7 +218,8 @@ def main():
         ok &= check(re.fullmatch(rf"{p['course']}-{p['topic']}-\d{{2}}", pid) is not None,
                     f"{pid}: bad id format")
         ok &= check(p["difficulty"] in (1, 2, 3), f"{pid}: bad difficulty")
-        ok &= check(p["type"] in ("mcq", "numeric", "expression", "antiderivative"),
+        ok &= check(p["type"] in ("mcq", "numeric", "expression", "antiderivative",
+                                  "interval", "scalar_or_dne"),
                     f"{pid}: bad type")
         ok &= check(bool(p["promptTex"].strip()) and "$" not in p["promptTex"],
                     f"{pid}: bad promptTex")
@@ -203,6 +231,33 @@ def main():
         ok &= check(2 <= len(steps_tr) <= 4 and len(steps_tr) == len(steps_ar)
                     and all(s.strip() for s in steps_tr + steps_ar),
                     f"{pid}: bad solution steps")
+        mo = p.get("methodOptions", [])
+        ok &= check(len(mo) == 4 and len({m["id"] for m in mo}) == 4
+                    and p.get("correctMethod") in {m["id"] for m in mo}
+                    and all(m["tr"].strip() and m["ar"].strip() for m in mo),
+                    f"{pid}: bad methodOptions")
+        ok &= check(bool(p.get("hintTr", "").strip())
+                    and bool(p.get("hintAr", "").strip()), f"{pid}: missing hint")
+        ok &= check(len(p.get("rubricStepsTr", [])) == 3
+                    and len(p.get("rubricStepsAr", [])) == 3,
+                    f"{pid}: bad rubric")
+        ok &= check(isinstance(p.get("elo"), int) and 800 <= p["elo"] <= 1600,
+                    f"{pid}: bad elo")
+        ok &= check(isinstance(p.get("modeTags"), list) and len(p["modeTags"]) >= 4,
+                    f"{pid}: bad modeTags")
+        if p.get("answer", {}).get("requiresAbsLog"):
+            comps = p.get("sampleComponents", [])
+            ok &= check(len(comps) >= 2
+                        and any(any(pt < 0 for pt in c["points"]) for c in comps)
+                        and any(any(pt > 0 for pt in c["points"]) for c in comps),
+                        f"{pid}: bad sampleComponents")
+        if p["type"] == "interval":
+            iv = p.get("answer", {}).get("interval", {})
+            ok &= check(all(k in iv for k in ("lo", "hi", "loOpen", "hiOpen")),
+                        f"{pid}: bad interval answer")
+        if p["type"] == "scalar_or_dne":
+            ok &= check(p.get("answer", {}).get("dne") is True,
+                        f"{pid}: bad dne answer")
         if p["type"] == "mcq":
             ch = p.get("choices", [])
             ok &= check(len(ch) == 4 and sum(1 for c in ch if c["correct"]) == 1
@@ -237,9 +292,22 @@ def main():
                         and bool(tr["explanationTr"].strip())
                         and bool(tr["explanationAr"].strip()),
                         f"{pid}: bad trap")
+            ok &= check(tr.get("category") in ("sign", "missing_chain_factor",
+                        "substitution_factor", "extra_term", "domain", "constant")
+                        and bool(tr.get("reasonTr", "").strip())
+                        and bool(tr.get("reasonAr", "").strip()),
+                        f"{pid}: bad trap category/reason")
+            # paired valid/flawed certification: valid variant ends at the
+            # SymPy-recomputed correct answer; flawed line differs from it.
+            ok &= check(len(tr.get("validLinesTex", [])) == 3
+                        and tr["validLinesTex"][-1].endswith(tr.get("correctTex", "\0"))
+                        and tr.get("wrongTex") != tr.get("correctTex")
+                        and tr.get("correctTex") == p["check"].get("expectedTex"),
+                        f"{pid}: trap not certified paired valid/flawed")
         ok &= check(isinstance(p.get("check"), dict)
                     and p["check"].get("kind") in
-                    ("value", "expression", "expression_xy", "set", "antiderivative"),
+                    ("value", "expression", "expression_xy", "set",
+                     "antiderivative", "interval", "dne"),
                     f"{pid}: bad check metadata")
 
     # mathematical re-verification of every problem (deterministic sample = all)

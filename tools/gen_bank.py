@@ -7,6 +7,7 @@ Distractors are derived programmatically from common student errors
 inequality/interval, wrong endpoint inclusion, ...).
 Fixed seed => reproducible output (including MCQ choice order).
 """
+import hashlib
 import json
 import random
 import re
@@ -22,6 +23,10 @@ x, y, t, h = sp.symbols("x y t h", real=True)
 E, pi, oo = sp.E, sp.pi, sp.oo
 
 ROOT = Path(__file__).resolve().parent.parent
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from bank_enrich import METHODS as METH, enrich  # noqa: E402
+from bank_diversity import gen_diversity  # noqa: E402
 OUT = ROOT / "src" / "data" / "bank_v1.json"
 
 problems = []
@@ -135,40 +140,6 @@ INS = {
     "domain": ("Fonksiyonun tanım kümesini bulunuz.", "أوجد مجال تعريف الدالة."),
     "tangent": ("Teğet doğrusunun denklemini bulunuz.", "أوجد معادلة خط المماس."),
 }
-METH = {
-    "factor": ("Pay ve paydayı çarpanlarına ayırın", "حلّل البسط والمقام إلى عوامل"),
-    "power": ("Güç kuralını uygulayın", "طبّق قاعدة القوة"),
-    "chain": ("Zincir kuralını uygulayın", "طبّق قاعدة السلسلة"),
-    "product": ("Çarpım kuralını uygulayın", "طبّق قاعدة مشتقة حاصل الضرب"),
-    "quotient": ("Bölüm kuralını uygulayın", "طبّق قاعدة مشتقة خارج القسمة"),
-    "subst": ("Uygun değişken değişimi yapın", "استخدم التعويض المناسب"),
-    "parts": ("Kısmi integrasyon uygulayın", "استخدم التكامل بالتجزئة"),
-    "partial": ("Basit kesirlere ayırın", "حلّل الكسر إلى كسور جزئية"),
-    "lhopital": ("Belirsizlik türünü kontrol edip L'Hôpital kuralını uygulayın",
-                 "تحقق من صورة عدم التعيين ثم طبّق قاعدة لوبيتال"),
-    "definition": ("Türevin limit tanımını kullanın", "استخدم تعريف المشتقة بالنهاية"),
-    "solve_eq": ("Denklemi düzenleyip çözün", "رتّب المعادلة ثم حلّها"),
-    "sign": ("İşaret tablosunu inceleyin", "ادرس جدول الإشارة"),
-    "ftc": ("Analizin temel teoremini uygulayın", "طبّق النظرية الأساسية في التفاضل والتكامل"),
-    "trig_id": ("Uygun trigonometrik özdeşliği kullanın", "استخدم المتطابقة المثلثية المناسبة"),
-    "direct": ("Değeri yerine koyup sadeleştirin", "عوّض بالقيمة ثم بسّط"),
-    "implicit": ("İki tarafın x değişkenine göre türevini alın",
-                 "اشتقّ الطرفين بالنسبة إلى المتغير x"),
-    "parametric": ("Parametrik türev formülünü uygulayın", "طبّق صيغة المشتقة البارامترية"),
-    "optimize": ("Kritik noktaları bulup ikinci türev testini uygulayın",
-                 "أوجد النقاط الحرجة ثم طبّق اختبار المشتقة الثانية"),
-    "asymptote": ("Limitleri inceleyerek asimptotları belirleyin",
-                  "حدّد الخطوط المقاربة بدراسة النهايات"),
-    "geometry": ("Geometrik büyüklüğü integral ile ifade edin",
-                 "عبّر عن المقدار الهندسي بواسطة التكامل"),
-    "improper": ("Has olmayan integrali limit olarak yazın",
-                 "اكتب التكامل المعتلّ على صورة نهاية"),
-    "mvt": ("Ortalama değer teoreminin koşulunu yazın", "اكتب شرط نظرية القيمة المتوسطة"),
-    "continuity": ("Soldan ve sağdan limitleri karşılaştırın", "قارن النهايتين من اليسار ومن اليمين"),
-    "squeeze": ("Sıkıştırma teoremini uygulayın", "طبّق نظرية الحصر"),
-    "trig_sub": ("Trigonometrik değişken değişimi yapın", "استخدم التعويض المثلثي"),
-    "basic_int": ("Temel integral formüllerini uygulayın", "طبّق صيغ التكامل الأساسية"),
-}
 
 
 def add(course, topic, typ, prompt_tex, ins, meth, given, inter, final_tex,
@@ -214,6 +185,7 @@ def add(course, topic, typ, prompt_tex, ins, meth, given, inter, final_tex,
             "explanationTr": f"Bu satır hatalıdır; doğru sonuç ${final_tex}$ olmalıdır.",
             "explanationAr": f"هذا السطر خاطئ؛ والنتيجة الصحيحة هي ${final_tex}$.",
         }
+    enrich(p, meth, given, inter, final_tex, trap_wrong_tex)
     problems.append(p)
     return p
 
@@ -1233,12 +1205,19 @@ GENERATORS = [
 def main():
     for gen in GENERATORS:
         gen()
-    assert len(problems) >= 147, len(problems)
-    assert all(v >= 7 for v in _topic_counts.values()), _topic_counts
+    gen_diversity({"add": add, "numeric": numeric, "expression": expression,
+                   "antiderivative": antiderivative, "mcq": mcq})
+    assert len(problems) >= 168, len(problems)
+    assert all(v >= 8 for v in _topic_counts.values()), _topic_counts
     assert len(_topic_counts) == 21, _topic_counts
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(json.dumps({"version": 1, "problems": problems},
-                              ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    payload = json.dumps({"version": 2, "problems": problems},
+                         ensure_ascii=False, indent=2, sort_keys=True,
+                         allow_nan=False) + "\n"
+    OUT.write_text(payload, encoding="utf-8")
+    digest = hashlib.sha256(payload.encode("utf-8")).hexdigest()
+    (OUT.parent / "bank_v1.sha256").write_text(digest + "\n", encoding="utf-8")
+    print("bank sha256:", digest)
     print(f"wrote {len(problems)} problems to {OUT}")
     print("per-topic:", dict(_topic_counts))
     print("types:", dict(Counter(p["type"] for p in problems)))
