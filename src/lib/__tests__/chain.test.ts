@@ -10,6 +10,7 @@ import {
   type RuleProgress,
 } from '../chain';
 import { PersistedSchema } from '../store';
+import { freshWorld } from '../world';
 
 const mastered = (): RuleProgress => ({
   scaffold: 3, correctSessions: ['2026-12-20', '2026-12-21', '2026-12-22'],
@@ -185,10 +186,10 @@ describe('scoring, draft, evolutions, boss, teach, districts', () => {
   });
 });
 
-describe('persistence v3', () => {
-  it('accepts v3 with chain state, rejects corrupt chain', () => {
+describe('persistence v4', () => {
+  it('accepts v4 with chain+world state, rejects corrupt chain', () => {
     const base = {
-      version: 3, lang: 'tr', xp: 0, elo: 1000, bestStreak: 0,
+      version: 4, lang: 'tr', xp: 0, elo: 1000, bestStreak: 0,
       answered: 0, correctCount: 0, nemesis: {}, mastery: {},
       bossesDefeated: [], misconceptions: {}, dailyBest: 0,
       dailyLastDate: '', dailyLastScore: 0,
@@ -197,6 +198,7 @@ describe('persistence v3', () => {
         chainIndex: 0, chainBest: 0, decorations: [],
         missions: { date: '', collected: 0, casts: 0, bestCombo: 0, claimed: [] },
       },
+      world: freshWorld(),
     };
     expect(PersistedSchema.safeParse(base).success).toBe(true);
     expect(PersistedSchema.safeParse({
@@ -208,7 +210,7 @@ describe('persistence v3', () => {
       },
     }).success).toBe(false);
     // v2 shape no longer parses as current (migration path handles it)
-    const { chain: _chain, ...v2 } = base;
+    const { chain: _chain, world: _world, ...v2 } = base;
     expect(PersistedSchema.safeParse({ ...v2, version: 2 }).success).toBe(false);
   });
 });
