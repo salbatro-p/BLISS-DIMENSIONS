@@ -135,3 +135,16 @@ ambush/shop/mounted in qa-screenshots/.
   fixed (pointer-events), fresh test re-run green. World 10 tests
   incl sea denial, exam wave, gate locked, final war, GTA map.
 - NOT device-verified: Galaxy M12 is the real test.
+
+## v2.2.0 verification (2026-12-22)
+Visual-review loop at spawn (5 screenshot rounds): companions
+0.55x side-forward, hero teal/navy tint + lower-third framing,
+dressed plaza vista, label sprites distance/edge-faded, blue sky +
+warm horizon + clouds, lighter grass. Perf headless steady state:
+114 draw calls / ~423k tris at spawn (budget ≤150, assertion
+unchanged; was 242/608k). Matrix: vitest 239/239, verify_bank
+3574/0, verify_rules 62/62, tsc clean, build + cap sync PASS,
+Playwright world 12/12 (timeout 300s for SwiftShader), matrix
+probe ALL PASS (modes, anim states, collision block+slide,
+mastered sea crossing, 8-stone gate socket, encounters, offline
+zero external requests). Untested: M12 fps/touch, APK install.

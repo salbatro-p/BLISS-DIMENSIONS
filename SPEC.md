@@ -161,3 +161,12 @@ disabled, shop says so. Harvested micro-details re-expressed from
 the owner's All-Micro-Details-World (no code/assets copied).
 
 Gate: main isle -> regions 1..15 -> Final War -> 8 black stones -> Gate (seaReady power AND stones) -> Math 2 teaser only.
+
+## v2.2.0 — Visual overhaul + polish (2026-12-22)
+Downloaded-asset law unchanged (KayKit/MegaKit/Poly Haven CC0 added,
+see docs/ASSET_AUDIT_v22.md). Spawn draw-call budget ≤150 measured
+headless (114 achieved) via instancing, distance culling, shadow
+gating and near-field shadow proxies. Companions anchor side-forward
+at ~0.55x scale; region/city labels fade by distance and screen
+edge; hero cloak tinted teal/navy. Full matrix in FINAL_REPORT.md
+v2.2.0; M12 device proof still pending owner playtest.

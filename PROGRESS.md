@@ -108,3 +108,13 @@ ambush/shop/mounted in qa-screenshots/.
 - [x] Version 2.1.0 / versionCode 5; E2E sea denial + exam flow.
 - [ ] Galaxy M12 device test (owner) — not claimed.
 - [x] 15 regions + Gate monument + Final War + 8 stones + Math 2 teaser.
+
+## v2.2.0 — visual overhaul + integration polish (2026-12-22)
+- [x] KayKit/MegaKit CC0 scatter, PBR terrain, HDRI, grass cards,
+  Rapier collision, locomotion states, clean HUD, GTA radar.
+- [x] Integration polish: companions small side-forward, hero tint,
+  lower-third camera, dressed spawn vista, label fading, sky/clouds,
+  grass gradient. Spawn 114 draw calls / ~423k tris headless.
+- [x] Full matrix: vitest 239, bank 3574/0, rules 62/62, Playwright
+  world 12/12, matrix probe ALL PASS, screenshots 360+720 read.
+- [ ] Galaxy M12 device test (owner) — not claimed.

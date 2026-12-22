@@ -89,3 +89,10 @@ production, AA–FF, tokens once per wave). 76 downloaded GLBs
 FINAL_REPORT.md v2.1.0 and docs/ASSET_AUDIT_v21.md.
 
 Gate law: 15 numbered MAT111 regions southward from the main isle; region 15 Final War awards 8 black stones; socketing them at the southern-sea Gate (power + stones both required) opens the Math 2 passage teaser.
+
+## v2.2.0 — visual overhaul
+KayKit Forest + Quaternius MegaKit CC0 vegetation, Poly Haven PBR
+terrain/HDRI lighting, wind grass, Rapier collision, animated
+locomotion (idle/walk/run/jump/swim/ride), clean minimal HUD with
+GTA-style radar, dressed spawn plaza, small side companions, teal
+hero cloak. Spawn budget measured headless: 114 draw calls.

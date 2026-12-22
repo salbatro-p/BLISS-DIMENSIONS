@@ -12,8 +12,9 @@ const localChromium = join(
 
 export default defineConfig({
   testDir: './e2e',
-  timeout: 90_000,
+  timeout: 300_000, // SwiftShader GLB-load wave is slow headless
   fullyParallel: false,
+  expect: { timeout: 15_000 },
   reporter: [['list'], ['html', { open: 'never' }]],
   use: {
     baseURL: 'http://localhost:4173',

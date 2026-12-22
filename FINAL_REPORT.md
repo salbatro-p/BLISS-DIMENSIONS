@@ -282,3 +282,48 @@ their part of the lesson.
   objective, C clears, Tab toggles, Esc/back returns), fog from
   visited regions + surveyed N/15, legend, shape-coded markers.
   Legacy no-expand minimap anti-pattern avoided.
+
+## v2.2.0 — visual overhaul + integration polish (2026-12-22)
+
+Owner verdict on v2.1 visuals ("cluttered, ugly, not Palworld/
+Minecraft level") drove a full visual-review loop (shoot → look →
+fix → re-shoot, 5 rounds at spawn). Engine/UI workers landed the
+overhaul (KayKit Forest + Quaternius MegaKit CC0 scatter, Poly Haven
+PBR terrain/HDRI, wind grass cards, Rapier character-controller
+collision, locomotion state machine, clean ~12% HUD, GTA radar);
+integration polish then fixed what screenshots still showed:
+companions shrunk (~0.55x) and anchored side-forward (never at the
+hero's feet or between camera and hero, snap on fast travel,
+camera-near shrink), hero cape/body/hood/mask tinted deep teal/navy/
+gold via separable meshes, camera reframed (hero ~19% of frame
+height, lower-third), spawn plaza dressed (market stall, workbench,
+campfire, lantern/banner arch, path stones, flower beds, framing
+trees, mountain silhouettes, worn path), region/city label sprites
+shrunk with distance + view-axis + screen-edge fading (no giant
+clipped pills), brighter blue sky with warm horizon + visible
+stylized clouds (GLB cloud read as grey rocks — reverted), lighter
+smaller grass cards with foreground size gradient.
+
+Perf (headless SwiftShader, spawn, steady state): **114 draw calls /
+~423k triangles** (was 242 / 608k before polish; e2e budget ≤150
+unchanged). How: no quadrant chunking, fewer scatter variants,
+distance culling (POI/decor 100m, district 165m), shadow gating
+(only large near props cast; tree/megatree shadows via layer-1
+near-field proxy instancing so the 1024 shadow map never rasterizes
+the whole forest), label/marker fading, scatter count trims.
+
+Full test matrix (2026-12-22, exact): vitest 239/239; verify_bank
+PASS 3574/0 (189/189 math); verify_rules 62/62; tsc -b clean;
+build PASS; cap sync android PASS; Playwright world suite 12/12
+(fresh, seeded/returning, 720x1600, bandit ambush, shop pony+raft,
+sea denial, exam wave, gate locked, final war, GTA map, Arabic RTL,
+phone touch; config timeout raised 90s→300s for SwiftShader);
+tools/matrix-probe.mjs ALL PASS (mode smokes storm/boss/grader/
+nemesis/ironman/daily/chain, anim idle/walk/run/jump-airborne/ride/
+swim, Rapier collision block+slide live, mastered sea crossing to
+x>245.5 sailing, gate socket with 8 stones opens, 12 encounter
+types + overlay, offline play with zero external requests).
+Screenshots refreshed 360x800 + 720x1600 (hud/city/fullmap/exam/
+gate/sea/menu/motion) and visually read.
+NOT tested (honest): real Galaxy M12 fps/touch feel, APK install —
+owner device test pending; no version is final until he playtests.

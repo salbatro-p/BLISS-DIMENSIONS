@@ -14,6 +14,7 @@ All licenses are permissive (MIT / Apache-2.0 / ISC). No GPL/copyleft code.
 | Zustand | State management + persistence | MIT |
 | ts-fsrs 5.4.2 | FSRS spaced-repetition scheduling | MIT |
 | Three.js 0.188.0 | 3D world engine (WebGL) | MIT |
+| Rapier 3D (@dimforge/rapier3d-compat 0.21.0) | Character-controller physics (lazy WASM chunk) | Apache-2.0 |
 | Zod | Question-bank schema validation | MIT |
 | framer-motion | UI animation / game feel | MIT |
 | lucide-react | Icons | ISC |
@@ -75,3 +76,19 @@ clips stripped, textures capped at 512px and embedded, glTF-Transform
 prune/dedupe/resample; the Elf's meshopt/quantization decoded; no
 geometry compression remains, plain GLTFLoader loads every file).
 No Mixamo, CC-BY-SA, GPL or NC assets are used.
+
+## v2.2 additions (all CC0 1.0)
+
+- **Kay Lousberg / KayKit** — Forest Nature Pack 1.0 FREE (trees,
+  bushes, rocks, grass) and Adventurers 2.0 FREE (Rogue Hooded hero +
+  Rig_Medium animations), https://kaylousberg.itch.io — CC0 per
+  License.txt in each pack.
+- **Quaternius** — Stylized Nature MegaKit (textured trees, bushes,
+  flowers, ferns, rocks, mushrooms), https://quaternius.itch.io — CC0.
+- **Poly Haven** — HDRI sky (environment lighting) and PBR ground
+  textures (grass/sand/rock/snow/path), https://polyhaven.com — CC0.
+- **OpenGameArt** — CC0 alpha grass/vegetation cards
+  (grassbushcc005, grassbushcc006, vegetation_grass_card_03).
+
+Full audit: docs/ASSET_AUDIT_v22.md. Per-asset records in
+public/assets3d/manifest.json.
