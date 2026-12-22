@@ -1,0 +1,129 @@
+import { useEffect } from 'react';
+import { motion } from 'framer-motion';
+import {
+  ArrowLeft, Crown, Flame, Gavel, Ghost, Languages, Shield, Star, Zap,
+} from 'lucide-react';
+import { App as CapacitorApp } from '@capacitor/app';
+import { TOPICS } from './lib/types';
+import { levelFromXp, useGame, type Screen } from './lib/store';
+import { t, type StringKey } from './lib/i18n';
+import { Storm } from './modes/Storm';
+import { Boss } from './modes/Boss';
+import { Grader } from './modes/Grader';
+import { Nemesis } from './modes/Nemesis';
+import { Ironman } from './modes/Ironman';
+
+const MODES: { screen: Screen; icon: typeof Zap; title: StringKey; desc: StringKey; cls: string }[] = [
+  { screen: 'storm', icon: Zap, title: 'modeStorm', desc: 'modeStormDesc', cls: 'mode-storm' },
+  { screen: 'boss', icon: Crown, title: 'modeBoss', desc: 'modeBossDesc', cls: 'mode-boss' },
+  { screen: 'grader', icon: Gavel, title: 'modeGrader', desc: 'modeGraderDesc', cls: 'mode-grader' },
+  { screen: 'nemesis', icon: Ghost, title: 'modeNemesis', desc: 'modeNemesisDesc', cls: 'mode-nemesis' },
+  { screen: 'ironman', icon: Shield, title: 'modeIronman', desc: 'modeIronmanDesc', cls: 'mode-ironman' },
+];
+
+function Home() {
+  const { lang, go, xp, elo, bestStreak, mastery, nemesis, bossesDefeated } = useGame();
+  const dueCount = Object.keys(nemesis).length;
+  return (
+    <div className="home">
+      <header className="hero">
+        <h1>{t(lang, 'appName')}</h1>
+        <p>{t(lang, 'tagline')}</p>
+        <div className="hero-stats">
+          <span><Star size={16} /> {t(lang, 'level')} {levelFromXp(xp)} · {xp} XP</span>
+          <span><Crown size={16} /> {t(lang, 'elo')} {elo}</span>
+          <span><Flame size={16} /> {bestStreak}</span>
+          {dueCount > 0 && <span className="nemesis-badge"><Ghost size={16} /> {dueCount}</span>}
+        </div>
+      </header>
+
+      <div className="mode-list">
+        {MODES.map((m, i) => (
+          <motion.button
+            key={m.screen}
+            type="button"
+            className={`mode-card ${m.cls}`}
+            onClick={() => go(m.screen)}
+            initial={{ opacity: 0, y: 14 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: i * 0.06 }}
+            whileTap={{ scale: 0.98 }}
+          >
+            <m.icon size={30} />
+            <span className="mode-card-text">
+              <strong>{t(lang, m.title)}</strong>
+              <small>{t(lang, m.desc)}</small>
+            </span>
+          </motion.button>
+        ))}
+      </div>
+
+      <h2 className="section-title">{t(lang, 'universes')}</h2>
+      {(['mat1', 'mat2'] as const).map((course) => (
+        <section key={course}>
+          <h3 className="course-title">{t(lang, course)}</h3>
+          <div className="topic-grid">
+            {TOPICS.filter((x) => x.course === course).map((topic) => {
+              const m = mastery[topic.id];
+              const pct = m && m.seen > 0 ? Math.round((m.correct / m.seen) * 100) : 0;
+              return (
+                <div key={topic.id} className="topic-chip">
+                  <span>
+                    {bossesDefeated.includes(topic.id) ? '👑 ' : ''}
+                    {lang === 'tr' ? topic.tr : topic.ar}
+                  </span>
+                  <div className="mastery-bar"><div style={{ width: `${pct}%` }} /></div>
+                  <small>{pct}%</small>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+export default function App() {
+  const { lang, screen, go, setLang } = useGame();
+
+  // Hardware back button: return home instead of exiting mid-game.
+  useEffect(() => {
+    const sub = CapacitorApp.addListener('backButton', () => {
+      if (useGame.getState().screen !== 'home') go('home');
+      else void CapacitorApp.exitApp();
+    });
+    return () => { void sub.then((s) => s.remove()); };
+  }, [go]);
+
+  return (
+    <div className="app" dir={lang === 'ar' ? 'rtl' : 'ltr'} lang={lang}>
+      <nav className="topbar">
+        {screen !== 'home' ? (
+          <button type="button" className="icon-btn" onClick={() => go('home')} aria-label={t(lang, 'back')}>
+            <ArrowLeft size={22} />
+          </button>
+        ) : (
+          <span className="logo">∑</span>
+        )}
+        <strong>{t(lang, 'appName')}</strong>
+        <button
+          type="button"
+          className="icon-btn lang-btn"
+          onClick={() => setLang(lang === 'tr' ? 'ar' : 'tr')}
+          aria-label="language"
+        >
+          <Languages size={20} /> {lang === 'tr' ? 'عربي' : 'TR'}
+        </button>
+      </nav>
+      <main>
+        {screen === 'home' && <Home />}
+        {screen === 'storm' && <Storm />}
+        {screen === 'boss' && <Boss />}
+        {screen === 'grader' && <Grader />}
+        {screen === 'nemesis' && <Nemesis />}
+        {screen === 'ironman' && <Ironman />}
+      </main>
+    </div>
+  );
+}
