@@ -43,3 +43,28 @@ download the `Math-Universes-debug-apk` artifact → install on the phone.
 
 See `SPEC.md`, `ARCHITECTURE.md`, `PROGRESS.md`, `QA_REPORT.md`,
 `FINAL_REPORT.md`, `THIRD_PARTY_NOTICES.md`.
+
+## v1.2.0 — Chain Reaction (survival memorization world)
+
+Sixth mode: a rotating set of genuinely different games inside a
+Minecraft/Palworld-style survival world (hero power, companion
+creatures per rule family captured by mastery, gentle decay when
+review is overdue — recoverable, never permanent). Games: Stadium
+Orbit (Wydad-style tangent-release ordered collection, combo x1-x8,
+referee pursuer), Space Shooter arena (tile-production casting),
+Neon Rhythm (sin-cos-minus cycle, inner-beat chain trap), Error
+Hunter elite arena (rebuild the fake cast, misconception named),
+Dojo Swipe combos (family gesture + production), Boss speedrun
+(checklist + composite phases), plus palace-map districts, rule
+album (blank slots, honest mastery %), daily missions, campfire
+teaching, earned-unlock rewards, and a per-district Grand Final
+gauntlet chaining every game. NO multiple-choice anywhere:
+zero-knowledge entry is worked-example demo -> guided tile
+production -> free production; draft is an earned rotation, not a
+pick. Verified mastery gate: >=3 spaced sessions + >=3 mechanics +
+near-miss + condition; one success never counts as learned.
+Rules dataset (31 primitives) SymPy-verified by tools/verify_rules.py
+(62/62 instances) in CI. Engagement loops route only through correct
+production: variable rewards, combo tension, collection completion,
+creature leveling, daily expeditions, cliffhanger unlocks; no paid
+mechanics, no energy timers, no FOMO loss, no shame.
