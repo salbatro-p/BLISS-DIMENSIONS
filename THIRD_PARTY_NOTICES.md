@@ -26,3 +26,4 @@ pseudocode (canonical algorithm description, ~25 lines in `src/lib/sm2.ts`).
 No third-party starter template was used: the project was scaffolded with the
 official Vite `react-ts` template and the official Capacitor Android platform,
 per the fail-fast rule in the build directive.
+- @playwright/test 1.66.1 — Apache-2.0 (dev/E2E only, not shipped in APK)

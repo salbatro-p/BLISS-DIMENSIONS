@@ -73,3 +73,21 @@ play on device, long-session performance. **His phone is the real test.**
    download the `Math-Universes-debug-apk` artifact.
 3. Copy `Math-Universes-debug.apk` to the phone and install it
    (allow "install unknown apps" for the file manager if asked).
+
+## v1.1.0 — 20-item improvement plan (2026-12-22)
+All 20 items implemented (checklist in PROGRESS.md). Bank v2: 189 problems
+(21 topics x 9; original 168 IDs stable + 21 diversity families), 95 traps
+with named categories and paired valid variants, interval + scalar-or-DNE
+kinds, method/hint/rubric/elo/modeTags on every item, deterministic
+serialization with SHA-256 gate, dual JSON-Schema + strict-Zod contract.
+Game: method-recognition phase, hint+retry, paired Grader, misconception
+stats, deadline timers, Daily Session, haptics without VIBRATE permission
+(navigator.vibrate only; @capacitor/haptics deliberately not used because
+it merges the VIBRATE permission and would break zero-permission).
+Exact verification (real runs): verify_bank TOTAL PASS 3574 FAIL 0,
+math 189/189; pytest 203 passed; Vitest 122 passed; Playwright E2E
+4 passed locally; tsc -b 0 errors; npm run build PASS; cap sync PASS;
+screenshots 360x800 + 720x1600, 0 console errors.
+Version bumped: versionName 1.1.0 / versionCode 2 (installs as update).
+Still needs device/CI: APK compilation in CI, install-over-v1.0, touch,
+back button, airplane mode and haptics feel on the Galaxy M12.

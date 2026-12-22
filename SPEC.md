@@ -79,3 +79,15 @@ FTC), `integral-derivative-mvt` (Leibniz rule, MVT, special functions),
 - No accounts, no cloud sync, no leaderboards, no ads, no analytics.
 - No hand-typed unverified answers; no string-matching graders.
 - No GPL/copyleft dependencies; permissive licenses only (see THIRD_PARTY_NOTICES.md).
+
+## v2 additions (2026-12-22, 20-item improvement plan)
+Bank version 2: 189 problems (168 original stable IDs + 21 diversity
+families, 9/topic). Every item carries methodOptions/correctMethod (TR/AR),
+hintTr/Ar, rubricStepsTr/Ar, elo, modeTags; traps carry category +
+bilingual reason + paired validLinesTex (certified in verify_bank);
+abs-log items carry sampleComponents. New answer kinds: interval,
+scalar_or_dne. Dual contract (bank.schema.json + strict Zod), deterministic
+serialization + SHA-256. Modes gain method-recognition phase (Storm, Boss
+warm-up, Daily), hint+retry, paired valid/flawed Grader, misconception
+stats, deadline timers, Daily Session. Ideas adopted from a comparative
+review; all code re-implemented in our own style (no copied code).

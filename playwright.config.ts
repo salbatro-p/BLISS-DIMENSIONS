@@ -1,0 +1,29 @@
+import { defineConfig } from '@playwright/test';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+
+/**
+ * E2E at phone viewport 360x800 against the production preview build.
+ * Uses the locally installed Chromium when present (CI installs its own
+ * via `npx playwright install --with-deps chromium`).
+ */
+const localChromium = join(
+  homedir(), '.cache/ms-playwright/chromium-1248/chrome-linux64/chrome');
+
+export default defineConfig({
+  testDir: './e2e',
+  timeout: 90_000,
+  fullyParallel: false,
+  reporter: [['list'], ['html', { open: 'never' }]],
+  use: {
+    baseURL: 'http://localhost:4173',
+    viewport: { width: 360, height: 800 },
+    launchOptions: process.env.CI ? {} : { executablePath: localChromium },
+  },
+  webServer: {
+    command: 'npm run build && npx vite preview --port 4173',
+    url: 'http://localhost:4173',
+    reuseExistingServer: !process.env.CI,
+    timeout: 180_000,
+  },
+});

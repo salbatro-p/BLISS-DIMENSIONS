@@ -52,3 +52,19 @@ name SymbolNode, so `sqrt(2)` was falsely rejected as unknown symbol
   SM-2 intervals still govern graduation).
 - Physical-device behavior (install, back button, airplane mode, touch
   latency on Galaxy M12) is NOT yet verified — the phone is the real test.
+
+## v1.1 QA (2026-12-22)
+- verify_bank.py: 189 problems, math re-verified 189/189, TOTAL PASS 3574 FAIL 0
+  (incl. trap paired-valid/flawed certification, hash gate, method/hint/
+  rubric/elo/modeTags/sampleComponents checks). Bank SHA-256 in
+  src/data/bank_v1.sha256.
+- pytest: 203 passed (incl. JSON-Schema contract + rejection tests).
+- Vitest: 122 passed (99 original + 23 v2: timer boundaries 19999/20000ms,
+  complexity caps, interval/DNE, contract rejection, persistence).
+- Playwright E2E local: 4 passed (daily full loop, Arabic RTL no-overflow
+  360x800, clock-mocked storm timeout, grader all-valid).
+- tsc -b (strict + noUncheckedIndexedAccess): 0 errors. Note INC-03:
+  previous `tsc --noEmit` at root checked nothing; fixed.
+- Screenshots refreshed 360x800 + 720x1600 incl. method phase; 0 console errors.
+- AndroidManifest: still 0 permissions (haptics via navigator.vibrate only).
+- Not verified: physical device (install/update, touch, airplane mode).

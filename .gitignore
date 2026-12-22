@@ -8,3 +8,6 @@ tools/gradle-*/
 tools/__pycache__/
 android/app/src/main/assets/public/
 android/capacitor-cordova-android-plugins/
+
+playwright-report/
+test-results/
