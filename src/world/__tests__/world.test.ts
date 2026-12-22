@@ -326,9 +326,9 @@ describe('real v2.0 CC0 manifest bridge', () => {
       'decor-cart', 'decor-lantern', 'decor-signpost']) {
       expect(m[key], key).toBeDefined();
     }
-    // Bbox normalization: hero ~1.85m tall, tiny Kenney chest scaled up,
+    // Bbox normalization: hero ~2.05m tall (v2.2 bigger hero), tiny Kenney chest scaled up,
     // wide-winged dragon footprint-capped, flying creatures hover.
-    expect(m.hero?.scale).toBeCloseTo(1.85 / 1.877, 2);
+    expect(m.hero?.scale).toBeCloseTo(2.05 / 1.877, 2);
     expect(m['structure-chest']?.scale ?? 0).toBeGreaterThan(3);
     const dragon = m['creature-wave-serpent'];
     expect((dragon?.scale ?? 9) * 4.382).toBeLessThanOrEqual(2.41);
