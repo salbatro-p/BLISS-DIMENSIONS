@@ -117,6 +117,26 @@ export default function App() {
     return () => { void sub.then((s) => s.remove()); };
   }, [go]);
 
+  // World screen is a fullscreen game canvas: no app frame/topbar
+  // (back + language live in the world HUD/menu instead).
+  if (screen === 'world') {
+    return (
+      <div className="app app-world" dir={lang === 'ar' ? 'rtl' : 'ltr'} lang={lang}>
+        <main className="world-main">
+          <Suspense fallback={<p className="world-loading">🌍 …</p>}>
+            <World3D />
+          </Suspense>
+        </main>
+        {saveFailed && (
+          <button type="button" className="save-toast" role="alert"
+            data-testid="save-failed" onClick={clearSaveFailed}>
+            {t(lang, 'saveFailed')}
+          </button>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="app" dir={lang === 'ar' ? 'rtl' : 'ltr'} lang={lang}>
       <nav className="topbar">
@@ -148,11 +168,6 @@ export default function App() {
         {screen === 'ironman' && <Ironman />}
         {screen === 'daily' && <Daily />}
         {screen === 'chain' && <ChainReaction />}
-        {screen === 'world' && (
-          <Suspense fallback={<p className="world-loading">🌍 …</p>}>
-            <World3D />
-          </Suspense>
-        )}
       </main>
       {saveFailed && (
         <button type="button" className="save-toast" role="alert"
