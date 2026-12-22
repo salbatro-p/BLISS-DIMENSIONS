@@ -23,6 +23,7 @@ jobs:
         run: |
           pip install -r tools/requirements.txt
           python3 tools/verify_bank.py
+          python3 tools/verify_rules.py
           python3 -m pytest tools/test_bank.py -q
 
       - name: Set up Node
