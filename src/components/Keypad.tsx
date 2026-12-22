@@ -15,6 +15,9 @@ const KEYS: { label: string; insert: string }[] = [
   { label: 'eˣ', insert: 'e^(' }, { label: 'π', insert: 'pi' },
   { label: '+C', insert: '+C' }, { label: 'tan', insert: 'tan(' },
   { label: '⌫', insert: '__DEL__' },
+  { label: '[', insert: '[' }, { label: ']', insert: ']' },
+  { label: ',', insert: ',' }, { label: '∞', insert: 'inf' },
+  { label: 'e', insert: 'e' },
 ];
 
 /** Bottom thumb-zone math keypad. The answer field uses inputmode="none". */
