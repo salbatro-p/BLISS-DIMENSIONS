@@ -1,17 +1,18 @@
 import { useEffect } from 'react';
 import { motion } from 'framer-motion';
 import {
-  ArrowLeft, Crown, Flame, Gavel, Ghost, Languages, Shield, Star, Zap,
+  ArrowLeft, CalendarCheck, Crown, Flame, Gavel, Ghost, Languages, Shield, Star, Zap,
 } from 'lucide-react';
 import { App as CapacitorApp } from '@capacitor/app';
 import { TOPICS } from './lib/types';
-import { levelFromXp, useGame, type Screen } from './lib/store';
+import { levelFromXp, topMisconception, useGame, type Screen } from './lib/store';
 import { t, type StringKey } from './lib/i18n';
 import { Storm } from './modes/Storm';
 import { Boss } from './modes/Boss';
 import { Grader } from './modes/Grader';
 import { Nemesis } from './modes/Nemesis';
 import { Ironman } from './modes/Ironman';
+import { Daily } from './modes/Daily';
 
 const MODES: { screen: Screen; icon: typeof Zap; title: StringKey; desc: StringKey; cls: string }[] = [
   { screen: 'storm', icon: Zap, title: 'modeStorm', desc: 'modeStormDesc', cls: 'mode-storm' },
@@ -19,10 +20,12 @@ const MODES: { screen: Screen; icon: typeof Zap; title: StringKey; desc: StringK
   { screen: 'grader', icon: Gavel, title: 'modeGrader', desc: 'modeGraderDesc', cls: 'mode-grader' },
   { screen: 'nemesis', icon: Ghost, title: 'modeNemesis', desc: 'modeNemesisDesc', cls: 'mode-nemesis' },
   { screen: 'ironman', icon: Shield, title: 'modeIronman', desc: 'modeIronmanDesc', cls: 'mode-ironman' },
+  { screen: 'daily', icon: CalendarCheck, title: 'modeDaily', desc: 'modeDailyDesc', cls: 'mode-daily' },
 ];
 
 function Home() {
-  const { lang, go, xp, elo, bestStreak, mastery, nemesis, bossesDefeated } = useGame();
+  const { lang, go, xp, elo, bestStreak, mastery, nemesis, bossesDefeated, misconceptions, dailyBest } = useGame();
+  const topMis = topMisconception(misconceptions);
   const dueCount = Object.keys(nemesis).length;
   return (
     <div className="home">
@@ -34,6 +37,12 @@ function Home() {
           <span><Crown size={16} /> {t(lang, 'elo')} {elo}</span>
           <span><Flame size={16} /> {bestStreak}</span>
           {dueCount > 0 && <span className="nemesis-badge"><Ghost size={16} /> {dueCount}</span>}
+          {dailyBest > 0 && <span><CalendarCheck size={16} /> {dailyBest}</span>}
+          {topMis && topMis.count >= 3 && (
+            <span className="misconception-badge" data-testid="top-misconception">
+              {t(lang, 'topMisconception')}: {topMis.category} ×{topMis.count}
+            </span>
+          )}
         </div>
       </header>
 
@@ -85,7 +94,7 @@ function Home() {
 }
 
 export default function App() {
-  const { lang, screen, go, setLang } = useGame();
+  const { lang, screen, go, setLang, saveFailed, clearSaveFailed } = useGame();
 
   // Hardware back button: return home instead of exiting mid-game.
   useEffect(() => {
@@ -112,6 +121,8 @@ export default function App() {
           className="icon-btn lang-btn"
           onClick={() => setLang(lang === 'tr' ? 'ar' : 'tr')}
           aria-label="language"
+          aria-pressed={lang === 'ar'}
+          data-testid="lang-toggle"
         >
           <Languages size={20} /> {lang === 'tr' ? 'عربي' : 'TR'}
         </button>
@@ -123,7 +134,14 @@ export default function App() {
         {screen === 'grader' && <Grader />}
         {screen === 'nemesis' && <Nemesis />}
         {screen === 'ironman' && <Ironman />}
+        {screen === 'daily' && <Daily />}
       </main>
+      {saveFailed && (
+        <button type="button" className="save-toast" role="alert"
+          data-testid="save-failed" onClick={clearSaveFailed}>
+          {t(lang, 'saveFailed')}
+        </button>
+      )}
     </div>
   );
 }
