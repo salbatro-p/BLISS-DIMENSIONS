@@ -1,0 +1,63 @@
+name: Build Math Universes APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Verify question bank (SymPy)
+        run: |
+          pip install sympy pytest
+          python3 tools/verify_bank.py
+          python3 -m pytest tools/test_bank.py -q
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck and unit tests
+        run: |
+          npx tsc --noEmit
+          npx vitest run
+
+      - name: Build web bundle
+        run: npm run build
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Sync Capacitor Android
+        run: npx cap sync android
+
+      - name: Build debug APK
+        working-directory: android
+        run: ./gradlew assembleDebug
+
+      - name: Rename and upload APK
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk Math-Universes-debug.apk
+          ls -lh Math-Universes-debug.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Math-Universes-debug-apk
+          path: Math-Universes-debug.apk
