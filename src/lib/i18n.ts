@@ -51,6 +51,23 @@ const STRINGS = {
   reasonWrong: { tr: 'Matematiksel olarak eşdeğer değil.', ar: 'ليست مكافئة رياضيا.' },
   reasonParse: { tr: 'İfade okunamadı, yazımı kontrol et.', ar: 'تعذرت قراءة التعبير، تحقق من الكتابة.' },
   reasonEmpty: { tr: 'Önce bir cevap yaz.', ar: 'اكتب إجابة أولا.' },
+  chooseMethod: { tr: 'Yöntemi seç!', ar: 'اختر الطريقة!' },
+  methodBonus: { tr: 'Yöntem bonusu', ar: 'مكافأة الطريقة' },
+  hint: { tr: 'İpucu', ar: 'تلميح' },
+  tryAgain: { tr: 'Bir kez daha dene', ar: 'حاول مرة أخرى' },
+  allStepsValid: { tr: 'Tüm adımlar doğru', ar: 'كل الخطوات صحيحة' },
+  validSolution: { tr: 'Bu çözüm tamamen doğruydu!', ar: 'كان هذا الحل صحيحا بالكامل!' },
+  errorKind: { tr: 'Hata türü', ar: 'نوع الخطأ' },
+  timeUp: { tr: 'Süre doldu', ar: 'انتهى الوقت' },
+  saveFailed: { tr: 'Kayıt başarısız', ar: 'تعذر الحفظ' },
+  modeDaily: { tr: 'Günlük Oturum', ar: 'الجلسة اليومية' },
+  modeDailyDesc: { tr: '10 soru, özet ve en iyi skor. Her gün bir tur!', ar: '10 أسئلة وملخص وأفضل نتيجة. جولة كل يوم!' },
+  dailyBest: { tr: 'En iyi günlük skor', ar: 'أفضل نتيجة يومية' },
+  rubric: { tr: 'Puanlama adımları', ar: 'خطوات التصحيح' },
+  partialCredit: { tr: 'Kısmi puan', ar: 'نقاط جزئية' },
+  dneAnswer: { tr: 'Limit yok (DNE)', ar: 'النهاية غير موجودة' },
+  intervalHint: { tr: 'Aralık yaz: [a,b] veya (a,b)', ar: 'اكتب المجال: [a,b] أو (a,b)' },
+  topMisconception: { tr: 'En sık hatan', ar: 'خطؤك الأكثر تكرارا' },
   universes: { tr: 'Evrenler (Konular)', ar: 'العوالم (المواضيع)' },
   mat1: { tr: 'Matematik 1', ar: 'الرياضيات 1' },
   mat2: { tr: 'Matematik 2', ar: 'الرياضيات 2' },
@@ -65,7 +82,7 @@ export function reasonText(lang: Lang, reason: string): string {
   if (reason === 'c-not-constant') return t(lang, 'reasonCNotConstant');
   if (reason === 'missing-abs-log') return t(lang, 'reasonMissingAbsLog');
   if (reason === 'empty') return t(lang, 'reasonEmpty');
-  if (reason.startsWith('parse') || reason.startsWith('unknown') || reason === 'not-an-expression' || reason === 'too-long')
+  if (reason.startsWith('parse') || reason.startsWith('unknown') || reason === 'not-an-expression' || reason === 'too-long' || reason === 'too-complex' || reason === 'too-deep' || reason.startsWith('parse'))
     return t(lang, 'reasonParse');
   return t(lang, 'reasonWrong');
 }

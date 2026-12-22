@@ -1,34 +1,89 @@
 import { z } from 'zod';
 
-export const ChoiceSchema = z.object({ tex: z.string(), correct: z.boolean() });
-export const TrapSchema = z.object({
-  linesTex: z.array(z.string()).min(3),
-  bugLine: z.number().int().nonnegative(),
-  explanationTr: z.string(),
-  explanationAr: z.string(),
+export const TrapCategorySchema = z.enum([
+  'sign', 'missing_chain_factor', 'substitution_factor',
+  'extra_term', 'domain', 'constant',
+]);
+export type TrapCategory = z.infer<typeof TrapCategorySchema>;
+
+export const ChoiceSchema = z.strictObject({ tex: z.string().min(1), correct: z.boolean() });
+export const MethodOptionSchema = z.strictObject({
+  id: z.string().min(1), tr: z.string().min(1), ar: z.string().min(1),
 });
-export const AnswerSchema = z.object({
+export const TrapSchema = z.strictObject({
+  linesTex: z.array(z.string().min(1)).length(4),
+  bugLine: z.number().int().min(0).max(3),
+  explanationTr: z.string().min(1),
+  explanationAr: z.string().min(1),
+  category: TrapCategorySchema,
+  reasonTr: z.string().min(1),
+  reasonAr: z.string().min(1),
+  validLinesTex: z.array(z.string().min(1)).length(3),
+  wrongTex: z.string().min(1),
+  correctTex: z.string().min(1),
+});
+export const IntervalSchema = z.strictObject({
+  lo: z.number().nullable(), hi: z.number().nullable(),
+  loOpen: z.boolean(), hiOpen: z.boolean(),
+});
+export type IntervalAnswer = z.infer<typeof IntervalSchema>;
+export const AnswerSchema = z.strictObject({
   value: z.number().optional(),
-  tolerance: z.number().optional(),
-  expression: z.string().optional(),
+  tolerance: z.number().positive().max(0.01).optional(),
+  expression: z.string().min(1).optional(),
   requiresAbsLog: z.boolean().optional(),
+  dne: z.boolean().optional(),
+  interval: IntervalSchema.optional(),
 });
-export const ProblemSchema = z.object({
-  id: z.string(),
+export const CheckSchema = z.strictObject({
+  kind: z.enum(['value', 'expression', 'expression_xy', 'set',
+    'antiderivative', 'interval', 'dne']),
+  expr: z.string().optional(),
+  integrand: z.string().optional(),
+  expected: z.string(),
+  expectedTex: z.string(),
+});
+export const ProblemSchema = z.strictObject({
+  id: z.string().regex(/^mat[12]-[a-z-]+-\d{2}$/),
   course: z.enum(['mat1', 'mat2']),
   topic: z.string(),
   difficulty: z.number().int().min(1).max(3),
-  type: z.enum(['mcq', 'numeric', 'expression', 'antiderivative']),
-  promptTex: z.string(),
-  promptTr: z.string(),
-  promptAr: z.string(),
-  choices: z.array(ChoiceSchema).optional(),
+  type: z.enum(['mcq', 'numeric', 'expression', 'antiderivative',
+    'interval', 'scalar_or_dne']),
+  promptTex: z.string().min(1),
+  promptTr: z.string().min(1),
+  promptAr: z.string().min(1),
+  choices: z.array(ChoiceSchema).length(4).optional(),
   answer: AnswerSchema.optional(),
-  solutionStepsTr: z.array(z.string()),
-  solutionStepsAr: z.array(z.string()),
+  solutionStepsTr: z.array(z.string().min(1)).min(2).max(4),
+  solutionStepsAr: z.array(z.string().min(1)).min(2).max(4),
   trap: TrapSchema.optional(),
-}).passthrough();
-export const BankSchema = z.object({ version: z.number(), problems: z.array(ProblemSchema) });
+  check: CheckSchema,
+  methodOptions: z.array(MethodOptionSchema).length(4),
+  correctMethod: z.string().min(1),
+  hintTr: z.string().min(1),
+  hintAr: z.string().min(1),
+  rubricStepsTr: z.array(z.string().min(1)).length(3),
+  rubricStepsAr: z.array(z.string().min(1)).length(3),
+  elo: z.number().int().min(800).max(1600),
+  modeTags: z.array(z.enum(['storm', 'boss', 'grader', 'nemesis',
+    'ironman', 'finisher'])).min(4),
+  sampleComponents: z.array(z.strictObject({
+    points: z.array(z.number()).min(1),
+  })).min(2).optional(),
+}).superRefine((p, ctx) => {
+  if (!p.methodOptions.some((m) => m.id === p.correctMethod)) {
+    ctx.addIssue({ code: 'custom', message: 'correctMethod not in methodOptions' });
+  }
+  const prefix = p.course === 'mat1' ? 'mat1-' : 'mat2-';
+  if (!p.id.startsWith(prefix)) {
+    ctx.addIssue({ code: 'custom', message: 'id/course prefix mismatch' });
+  }
+});
+export const BankSchema = z.strictObject({
+  version: z.literal(2),
+  problems: z.array(ProblemSchema).min(168),
+});
 
 export type Problem = z.infer<typeof ProblemSchema>;
 export type Lang = 'tr' | 'ar';

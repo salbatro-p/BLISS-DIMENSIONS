@@ -1,4 +1,5 @@
 import { parse, type MathNode } from 'mathjs';
+import type { IntervalAnswer } from './types';
 
 /**
  * Pure-TypeScript math verifier. No eval / new Function.
@@ -32,7 +33,7 @@ type Parsed = { node: MathNode } | { error: string };
 function parseSafe(raw: string): Parsed {
   const expr = normalize(raw ?? '');
   if (!expr) return { error: 'empty' };
-  if (expr.length > 300) return { error: 'too-long' };
+  if (expr.length > 512) return { error: 'too-long' };
   let node: MathNode;
   try {
     node = parse(expr);
@@ -40,21 +41,32 @@ function parseSafe(raw: string): Parsed {
     return { error: 'parse-error' };
   }
   let bad: string | null = null;
+  let nodeCount = 0;
   node.traverse((n: MathNode, path: string | null, parent: MathNode | null) => {
     if (bad) return;
+    nodeCount += 1;
+    if (nodeCount > 128) { bad = 'too-complex'; return; }
     // mathjs traverse also visits a FunctionNode's name SymbolNode — skip it.
     if (parent?.type === 'FunctionNode' && path === 'fn') return;
     if (n.type === 'SymbolNode') {
       const name = (n as unknown as { name: string }).name;
       if (!ALLOWED_SYMBOLS.has(name)) bad = `unknown-symbol:${name}`;
     } else if (n.type === 'FunctionNode') {
-      const name = (n as unknown as { fn: { name: string } }).fn.name;
-      if (!ALLOWED_FUNCTIONS.has(name)) bad = `unknown-function:${name}`;
+      const fn = n as unknown as { fn: { name: string }; args: MathNode[] };
+      if (!ALLOWED_FUNCTIONS.has(fn.fn.name)) bad = `unknown-function:${fn.fn.name}`;
+      else if (fn.args.length !== 1) bad = 'bad-arity';
     } else if (n.type === 'AssignmentNode' || n.type === 'AccessorNode' || n.type === 'IndexNode') {
       bad = 'not-an-expression';
     }
   });
   if (bad) return { error: bad };
+  // Depth cap: reject pathological nesting before evaluation.
+  const depth = (n: MathNode): number => {
+    const kids = (n as unknown as { args?: MathNode[]; content?: MathNode });
+    const childList = kids.args ?? (kids.content ? [kids.content] : []);
+    return childList.length === 0 ? 1 : 1 + Math.max(...childList.map(depth));
+  };
+  if (depth(node) > 24) return { error: 'too-deep' };
   return { node };
 }
 
@@ -137,13 +149,13 @@ export function checkPlusC(userRaw: string): Verdict {
     if (n.type === 'OperatorNode') {
       const op = n as unknown as { op: string; args: MathNode[] };
       if (op.op === '+' && op.args.length === 2) {
-        walk(op.args[0], sign); walk(op.args[1], sign); return;
+        const [l, r] = op.args; if (l && r) { walk(l, sign); walk(r, sign); } return;
       }
       if (op.op === '-' && op.args.length === 2) {
-        walk(op.args[0], sign); walk(op.args[1], (sign * -1) as 1 | -1); return;
+        const [l, r] = op.args; if (l && r) { walk(l, sign); walk(r, (sign * -1) as 1 | -1); } return;
       }
       if (op.op === '-' && op.args.length === 1) {
-        walk(op.args[0], (sign * -1) as 1 | -1); return;
+        const only = op.args[0]; if (only) walk(only, (sign * -1) as 1 | -1); return;
       }
     }
     terms.push({ node: n, sign });
@@ -153,6 +165,7 @@ export function checkPlusC(userRaw: string): Verdict {
   const cTerms = terms.filter((t) => countSymbol(t.node, 'C') > 0);
   if (cTerms.length !== 1) return fail('c-not-constant');
   const t = cTerms[0];
+  if (!t) return fail('c-not-constant');
   const isBareC =
     t.node.type === 'SymbolNode' &&
     (t.node as unknown as { name: string }).name === 'C';
@@ -169,7 +182,7 @@ export function hasAbsLog(userRaw: string): boolean {
     if (n.type === 'FunctionNode') {
       const fn = n as unknown as { fn: { name: string }; args: MathNode[] };
       if (fn.fn.name === 'log' && fn.args.length === 1) {
-        fn.args[0].traverse((inner: MathNode) => {
+        fn.args[0]?.traverse((inner: MathNode) => {
           if (inner.type === 'FunctionNode' &&
               (inner as unknown as { fn: { name: string } }).fn.name === 'abs') {
             found = true;
@@ -197,6 +210,7 @@ export function checkAntiderivative(
   userRaw: string,
   correctExpr: string,
   requiresAbsLog: boolean,
+  sampleComponents?: { points: number[] }[],
 ): Verdict {
   const plusC = checkPlusC(userRaw);
   if (!plusC.ok) return plusC;
@@ -207,9 +221,12 @@ export function checkAntiderivative(
   const correct = parseSafe(correctExpr);
   if ('error' in correct) return fail('bank-error');
 
+  const samples = sampleComponents?.length
+    ? sampleComponents.flatMap((c) => c.points)
+    : SAMPLES;
   let valid = 0;
   let validNegative = 0;
-  for (const x of SAMPLES) {
+  for (const x of samples) {
     const cd = numericDerivative(correct.node, x);
     if (!Number.isFinite(cd)) continue;
     const ud = numericDerivative(user.node, x);
@@ -221,4 +238,59 @@ export function checkAntiderivative(
   if (valid < 4) return fail('insufficient-domain');
   if (requiresAbsLog && validNegative < 1) return fail('missing-abs-log');
   return ok();
+}
+
+/**
+ * Interval answer check. Accepted syntax (keypad-friendly):
+ *   [a,b]  (a,b)  [a,b)  (a,b]  with a/b numbers, fractions, -inf/inf.
+ * Endpoints compared numerically; openness must match exactly.
+ */
+export function parseInterval(raw: string): IntervalAnswer | null {
+  const m = /^\s*([[(])\s*([^,]+?)\s*,\s*([^\])]+?)\s*([\])])\s*$/.exec(raw ?? '');
+  if (!m) return null;
+  const endpoint = (txt: string): number | null | undefined => {
+    const t = txt.trim().toLowerCase().replace(/−/g, '-');
+    if (t === '-inf' || t === '-∞' || t === '-infinity') return null;
+    if (t === 'inf' || t === '+inf' || t === '∞' || t === '+∞') return null;
+    const parsed = parseSafe(t);
+    if ('error' in parsed) return undefined;
+    const v = evalAt(parsed.node, 0);
+    return Number.isFinite(v) ? v : undefined;
+  };
+  const lo = endpoint(m[2] ?? '');
+  const hi = endpoint(m[3] ?? '');
+  if (lo === undefined || hi === undefined) return null;
+  return { lo, hi, loOpen: m[1] === '(', hiOpen: m[4] === ')' };
+}
+
+export function checkInterval(userRaw: string, correct: IntervalAnswer): Verdict {
+  if (!userRaw?.trim()) return fail('empty');
+  const user = parseInterval(userRaw);
+  if (!user) return fail('parse-interval');
+  const eqEnd = (a: number | null, b: number | null) =>
+    a === null || b === null ? a === b : Math.abs(a - b) <= 1e-9 * (1 + Math.abs(b));
+  if (!eqEnd(user.lo, correct.lo) || !eqEnd(user.hi, correct.hi)) {
+    return fail('wrong-interval');
+  }
+  // Infinite endpoints are always open mathematically.
+  const loOpen = correct.lo === null ? true : user.loOpen;
+  const hiOpen = correct.hi === null ? true : user.hiOpen;
+  if (loOpen !== correct.loOpen || hiOpen !== correct.hiOpen) {
+    return fail('wrong-interval-openness');
+  }
+  return ok();
+}
+
+/** Scalar-or-DNE: correct answer may be a number or "does not exist". */
+export function checkScalarOrDne(
+  userRaw: string,
+  correct: { dne: boolean; value?: number; tolerance?: number },
+): Verdict {
+  const t = (userRaw ?? '').trim().toLowerCase();
+  if (!t) return fail('empty');
+  const saysDne = ['dne', 'yok', 'yoktur', 'tanımsız', 'لا توجد', 'غير موجودة',
+    'لا يوجد'].includes(t);
+  if (correct.dne) return saysDne ? ok() : fail('limit-dne');
+  if (saysDne) return fail('limit-exists');
+  return checkNumeric(userRaw, correct.value ?? NaN, correct.tolerance ?? 1e-6);
 }
