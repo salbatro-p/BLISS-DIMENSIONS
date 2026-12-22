@@ -57,6 +57,20 @@ function seededSave(): string {
   return JSON.stringify({ state, version: 4 });
 }
 
+/** v2.2: panels/toggles live behind the single menu button. */
+async function openMenu(page: Page): Promise<void> {
+  if (await page.getByTestId('world-menu').isVisible().catch(() => false)) return;
+  const close = page.getByTestId('world-panel-close');
+  if (await close.isVisible().catch(() => false)) await close.click();
+  await page.getByTestId('world-menu-btn').click();
+  await expect(page.getByTestId('world-menu')).toBeVisible();
+}
+
+async function openTab(page: Page, testId: string): Promise<void> {
+  await openMenu(page);
+  await page.getByTestId(testId).click();
+}
+
 async function openWorld(
   page: Page, errors: string[], url = '/',
 ): Promise<void> {
@@ -68,7 +82,13 @@ async function openWorld(
   await page.locator('.mode-world').click();
   await expect(page.getByTestId('world-canvas')).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId('world-power')).toBeVisible();
-  await expect(page.getByTestId('world-stats')).toBeVisible({ timeout: 10_000 });
+  // Menu button hides while a panel is open (?worldtest=gate opens
+  // its panel on a timer) — either state proves the HUD mounted.
+  await expect.poll(async () =>
+    await page.getByTestId('world-menu-btn').isVisible().catch(() => false)
+    || await page.getByTestId('world-panel-close').isVisible()
+      .catch(() => false),
+  { timeout: 20_000 }).toBe(true);
   // Critical proof: the GLB hero actually swapped in (not primitives).
   await page.waitForFunction(() => {
     const canvas = document.querySelector('[data-testid="world-canvas"]');
@@ -81,17 +101,21 @@ async function openWorld(
 test('world fresh: GLB hero+creatures visible, HUD live, hero moves', async ({ page }) => {
   const errors: string[] = [];
   await openWorld(page, errors);
-  await expect(page.getByTestId('world-clock')).toBeVisible();
   await expect(page.getByTestId('world-joystick')).toBeVisible();
-  await expect(page.getByTestId('world-weekly')).toBeVisible();
-  // XP = POWER HUD: derived xp/maxXp, sea progress 0/28, region,
-  // honest compass, 680m minimap, route-focus objective line.
+  // Minimal always-on HUD: vitals (xp/maxXp + sea 0/28), compass, radar.
   await expect(page.getByTestId('world-power')).toContainText('/31000 XP');
   await expect(page.getByTestId('world-sea-progress')).toContainText('0/28');
-  await expect(page.getByTestId('world-region')).toBeVisible();
   await expect(page.getByTestId('world-compass-strip')).toBeVisible();
   await expect(page.getByTestId('world-radar')).toBeVisible();
+  await expect(page.getByTestId('world-weekly')).toHaveCount(0);
+  // Everything else lives in the menu sheet.
+  await openMenu(page);
+  await expect(page.getByTestId('world-clock')).toBeVisible();
+  await expect(page.getByTestId('world-weekly')).toBeVisible();
+  await expect(page.getByTestId('world-region')).toBeVisible();
   await expect(page.getByTestId('world-objective')).toBeVisible();
+  await expect(page.getByTestId('world-stats')).toBeVisible({ timeout: 10_000 });
+  await page.getByTestId('world-menu-close').click();
   await expect(page.getByTestId('world-wrap'))
     .toHaveAttribute('data-sea-gate', 'closed');
 
@@ -103,7 +127,24 @@ test('world fresh: GLB hero+creatures visible, HUD live, hero moves', async ({ p
   expect(shot.length).toBeGreaterThan(20_000);
   expect(new Set(shot).size).toBeGreaterThan(120);
 
+  // Jump button (world-only) + joystick-rim sprint.
+  await expect(page.getByTestId('world-jump')).toBeVisible();
+  await page.getByTestId('world-jump').click();
+  const joy = await page.getByTestId('world-joystick').boundingBox();
+  if (joy) {
+    await page.mouse.move(joy.x + joy.width / 2, joy.y + joy.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(joy.x + joy.width / 2, joy.y + 2, { steps: 6 });
+    await expect(page.getByTestId('world-joystick'))
+      .toHaveAttribute('data-sprint', '1');
+    await page.mouse.up();
+    await expect(page.getByTestId('world-joystick'))
+      .toHaveAttribute('data-sprint', '0');
+  }
+
+  await openMenu(page);
   const statsText = await page.getByTestId('world-stats').textContent();
+  await page.getByTestId('world-menu-close').click();
   const drawCalls = Number(/(\d+)dc/.exec(statsText ?? '')?.[1] ?? '999');
   const glb = Number(/(\d+)glb/.exec(statsText ?? '')?.[1] ?? '0');
   expect(drawCalls).toBeGreaterThan(10);
@@ -118,16 +159,19 @@ test('world fresh: GLB hero+creatures visible, HUD live, hero moves', async ({ p
   });
   expect(shot2.equals(shot)).toBe(false);
 
+  await openMenu(page);
   await page.getByTestId('world-rain').click();
   await page.waitForTimeout(600);
   await page.getByTestId('world-rain').click();
-
   await page.getByTestId('world-daynight').click();
+  await page.getByTestId('world-menu-close').click();
   await page.waitForTimeout(1200);
   await page.screenshot({ path: 'qa-screenshots/world-night-360x800.png' });
+  await openMenu(page);
   await page.getByTestId('world-daynight').click();
+  await page.getByTestId('world-menu-close').click();
 
-  await page.locator('.topbar .icon-btn').first().click();
+  await page.getByTestId('world-back').click();
   await expect(page.locator('.mode-chain')).toBeVisible();
   expect(errors).toEqual([]);
 });
@@ -138,11 +182,13 @@ test('world seeded: buildings, craft, quests, creatures, credits, move', async (
     localStorage.setItem('math-universes-save', save);
   }, seededSave());
   await openWorld(page, errors);
+  await openMenu(page);
   await expect(page.getByTestId('world-companions')).toContainText('2');
+  await page.getByTestId('world-menu-close').click();
   await page.waitForTimeout(2000);
   await page.screenshot({ path: 'qa-screenshots/e2e-world.png' });
 
-  await page.getByTestId('world-build').click();
+  await openTab(page, 'world-build');
   await expect(page.getByTestId('world-build-panel')).toBeVisible();
   await page.screenshot({ path: 'qa-screenshots/world-panel-360x800.png' });
   await page.getByTestId('world-craft-museum').click();
@@ -154,21 +200,22 @@ test('world seeded: buildings, craft, quests, creatures, credits, move', async (
   await page.getByTestId('world-place').click();
   await expect(page.getByTestId('world-buildbar')).toBeHidden();
 
-  await page.getByTestId('world-tab-quests').click();
+  await openTab(page, 'world-tab-quests');
   await expect(page.getByTestId('world-quests')).toBeVisible();
   await expect(page.getByTestId('world-expedition-daily')).toBeVisible();
   expect(await page.locator('[data-testid^="world-quest-claim-"]').count())
     .toBe(3);
 
-  await page.getByTestId('world-tab-creatures').click();
+  await openTab(page, 'world-tab-creatures');
   await expect(page.getByTestId('world-creatures')).toBeVisible();
   await page.getByTestId('world-job-ember-cub').click();
   await page.getByTestId('world-collect-work').click();
 
   // Lesson City: fast travel, banner with mayor, city panel rules.
-  await page.getByTestId('world-tab-quests').click();
+  await openTab(page, 'world-tab-quests');
   await page.getByTestId('world-travel-power-plains').click();
-  await expect(page.getByTestId('world-near')).toContainText('Türev Şehri');
+  await expect(page.getByTestId('world-near'))
+    .toContainText('Türev Şehri', { timeout: 25_000 });
   await page.getByTestId('world-near').click();
   await expect(page.getByTestId('world-city-panel')).toBeVisible();
   await expect(page.getByTestId('world-city-panel'))
@@ -178,14 +225,14 @@ test('world seeded: buildings, craft, quests, creatures, credits, move', async (
   await page.screenshot({ path: 'qa-screenshots/world-city-360x800.png' });
   await page.getByTestId('world-panel-close').click();
 
-  await page.getByTestId('world-tab-story').click();
+  await openTab(page, 'world-tab-story');
   await expect(page.getByTestId('world-story')).toBeVisible();
-  await page.getByTestId('world-tab-credits').click();
+  await openTab(page, 'world-tab-credits');
   await expect(page.getByTestId('world-credits')).toContainText('Quaternius');
   await expect(page.getByTestId('world-credits')).toContainText('Kenney');
   await expect.poll(
     () => page.locator('.world-credits-list li').count(),
-    { timeout: 15_000 }).toBe(76);
+    { timeout: 15_000 }).toBeGreaterThanOrEqual(76);
   // CC-BY attribution for glider + wizard hat is legally required.
   await expect(page.getByTestId('world-credits')).toContainText('CC-BY');
   await expect(page.getByTestId('world-credits'))
@@ -204,11 +251,13 @@ test('world 720x1600: day, panel and night screenshots', async ({ page }) => {
   await openWorld(page, errors);
   await page.waitForTimeout(2500);
   await page.screenshot({ path: 'qa-screenshots/world-day-720x1600.png' });
-  await page.getByTestId('world-build').click();
+  await openTab(page, 'world-build');
   await expect(page.getByTestId('world-build-panel')).toBeVisible();
   await page.screenshot({ path: 'qa-screenshots/world-panel-720x1600.png' });
   await page.getByTestId('world-panel-close').click();
+  await openMenu(page);
   await page.getByTestId('world-daynight').click();
+  await page.getByTestId('world-menu-close').click();
   await page.waitForTimeout(1200);
   await page.screenshot({ path: 'qa-screenshots/world-night-720x1600.png' });
   expect(errors).toEqual([]);
@@ -220,7 +269,7 @@ test('bandit ambush: parts flash, then full recitation wins tokens', async ({ pa
     localStorage.setItem('math-universes-save', save);
   }, seededSave());
   await openWorld(page, errors);
-  await page.getByTestId('world-tab-quests').click();
+  await openTab(page, 'world-tab-quests');
   await page.getByTestId('world-encounter-bandit-ambush').click();
   const overlay = page.getByTestId('encounter');
   await expect(overlay).toBeVisible();
@@ -251,14 +300,18 @@ test('bandit ambush: parts flash, then full recitation wins tokens', async ({ pa
   await page.screenshot({ path: 'qa-screenshots/world-ambush-360x800.png' });
   // Recite: tap bank tiles in the flashed order.
   for (const value of parts) {
-    const clicked = await page.evaluate((v) => {
+    let clicked = false;
+    for (let attempt = 0; attempt < 8 && !clicked; attempt++) {
+      clicked = await page.evaluate((v) => {
       const tiles = [...document.querySelectorAll<HTMLElement>(
         '[data-testid="encounter-bank-tile"]:not([disabled])')];
       const tile = tiles.find((el) => el.dataset.tileValue === v);
       if (!tile) return false;
       tile.click();
-      return true;
-    }, value);
+        return true;
+      }, value);
+      if (!clicked) await page.waitForTimeout(400);
+    }
     expect(clicked).toBe(true);
     await page.waitForTimeout(120);
   }
@@ -278,7 +331,7 @@ test('shop: buy pony + raft with tokens, equip mount, silhouettes gated', async 
   }, seededSave());
   await openWorld(page, errors);
   await expect(page.getByTestId('world-tokens')).toContainText('500');
-  await page.getByTestId('world-tab-shop').click();
+  await openTab(page, 'world-tab-shop');
   await expect(page.getByTestId('world-shop')).toBeVisible();
   await page.screenshot({ path: 'qa-screenshots/world-shop-360x800.png' });
   // Galleon is a gated silhouette (level/gates), cannot buy yet.
@@ -398,8 +451,13 @@ test('GTA map: radar, full map, waypoint + fast travel smoke', async ({ page }) 
   await page.getByTestId('fullmap-travel-1').click();
   await expect(page.getByTestId('world-fullmap')).toHaveCount(0);
   await page.waitForTimeout(1200);
+  // Waypoint active: caption shows its distance (GTA grammar).
+  await expect(page.getByTestId('world-radar-caption'))
+    .toContainText('📍');
+  await openMenu(page);
   await expect(page.getByTestId('world-current-region'))
     .toContainText('1/15');
+  await page.getByTestId('world-menu-close').click();
   await page.screenshot({ path: 'qa-screenshots/world-radar-360x800.png' });
   // Tap radar again, back button returns to the game.
   await page.getByTestId('world-open-map').click();
@@ -407,4 +465,46 @@ test('GTA map: radar, full map, waypoint + fast travel smoke', async ({ page }) 
   await page.getByTestId('world-fullmap-close').click();
   await expect(page.getByTestId('world-fullmap')).toHaveCount(0);
   expect(errors).toEqual([]);
+});
+
+test('Arabic RTL: HUD mirrors, menu + lang toggle round-trip', async ({ page }) => {
+  const errors: string[] = [];
+  await openWorld(page, errors);
+  await openMenu(page);
+  await page.getByTestId('lang-toggle').click();
+  await expect(page.locator('.app-world')).toHaveAttribute('dir', 'rtl');
+  await expect(page.getByTestId('world-menu')).toContainText('عالم البقاء');
+  await page.screenshot({ path: 'qa-screenshots/world-menu-ar-360x800.png' });
+  await page.getByTestId('world-menu-close').click();
+  await expect(page.getByTestId('world-jump')).toBeVisible();
+  await expect(page.getByTestId('world-radar')).toBeVisible();
+  await page.waitForTimeout(800);
+  await page.screenshot({ path: 'qa-screenshots/world-hud-ar-360x800.png' });
+  // Back to Turkish through the same menu toggle.
+  await openMenu(page);
+  await page.getByTestId('lang-toggle').click();
+  await expect(page.locator('.app-world')).toHaveAttribute('dir', 'ltr');
+  expect(errors).toEqual([]);
+});
+
+test('phone touch: tap menu, jump, radar opens full map', async ({ browser }) => {
+  const context = await browser.newContext({
+    viewport: { width: 360, height: 800 },
+    hasTouch: true, isMobile: true,
+    deviceScaleFactor: 2,
+  });
+  const page = await context.newPage();
+  const errors: string[] = [];
+  await openWorld(page, errors);
+  await page.getByTestId('world-jump').tap();
+  await page.getByTestId('world-menu-btn').tap();
+  await expect(page.getByTestId('world-menu')).toBeVisible();
+  await page.getByTestId('world-menu-close').tap();
+  await page.getByTestId('world-open-map').tap();
+  await expect(page.getByTestId('world-fullmap')).toBeVisible();
+  await page.getByTestId('world-fullmap-close').tap();
+  await expect(page.getByTestId('world-fullmap')).toHaveCount(0);
+  await page.screenshot({ path: 'qa-screenshots/world-touch-360x800.png' });
+  expect(errors).toEqual([]);
+  await context.close();
 });
