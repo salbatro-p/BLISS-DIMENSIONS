@@ -50,6 +50,14 @@ for (const [name, width, height] of [['360x800', 360, 800], ['720x1600', 720, 16
   await page.locator('.mode-boss').click();
   await page.waitForTimeout(500);
   await page.screenshot({ path: `qa-screenshots/boss-${name}.png` });
+  await page.locator('.icon-btn').first().click();
+  await page.waitForTimeout(400);
+  // 3D world HUD (power/sea/compass/minimap) over the live world
+  await page.locator('.mode-world').click();
+  await page.waitForTimeout(3500);
+  await page.screenshot({ path: `qa-screenshots/world-hud-${name}.png` });
+  await page.locator('.icon-btn').first().click();
+  await page.waitForTimeout(400);
   // Arabic RTL home
   await page.locator('.lang-btn').click();
   await page.waitForTimeout(400);
