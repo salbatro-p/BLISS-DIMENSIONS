@@ -6,6 +6,7 @@ import { useGame } from '../lib/store';
 import { t } from '../lib/i18n';
 import { ProblemView, type AnswerResult } from '../components/ProblemView';
 import { sfx } from '../lib/sound';
+import { startTimer, remainingSeconds, isExpired } from '../lib/timer';
 
 const QUESTIONS = 20;
 const EXAM_SECONDS = 25 * 60;
@@ -24,9 +25,13 @@ export function Ironman() {
   const finished = useRef(false);
   const done = idx >= queue.length || timeLeft === 0;
 
+  const timer = useRef(startTimer(EXAM_SECONDS * 1000));
   useEffect(() => {
     if (done) return;
-    const iv = setInterval(() => setTimeLeft((s) => Math.max(0, s - 1)), 1000);
+    const iv = setInterval(() => {
+      setTimeLeft(remainingSeconds(timer.current));
+      if (isExpired(timer.current)) setTimeLeft(0);
+    }, 500);
     return () => clearInterval(iv);
   }, [done]);
 

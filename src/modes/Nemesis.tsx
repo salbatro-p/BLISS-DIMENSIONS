@@ -14,21 +14,27 @@ import { sfx } from '../lib/sound';
  * Every third round is a Reverse-Check: given the answer, find its problem.
  */
 export function Nemesis() {
-  const { lang, go, nemesis, reviewNemesis, recordAnswer } = useGame();
+  const { lang, go, nemesis, reviewNemesis, recordAnswer, misconceptions } = useGame();
   const [round, setRound] = useState(0);
   const [lastCorrect, setLastCorrect] = useState<boolean | null>(null);
   const [reversePicked, setReversePicked] = useState<string | null>(null);
 
   const dueIds = useMemo(() => {
     const now = Date.now();
+    // Prioritize problems whose trap category the player falls for most.
+    const categoryWeight = (id: string) => {
+      const prob = byId(id);
+      return prob?.trap ? (misconceptions[prob.trap.category] ?? 0) : 0;
+    };
     return Object.entries(nemesis)
-      .sort((a, b) => a[1].dueAt - b[1].dueAt)
+      .sort((a, b) => categoryWeight(b[0]) - categoryWeight(a[0])
+        || a[1].dueAt - b[1].dueAt)
       .filter(([, s]) => s.dueAt <= now + 60_000)
       .map(([id]) => id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [round]);
 
-  const current: Problem | undefined = dueIds.length ? byId(dueIds[0]) : undefined;
+  const current: Problem | undefined = dueIds.length ? byId(dueIds[0] ?? '') : undefined;
   const isReverse = round % 3 === 2 && current?.type === 'mcq';
 
   const reverseOptions = useMemo(() => {

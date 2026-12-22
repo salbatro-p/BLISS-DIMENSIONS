@@ -7,6 +7,7 @@ import { TOPICS } from '../lib/types';
 import { useGame } from '../lib/store';
 import { t } from '../lib/i18n';
 import { ProblemView, type AnswerResult } from '../components/ProblemView';
+import { MethodPhase } from '../components/MethodPhase';
 import { sfx } from '../lib/sound';
 
 /**
@@ -23,6 +24,9 @@ export function Boss() {
   const [finisher, setFinisher] = useState(false);
   const [result, setResult] = useState<'win' | 'lose' | null>(null);
   const [eloDelta, setEloDelta] = useState(0);
+  const [warmup, setWarmup] = useState(true);
+  const [methodCorrect, setMethodCorrect] = useState(false);
+  const [finisherRetryUsed, setFinisherRetryUsed] = useState(false);
 
   const topicIndex = TOPICS.findIndex((x) => x.id === topicId);
   const bossRating = 800 + Math.max(0, topicIndex) * 40;
@@ -30,9 +34,13 @@ export function Boss() {
   const battleQueue = useMemo(() => {
     if (!topicId) return [];
     const inTopic = byTopic(topicId);
-    const mcqFirst = shuffled(inTopic.filter((p) => p.type === 'mcq'));
-    const rest = shuffled(inTopic.filter((p) => p.type !== 'mcq'));
+    // Item-Elo matchmaking: closest to player rating first, MCQ before typed.
+    const byElo = (a: typeof inTopic[number], b: typeof inTopic[number]) =>
+      Math.abs(a.elo - elo) - Math.abs(b.elo - elo);
+    const mcqFirst = inTopic.filter((p) => p.type === 'mcq').sort(byElo);
+    const rest = inTopic.filter((p) => p.type !== 'mcq').sort(byElo);
     return [...mcqFirst, ...rest];
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [topicId]);
 
   const finisherProblem = useMemo(() => {
@@ -45,6 +53,7 @@ export function Boss() {
   const start = (id: string) => {
     setTopicId(id); setBossHp(100); setPlayerHp(100); setIdx(0);
     setFinisher(false); setResult(null); setEloDelta(0);
+    setWarmup(true); setMethodCorrect(false); setFinisherRetryUsed(false);
   };
 
   const endBattle = (win: boolean) => {
@@ -66,6 +75,12 @@ export function Boss() {
     if (!problem) return;
     recordAnswer(problem.id, problem.topic, r.correct, 25);
     if (finisher) {
+      // Rubric partial credit: right method + wrong final earns one retry.
+      if (!r.correct && r.partialCredit > 0 && !finisherRetryUsed) {
+        setFinisherRetryUsed(true);
+        setIdx((i) => i + 1);
+        return;
+      }
       endBattle(r.correct);
       return;
     }
@@ -135,12 +150,19 @@ export function Boss() {
         </div>
       </div>
       {finisher && <div className="finisher-banner">{t(lang, 'finisher')}</div>}
-      {problem && (
+      {problem && warmup && (
+        <MethodPhase
+          key={`warm-${problem.id}`} problem={problem} lang={lang}
+          onDone={(correct) => { setMethodCorrect(correct); setWarmup(false); }}
+        />
+      )}
+      {problem && !warmup && (
         <ProblemView
           key={`${finisher ? 'fin' : 'bat'}-${problem.id}-${idx}`}
           problem={problem}
           lang={lang}
           onAnswer={onAnswer}
+          methodCorrect={methodCorrect}
         />
       )}
     </div>
