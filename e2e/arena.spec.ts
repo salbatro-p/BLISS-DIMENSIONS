@@ -71,3 +71,68 @@ test('grader: all-steps-valid option exists', async ({ page }) => {
   await expect(page.getByTestId('feedback')).toBeVisible();
   await page.screenshot({ path: 'qa-screenshots/e2e-grader.png' });
 });
+
+test('chain reaction: map → orbit chain → draft → arena (no MCQ)', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('.mode-chain').click();
+  await expect(page.getByTestId('chain-map')).toBeVisible();
+  await expect(page.getByTestId('chain-album')).toBeVisible();
+  await expect(page.getByTestId('chain-missions')).toBeVisible();
+  await page.getByTestId('chain-start').click();
+  await expect(page.getByTestId('game-title')).toBeVisible();
+  await page.getByTestId('game-title').click();
+  await expect(page.getByTestId('chain-orbit')).toBeVisible();
+  // Orbit wave: 8 tangent-release passes. Tap repeatedly (timing game);
+  // at gate nodes, assemble the cast from tiles (production).
+  for (let step = 0; step < 220; step++) {
+    if (await page.getByTestId('chain-draft').count()) break;
+    if (await page.getByTestId('gate-panel').count()) {
+      const tiles = page.getByTestId('cast-tile');
+      const n = await tiles.count();
+      if (n) await tiles.nth(step % n).click();
+    } else {
+      await page.getByTestId('chain-orbit').click({ force: true });
+    }
+    await page.waitForTimeout(240);
+  }
+  await expect(page.getByTestId('chain-draft')).toBeVisible({ timeout: 15000 });
+  await page.screenshot({ path: 'qa-screenshots/e2e-chain-draft.png' });
+  await page.getByTestId('draft-claim').click();
+  await expect(page.getByTestId('game-title')).toBeVisible();
+  await page.getByTestId('game-title').click();
+  await expect(page.getByTestId('chain-arena')).toBeVisible();
+  const score = await page.getByTestId('score').textContent();
+  expect(Number(score)).toBeGreaterThan(0);
+  // Arena cast: worked-example demo first (zero-knowledge path), then tiles.
+  const enemy = page.getByTestId('chain-enemy').first();
+  await expect(enemy).toBeVisible({ timeout: 15000 });
+  await enemy.click({ force: true });
+  await expect(page.getByTestId('cast-panel')).toBeVisible();
+  if (await page.getByTestId('worked-demo').count()) {
+    await page.getByTestId('demo-done').click();
+  }
+  for (let tap = 0; tap < 16; tap++) {
+    if (!(await page.getByTestId('cast-panel').count())) break;
+    const tiles = page.getByTestId('cast-tile');
+    const n = await tiles.count();
+    if (!n) break;
+    await tiles.nth(tap % n).click();
+    await page.waitForTimeout(110);
+  }
+  await expect(page.getByTestId('cast-panel')).toHaveCount(0, { timeout: 5000 });
+});
+
+test('chain reaction arabic RTL: map + orbit no overflow', async ({ page }) => {
+  await page.goto('/');
+  await page.getByTestId('lang-toggle').click();
+  await page.locator('.mode-chain').click();
+  await expect(page.getByTestId('chain-map')).toBeVisible();
+  await page.getByTestId('chain-start').click();
+  await page.getByTestId('game-title').click();
+  await expect(page.getByTestId('chain-orbit')).toBeVisible();
+  await expect(page.getByTestId('orbit-next')).toBeVisible();
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(1);
+  await page.screenshot({ path: 'qa-screenshots/e2e-chain-arabic.png' });
+});
