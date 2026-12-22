@@ -1,0 +1,422 @@
+{
+  "$defs": {
+    "answer": {
+      "additionalProperties": false,
+      "properties": {
+        "dne": {
+          "type": "boolean"
+        },
+        "expression": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "interval": {
+          "additionalProperties": false,
+          "properties": {
+            "hi": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "hiOpen": {
+              "type": "boolean"
+            },
+            "lo": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "loOpen": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "lo",
+            "hi",
+            "loOpen",
+            "hiOpen"
+          ],
+          "type": "object"
+        },
+        "requiresAbsLog": {
+          "type": "boolean"
+        },
+        "tolerance": {
+          "exclusiveMinimum": 0,
+          "maximum": 0.01,
+          "type": "number"
+        },
+        "value": {
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "methodOption": {
+      "additionalProperties": false,
+      "properties": {
+        "ar": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "id": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "tr": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "tr",
+        "ar"
+      ],
+      "type": "object"
+    },
+    "problem": {
+      "additionalProperties": false,
+      "properties": {
+        "answer": {
+          "$ref": "#/$defs/answer"
+        },
+        "check": {
+          "additionalProperties": false,
+          "properties": {
+            "expected": {
+              "type": "string"
+            },
+            "expectedTex": {
+              "type": "string"
+            },
+            "expr": {
+              "type": "string"
+            },
+            "integrand": {
+              "type": "string"
+            },
+            "kind": {
+              "enum": [
+                "value",
+                "expression",
+                "expression_xy",
+                "set",
+                "antiderivative",
+                "interval",
+                "dne"
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "expected",
+            "expectedTex"
+          ],
+          "type": "object"
+        },
+        "choices": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "correct": {
+                "type": "boolean"
+              },
+              "tex": {
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "tex",
+              "correct"
+            ],
+            "type": "object"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        },
+        "correctMethod": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "course": {
+          "enum": [
+            "mat1",
+            "mat2"
+          ]
+        },
+        "difficulty": {
+          "maximum": 3,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "elo": {
+          "maximum": 1600,
+          "minimum": 800,
+          "type": "integer"
+        },
+        "hintAr": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "hintTr": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^mat[12]-[a-z-]+-[0-9]{2}$",
+          "type": "string"
+        },
+        "methodOptions": {
+          "items": {
+            "$ref": "#/$defs/methodOption"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        },
+        "modeTags": {
+          "items": {
+            "enum": [
+              "storm",
+              "boss",
+              "grader",
+              "nemesis",
+              "ironman",
+              "finisher"
+            ]
+          },
+          "minItems": 4,
+          "type": "array"
+        },
+        "promptAr": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "promptTex": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "promptTr": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "rubricStepsAr": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "rubricStepsTr": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "sampleComponents": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "points": {
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 1,
+                "type": "array"
+              }
+            },
+            "required": [
+              "points"
+            ],
+            "type": "object"
+          },
+          "minItems": 2,
+          "type": "array"
+        },
+        "solutionStepsAr": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 4,
+          "minItems": 2,
+          "type": "array"
+        },
+        "solutionStepsTr": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 4,
+          "minItems": 2,
+          "type": "array"
+        },
+        "topic": {
+          "enum": [
+            "preliminaries",
+            "functions",
+            "limits",
+            "continuity",
+            "derivative-definition",
+            "derivative-rules",
+            "implicit-parametric",
+            "lhopital",
+            "extrema-optimization",
+            "curve-sketching",
+            "indefinite-integrals",
+            "substitution-parts",
+            "rational-integrals",
+            "trig-integrals",
+            "irrational-integrals",
+            "definite-integrals",
+            "integral-derivative-mvt",
+            "area",
+            "volume",
+            "arc-length-surface",
+            "improper-integrals"
+          ]
+        },
+        "trap": {
+          "$ref": "#/$defs/trap"
+        },
+        "type": {
+          "enum": [
+            "mcq",
+            "numeric",
+            "expression",
+            "antiderivative",
+            "interval",
+            "scalar_or_dne"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "course",
+        "topic",
+        "difficulty",
+        "type",
+        "promptTex",
+        "promptTr",
+        "promptAr",
+        "solutionStepsTr",
+        "solutionStepsAr",
+        "check",
+        "methodOptions",
+        "correctMethod",
+        "hintTr",
+        "hintAr",
+        "rubricStepsTr",
+        "rubricStepsAr",
+        "elo",
+        "modeTags"
+      ],
+      "type": "object"
+    },
+    "trap": {
+      "additionalProperties": false,
+      "properties": {
+        "bugLine": {
+          "maximum": 3,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "category": {
+          "enum": [
+            "sign",
+            "missing_chain_factor",
+            "substitution_factor",
+            "extra_term",
+            "domain",
+            "constant"
+          ]
+        },
+        "correctTex": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "explanationAr": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "explanationTr": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "linesTex": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        },
+        "reasonAr": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "reasonTr": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "validLinesTex": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "wrongTex": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "linesTex",
+        "bugLine",
+        "explanationTr",
+        "explanationAr",
+        "category",
+        "reasonTr",
+        "reasonAr",
+        "validLinesTex",
+        "wrongTex",
+        "correctTex"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "problems": {
+      "items": {
+        "$ref": "#/$defs/problem"
+      },
+      "minItems": 168,
+      "type": "array"
+    },
+    "version": {
+      "const": 2
+    }
+  },
+  "required": [
+    "version",
+    "problems"
+  ],
+  "title": "Math Universes question bank v2",
+  "type": "object"
+}
