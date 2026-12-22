@@ -50,14 +50,76 @@ export interface District {
   icon: string;
 }
 
+/**
+ * Lesson Cities (v2.1, owner design): each part of the first map is a
+ * city named after its part of the lesson (SUBÜ MAT111/MAT112).
+ * District ids are STABLE (saves/quests/terrain key on them); only
+ * display names changed from the v2.0 district names.
+ */
 export const DISTRICTS: District[] = [
-  { id: 'power-plains', nameTr: 'Kuvvet Ovaları', nameAr: 'سهول القوى', color: '#ffd166', icon: '⚡' },
-  { id: 'trig-district', nameTr: 'Trigonometri Mahallesi', nameAr: 'حي المثلثات', color: '#ff8fab', icon: '🌊' },
-  { id: 'explog-tower', nameTr: 'Üstel-Log Kulesi', nameAr: 'برج الأس واللوغاريتم', color: '#8ec5ff', icon: '🗼' },
-  { id: 'structure-forge', nameTr: 'Yapı Ocağı', nameAr: 'مسبك البنى', color: '#f4845f', icon: '🔥' },
-  { id: 'limit-gate', nameTr: 'Limit Kapısı', nameAr: 'بوابة النهايات', color: '#c3a6ff', icon: '🚪' },
-  { id: 'integral-vault', nameTr: 'İntegral Kasası', nameAr: 'خزنة التكامل', color: '#2ee6a8', icon: '🏦' },
+  { id: 'power-plains', nameTr: 'Türev Şehri', nameAr: 'مدينة الاشتقاق', color: '#ffd166', icon: '⚡' },
+  { id: 'trig-district', nameTr: 'Trigonometri Şehri', nameAr: 'مدينة المثلثات', color: '#ff8fab', icon: '🌊' },
+  { id: 'explog-tower', nameTr: 'Üstel-Logaritma Şehri', nameAr: 'مدينة الأس واللوغاريتم', color: '#8ec5ff', icon: '🗼' },
+  { id: 'structure-forge', nameTr: 'Türev Yapıları Şehri', nameAr: 'مدينة بنى الاشتقاق', color: '#f4845f', icon: '🔥' },
+  { id: 'limit-gate', nameTr: 'Limit Şehri', nameAr: 'مدينة النهايات', color: '#c3a6ff', icon: '🚪' },
+  { id: 'integral-vault', nameTr: 'Final Savaşı Şehri', nameAr: 'مدينة حرب النهائي', color: '#2ee6a8', icon: '⚔️' },
 ];
+
+export interface LessonCity {
+  /** Curriculum part taught in this city (SUBÜ MAT111/MAT112). */
+  lessonTr: string; lessonAr: string;
+  /** Mayor / quest-giver NPC. */
+  mayorIcon: string; mayorTr: string; mayorAr: string;
+  /** Downloaded GLB dressing asset ids themed to the city. */
+  dressing: string[];
+}
+export const LESSON_CITIES: Record<string, LessonCity> = {
+  'power-plains': {
+    lessonTr: 'MAT111 · Türev Kuralları (kuvvet, kök, ters)',
+    lessonAr: 'الرياضيات 1 · قواعد الاشتقاق: القوة والجذر والمقلوب',
+    mayorIcon: '⚡', mayorTr: 'Belediye Başkanı Usta Kuvvet',
+    mayorAr: 'العمدة الأستاذ قوة',
+    dressing: ['env-windmill', 'env-hut', 'env-banner'],
+  },
+  'trig-district': {
+    lessonTr: 'MAT111 · Trigonometrik Türevler ve Özdeşlik',
+    lessonAr: 'الرياضيات 1 · مشتقات المثلثات والهوية الأساسية',
+    mayorIcon: '🌊', mayorTr: 'Belediye Başkanı Kaptan Sinüs',
+    mayorAr: 'العمدة القبطان جيب',
+    dressing: ['env-dock', 'env-bridge', 'env-tree-palm'],
+  },
+  'explog-tower': {
+    lessonTr: 'MAT111 · Üstel ve Logaritmik Türevler',
+    lessonAr: 'الرياضيات 1 · مشتقات الأس واللوغاريتم',
+    mayorIcon: '🗼', mayorTr: 'Belediye Başkanı Bilge Logaritma',
+    mayorAr: 'العمدة الحكيم لوغاريتم',
+    dressing: ['env-tower-guard', 'env-banner', 'env-torch'],
+  },
+  'structure-forge': {
+    lessonTr: 'MAT111 · Çarpım, Bölüm, Zincir ve Kapalı Türev',
+    lessonAr: 'الرياضيات 1 · حاصل الضرب والقسمة والسلسلة والاشتقاق الضمني',
+    mayorIcon: '🔥', mayorTr: 'Belediye Başkanı Demirci Zincir',
+    mayorAr: 'العمدة الحداد سلسلة',
+    dressing: ['env-bonfire', 'env-workbench-anvil', 'env-crate'],
+  },
+  'limit-gate': {
+    lessonTr: 'MAT111 · Limit ve L’Hôpital Kuralı',
+    lessonAr: 'الرياضيات 1 · النهايات وقاعدة لوبيتال',
+    mayorIcon: '🚪', mayorTr: 'Belediye Başkanı Bekçi Limit',
+    mayorAr: 'العمدة الحارس نهاية',
+    dressing: ['env-castle-gate', 'env-ruin-arch', 'env-lantern'],
+  },
+  // Gate law: Math 2 (integral) lives beyond the Gate; this city's
+  // site hosts region 15, the Final War. Integral rules are sealed
+  // Gate spells memorized in Chain Reaction to power the journey.
+  'integral-vault': {
+    lessonTr: 'MAT111 Finali · 15. Bölge Final Savaşı (8 siyah taş)',
+    lessonAr: 'نهائي الرياضيات 1 · حرب المنطقة 15: ثمانية أحجار سوداء',
+    mayorIcon: '⚔️', mayorTr: 'Belediye Başkanı Muhafız Final',
+    mayorAr: 'العمدة الحارس النهائي',
+    dressing: ['env-temple', 'env-shrine', 'env-crystal'],
+  },
+};
 
 export const FAMILY_COLOR: Record<Family, string> = {
   power: '#ffd166', trig: '#ff8fab', explog: '#8ec5ff',
