@@ -116,3 +116,48 @@ Rules dataset (31 primitives) SymPy-verified by tools/verify_rules.py
 production: variable rewards, combo tension, collection completion,
 creature leveling, daily expeditions, cliffhanger unlocks; no paid
 mechanics, no energy timers, no FOMO loss, no shame.
+
+## v2.0.0 — 3D survival world (2026-12-22)
+Third-person Three.js world on a very large first map (420x420m,
+districts 128-166m out, mystery silhouettes in fog, boat-only mystery
+island), 44 CC0 GLB assets (Quaternius hero/creatures, Kenney env)
+with primitive fallback, day/night + weather, virtual joystick +
+camera drag/pinch, fast travel via district gates. Systems: creature
+capture/evolution/hybrid fusion per rule family, gentle vitality
+decay, crafting tree campfire->station->house->museum->gate with
+grid placement, materials ONLY from correct production, FSRS
+(ts-fsrs) scheduling with the verified-mastery gate unchanged,
+seeded daily quests, weekly events, story chapters with cliffhanger
+teasers, night-threat check. Memorization encounters (owner design):
+bandit ambush — answer parts flash and disappear repeatedly, then
+full recitation by tile production or tokens/insight are stolen into
+a recoverable pool — plus merchant caravan, shrine of echoes, storm
+shelter, herd stampede, ruins guardian (condition), festival
+lanterns (rhythm), rival duel, lost traveler (teach), mimic chest
+(near-miss), night wolves, wandering sage (faded). Economy: tokens +
+XP only from correct production/mastery/encounters/quests; shop /
+stable / shipyard with mounts (visible riding + stamina), ships
+(sailing, island), cart/glider, cosmetics, creature gear; tiered
+prices, level + district gates, silhouettes, no paid anything.
+NO MCQ in the world/encounters; all prior modes keep working;
+zero Android permissions, fully offline.
+Deferred honestly: no structure collision (walk-through buildings),
+fps unproven on Galaxy M12, route-game/idle represented inside
+encounters/work rather than as separate modes, breeding is fusion
+unlock (not genetic breeding), district huts/ruins remain primitive
+silhouettes, ghost preview is primitive.
+
+## v2.1.0 — Power, sea gate, continent, Lesson Cities (2026-12-22)
+XP is power (derived, 31 rules x 1000, decay recoverable, level
+1-20), never currency; tokens only. Sea gate: ship + >=28/31
+mastered + >=90% XP; island hop open to any boat. Far continent:
+6 seeded exam waves, production-only bank problems, per-enemy
+timers, AA-FF, tokens once per wave id, FF routes rules back to
+due. First map 680x680m, six Lesson Cities (ids stable) named for
+their MAT111/MAT112 part, mayors, gate signs, themed GLB dressing,
+city panels. All visible models downloaded (76 GLBs, 74 CC0 +
+2 CC-BY credited); cape has no redistributable model — rendering
+disabled, shop says so. Harvested micro-details re-expressed from
+the owner's All-Micro-Details-World (no code/assets copied).
+
+Gate: main isle -> regions 1..15 -> Final War -> 8 black stones -> Gate (seaReady power AND stones) -> Math 2 teaser only.

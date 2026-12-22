@@ -18,7 +18,12 @@ export default defineConfig({
   use: {
     baseURL: 'http://localhost:4173',
     viewport: { width: 360, height: 800 },
-    launchOptions: process.env.CI ? {} : { executablePath: localChromium },
+    launchOptions: {
+      ...(process.env.CI ? {} : { executablePath: localChromium }),
+      // Headless WebGL via SwiftShader so the 3D world test can render.
+      args: ['--use-gl=angle', '--use-angle=swiftshader',
+        '--enable-unsafe-swiftshader'],
+    },
   },
   webServer: {
     command: 'npm run build && npx vite preview --port 4173',

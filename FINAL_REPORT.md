@@ -116,3 +116,169 @@ Rules dataset (31 primitives) SymPy-verified by tools/verify_rules.py
 production: variable rewards, combo tension, collection completion,
 creature leveling, daily expeditions, cliffhanger unlocks; no paid
 mechanics, no energy timers, no FOMO loss, no shame.
+
+## v2.0.0 — 3D survival world + encounters + economy (2026-12-22)
+- [x] Manifest bridge: real CC0 pack (44 GLBs, 3,842,796 bytes +
+  manifest.json) mapped hero/12 creatures/structures/composites/
+  instanced scatter, bbox scale normalization, animation suffix
+  matching, primitive fallback; GLB load proven headless
+  (heroModel=glb, 38-43 glb entities at base, 94-119 draw calls).
+- [x] World wired to store.world: companions (vitality/job/stage),
+  buildings craft/upgrade/place, quests claim, weekly event, story
+  teaser, night check, hero power, district locks, expedition ->
+  Chain Reaction, event toasts, in-game CC0 credits (44 listed).
+- [x] Very large map 420x420m, districts 128-166m, fast travel,
+  boat-only mystery island.
+- [x] 12 memorization encounters incl. bandit ambush flash-recite
+  (parts flash/disappear repeatedly -> full tile production, stakes
+  stolen into recoverable pool, first ambush gentle, no MCQ).
+- [x] Economy: tokens+XP only from production/mastery/encounters/
+  quests; stable/shipyard/shop, mounts with stamina, ships/sailing,
+  cart/glider, cosmetics, creature gear, tiered prices + gates.
+- [x] Version 2.0.0 / versionCode 4. Zero Android permissions.
+- [ ] Galaxy M12 device test: install, fps, touch joystick/camera,
+  riding/sailing feel, airplane mode — pending owner (not claimed).
+Deferred: structure collision, M12 fps proof, separate route/idle
+modes (represented in encounters/work), genetic breeding (fusion
+unlock instead), primitive district huts/ruins/ghost preview.
+Verification: verify_bank PASS 3574/0 (189/189 math), verify_rules
+62/62, pytest 203, vitest 210, tsc -b clean, build PASS, cap sync
+PASS (45 asset files in android assets), Playwright full suite
+(arena 6 + world 5), screenshots 360x800 + 720x1600 day/night/panel/
+ambush/shop/mounted in qa-screenshots/.
+
+## v2.1.0 — XP is power, sea gate, exam continent, Lesson Cities (2026-12-22)
+
+Owner design laws applied: XP is the hero's POWER, never currency;
+tokens are the only spendable currency; the great sea crossing is a
+mastery gate; beyond it, exam enemies; every visible model is a real
+downloaded asset; first-map parts are Lesson Cities named after
+their part of the lesson.
+
+- **XP = POWER UI:** HUD/home/shop read derived `heroXp()` (xp/31000,
+  level 1–20, mastered 28/31 sea progress bar, overdue decay warning
+  + revenge-encounter count from `xpLossReimposes`). Shop level gates
+  use power level. Store audit: legacy `store.xp` was never spendable
+  but drove level/gates; it now stays in the save only for lossless
+  migration (still incremented, never read for power) — documented in
+  `src/lib/store.ts`. Tokens remain the only currency.
+- **Sea gate wiring:** `engine.setSeaGate(seaGateCheck(heroXp,
+  ownsShip).canCross)` (ship AND ≥28/31 mastered AND ≥90% XP);
+  denial toast TR+AR (ship turns back, required mastered/XP shown,
+  nothing lost, recoverable), region pill, 680m minimap (channel +
+  continent + city dots + hero), honest compass (heading + continent
+  bearing from the same measured state), route-focus objective line.
+  POI per-kind handling with persisted claims (chest +10🪙, camp
+  +5🪙, ruin/shrine/tower receipts, risk → encounter; continent
+  camp/risk → exam wave). Small island hop stays open to any boat.
+- **Far-continent exam waves UI:** landing on the continent (or a
+  continent camp/risk POI) launches the next unclaimed of 6 seeded
+  waves; zombie/predator/monster/giant/elf with icons + GLB asset ids
+  in-world (`enemy-*` figures); each enemy is one bank production
+  problem typed via ProblemView/Keypad/verifier (hideFeedback exam
+  mode, NO MCQ), per-enemy timer, `gradeExamWave` AA–FF, tokens
+  claimed ONCE per wave id (persisted `world.continent.claimedWaves`,
+  schema-defaulted so pre-v2.1 saves migrate unchanged); FF routes
+  wrong topics' rules back to due (toast + count). TR+AR.
+- **Assets (audit §7):** TARGET_HEIGHT for all 32 new ids, enemy
+  footprint cap, aliases mount-pony/vehicle-*/ship-*/cosmetic-hat/
+  tree-snow/tree-dead/cactus/cloud/district-*, composite
+  poi-ruin/poi-camp/district-gate; engine horse/glider/boat tiers/
+  wizard hat/clouds/ghost/district dressing/POIs use GLBs (primitive
+  only asset-less). **Cape gap (honest):** no redistributable model
+  exists (docs/ASSET_AUDIT_v21.md §5) — primitive cape rendering
+  REMOVED, shop description says invisible/collectible until a real
+  model is found. In-game credits list all 76 models with CC-BY 3.0
+  attribution for glider + wizard hat (Poly by Google).
+- **Lesson Cities:** six first-map cities named after their lesson
+  part (ids stable), gate signs (localized, banner colour = district
+  colour), themed downloaded dressing, mayor/quest-giver NPC, city
+  panel listing lesson part + rules taught + expedition. Quest/
+  expedition/story/i18n text uses Lesson City naming.
+
+  | id | TR | AR | Curriculum part | Mayor | Dressing GLBs |
+  |---|---|---|---|---|---|
+  | power-plains | Türev Şehri | مدينة الاشتقاق | MAT111 derivative rules (power/root/reciprocal) | ⚡ Usta Kuvvet | env-windmill, env-hut, env-banner |
+  | trig-district | Trigonometri Şehri | مدينة المثلثات | MAT111 trig derivatives + identity | 🌊 Kaptan Sinüs | env-dock, env-bridge, env-tree-palm |
+  | explog-tower | Üstel-Logaritma Şehri | مدينة الأس واللوغاريتم | MAT111 exp/log derivatives | 🗼 Bilge Logaritma | env-tower-guard, env-banner, env-torch |
+  | structure-forge | Türev Yapıları Şehri | مدينة بنى الاشتقاق | MAT111 product/quotient/chain/implicit | 🔥 Demirci Zincir | env-bonfire, env-workbench-anvil, env-crate |
+  | limit-gate | Limit Şehri | مدينة النهايات | MAT111 limits + L'Hôpital | 🚪 Bekçi Limit | env-castle-gate, env-ruin-arch, env-lantern |
+  | integral-vault | Final Savaşı Şehri | مدينة حرب النهائي | MAT111 final (region 15); Math 2 beyond the Gate | ⚔️ Muhafız Final | env-temple, env-shrine, env-crystal |
+
+- **Harvested beautiful details** (owner's All-Micro-Details-World,
+  docs/ALL_WORLD_HARVEST.md; re-expressed, NO Godot code/assets
+  copied; license catch documented there — no root LICENSE, Drive
+  assets runtime_allowed:false, only Quaternius CC0 donor cleared):
+  (1) procedural soundscape touches via sound.ts — surface footsteps
+  (earth/shore/wade/stone), material-pitch pickup, quiet two-tone
+  denied cue that never plays a reward; (2) hit→receive exact
+  receipts (delta + running total) on materials/POI/encounter/exam
+  toasts; (3) honest compass HUD; (4) route-focus objective line
+  over the live world.
+- **Test hook (documented, production-safe):** `?worldtest=sea`
+  sails at the closed gate so denial is observable (engine still
+  enforces it); `?worldtest=exam` opens the next exam wave overlay
+  (answers still required, tokens still once-per-wave). No bypass,
+  no reward minting.
+- Version 2.1.0 / versionCode 5. Delivery APK name: MathUniverses210.apk.
+- Deferred/honest gaps: cape model (above); Galaxy M12 fps/device
+  proof pending owner; structure collision; enemy attack/death
+  animation states in waves (idle figures only); city sign language
+  updates on switch via rebuild (brief dressing re-swap); exam wave
+  auto-launch on continent landing has a 25s post-wave cooldown.
+
+- **15 regions + Gate (owner sketch/GATE law, same day):**
+  main isle start -> 15 numbered Lesson City regions (MAT111 parts
+  in logical order, grouped by the six cities, radius 14->34m and
+  difficulty growing southward; numbered rings/labels in-world +
+  minimap + region HUD + fast travel) -> region 15 Final War
+  (southernmost, largest; 15 timed MAT111 production enemies in
+  three armies, giant closer, AA-FF) -> exactly 8 black stones
+  (once, persisted) -> Gate monument in the southern sea beyond
+  region 15 (castle-gate wall/temple/arch/columns/banners/torches/
+  dock+bridge staircase from downloaded GLBs; cosmic portal disc +
+  glowing circuit lines are shader/line effects, documented; stones
+  are downloaded env-resource-stone GLBs tinted black) -> socketing
+  opens the Math 2 passage teaser (Math 2 content NOT built).
+  Both keys required: seaReady power AND 8 stones (`gateCheck`).
+  East continent waves remain post-sea application training; the
+  Final War is the timed final. Integral rules are sealed Gate
+  spells memorized for power; the Math 2 world is beyond the Gate.
+  Test hooks: `?worldtest=final`, `?worldtest=gate` (same
+  production-safe contract).
+
+  | # | Region (TR) | Topic | City | Radius |
+  |---|---|---|---|---|
+  | 1 | Önbilgiler | preliminaries | Türev Yapıları | 14m |
+  | 2 | Fonksiyonlar | functions | Trigonometri | 15m |
+  | 3 | Limit | limits | Limit | 16m |
+  | 4 | Özel Limitler | limits | Limit | 17m |
+  | 5 | Süreklilik | continuity | Limit | 18m |
+  | 6 | Türev Tanımı | derivative-definition | Türev | 19m |
+  | 7 | Kuvvet Türevi | derivative-rules | Türev | 20m |
+  | 8 | Trigonometri Türevi | derivative-rules | Trigonometri | 21m |
+  | 9 | Üstel-Logaritma | derivative-rules | Üstel-Logaritma | 22m |
+  | 10 | Türev Yapıları | derivative-rules | Türev Yapıları | 23m |
+  | 11 | Kapalı-Parametrik | implicit-parametric | Türev Yapıları | 24m |
+  | 12 | L'Hôpital | lhopital | Limit | 25m |
+  | 13 | Ekstremum | extrema-optimization | Türev | 27m |
+  | 14 | Eğri Çizimi | curve-sketching | Trigonometri | 29m |
+  | 15 | Final Savaşı | MAT111 final war | Final Savaşı | 34m |
+- **GTA-style map:** persistent circular radar at screen side
+  (heading-up, player arrow, north marker, region/city/Gate/
+  waypoint icons, fog-of-discovery "?" for unvisited regions,
+  zoom toggle); tapping the radar itself expands the full-screen
+  map (numbered regions 1-15, main isle, Gate south, sea channel/
+  continent, legend, tap waypoint, zoom/pan, fast travel to
+  unlocked regions); back returns to game. Compass strip on top
+  with cardinals + objective marker. Canvas 2D, throttled redraws.
+- **Navigation Atlas contracts transferred** (docs/GTA_MAP_HARVEST.md,
+  owner's All-Micro-Details-World, re-expressed, no code copied):
+  north-up side radar (~90m across, zoom to 220m), rotating player
+  arrow, N at top, objective blip clamped to rim with dashed
+  bearing line (honest guidance, no fake route), caption
+  objective+distance under radar, tap radar expands full paused
+  map, drag<6px tap sets persistent waypoint (saved, overrides
+  objective, C clears, Tab toggles, Esc/back returns), fog from
+  visited regions + surveyed N/15, legend, shape-coded markers.
+  Legacy no-expand minimap anti-pattern avoided.

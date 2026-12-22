@@ -42,3 +42,18 @@ Rules dataset (31 primitives) SymPy-verified by tools/verify_rules.py
 production: variable rewards, combo tension, collection completion,
 creature leveling, daily expeditions, cliffhanger unlocks; no paid
 mechanics, no energy timers, no FOMO loss, no shame.
+
+## v2.0.0 — world architecture
+`src/world/` engine (terrain/noise/primitives/assets/engine) renders
+only; `src/lib/world.ts` systems + `src/lib/encounters.ts` director +
+`src/lib/economy.ts` shop are pure logic persisted in store v4
+(migration seeds FSRS + retro-captures; economy/encounter fields
+default safely). Manifest bridge in `src/world/types.ts` maps the
+real CC0 pack (bbox scale normalization, species->creature aliases,
+composite house/museum/gate/station, instanced scatter variants,
+animation suffix matching) with graceful primitive fallback.
+Draw-call budget <=150 at spawn (HUD-proven in E2E), blob shadows,
+dynamic resolution, fog culling. Encounter overlay
+(`src/modes/Encounter.tsx`) is flash->produce; stakes resolve in the
+ledger (stolen pool recoverable). Mounts/ships/cosmetics render in
+engine; island is terrain-level deep-water ringed.

@@ -93,3 +93,45 @@ Rules dataset (31 primitives) SymPy-verified by tools/verify_rules.py
 production: variable rewards, combo tension, collection completion,
 creature leveling, daily expeditions, cliffhanger unlocks; no paid
 mechanics, no energy timers, no FOMO loss, no shame.
+
+## v2.0.0 — 3D survival world + encounters + economy (2026-12-22)
+- [x] Manifest bridge: real CC0 pack (44 GLBs, 3,842,796 bytes +
+  manifest.json) mapped hero/12 creatures/structures/composites/
+  instanced scatter, bbox scale normalization, animation suffix
+  matching, primitive fallback; GLB load proven headless
+  (heroModel=glb, 38-43 glb entities at base, 94-119 draw calls).
+- [x] World wired to store.world: companions (vitality/job/stage),
+  buildings craft/upgrade/place, quests claim, weekly event, story
+  teaser, night check, hero power, district locks, expedition ->
+  Chain Reaction, event toasts, in-game CC0 credits (44 listed).
+- [x] Very large map 420x420m, districts 128-166m, fast travel,
+  boat-only mystery island.
+- [x] 12 memorization encounters incl. bandit ambush flash-recite
+  (parts flash/disappear repeatedly -> full tile production, stakes
+  stolen into recoverable pool, first ambush gentle, no MCQ).
+- [x] Economy: tokens+XP only from production/mastery/encounters/
+  quests; stable/shipyard/shop, mounts with stamina, ships/sailing,
+  cart/glider, cosmetics, creature gear, tiered prices + gates.
+- [x] Version 2.0.0 / versionCode 4. Zero Android permissions.
+- [ ] Galaxy M12 device test: install, fps, touch joystick/camera,
+  riding/sailing feel, airplane mode — pending owner (not claimed).
+Deferred: structure collision, M12 fps proof, separate route/idle
+modes (represented in encounters/work), genetic breeding (fusion
+unlock instead), primitive district huts/ruins/ghost preview.
+Verification: verify_bank PASS 3574/0 (189/189 math), verify_rules
+62/62, pytest 203, vitest 210, tsc -b clean, build PASS, cap sync
+PASS (45 asset files in android assets), Playwright full suite
+(arena 6 + world 5), screenshots 360x800 + 720x1600 day/night/panel/
+ambush/shop/mounted in qa-screenshots/.
+
+## v2.1.0 verification (2026-12-22)
+- verify_bank: TOTAL PASS 3574 FAIL 0 (math 189/189)
+- verify_rules: 62/62 instances, 31 rules, fails=0
+- pytest tools/test_bank.py: 203 passed (venv + jsonschema)
+- vitest: 238 passed (9 files)
+- tsc -b: clean; build: pass (chunk warning only)
+- cap sync android: pass, 76 GLBs in android assets
+- Playwright full: 15 passed + 1 radar-caption intercept failure,
+  fixed (pointer-events), fresh test re-run green. World 10 tests
+  incl sea denial, exam wave, gate locked, final war, GTA map.
+- NOT device-verified: Galaxy M12 is the real test.

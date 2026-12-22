@@ -68,3 +68,24 @@ Rules dataset (31 primitives) SymPy-verified by tools/verify_rules.py
 production: variable rewards, combo tension, collection completion,
 creature leveling, daily expeditions, cliffhanger unlocks; no paid
 mechanics, no energy timers, no FOMO loss, no shame.
+
+## v2.0.0 — 3D World
+Third-person survival world: huge map, CC0 GLB hero/creatures/base
+building, crafting, quests, story, bandit-ambush memorization
+encounters (+11 more types), tokens/XP economy with stable, shipyard
+(boat-only island), mounts and cosmetics. Materials/tokens only from
+correct production. See SPEC.md v2.0.0 and FINAL_REPORT.md.
+
+## v2.1.0 — XP is power + sea gate + exam continent + Lesson Cities
+680x680m first map with six Lesson Cities named after their lesson
+part (Türev / Trigonometri / Üstel-Logaritma / Türev Yapıları /
+Limit / İntegral Şehri), each with mayor, gate sign and themed GLB
+dressing. XP is hero power derived from verified mastery (never
+spent; tokens are the only currency). The great sea crossing needs
+a ship AND ≥28/31 rules mastered at ≥90% power; beyond it the far
+continent's zombie/predator/monster/giant/elf exam waves (typed
+production, AA–FF, tokens once per wave). 76 downloaded GLBs
+(74 CC0 + 2 CC-BY Poly by Google, credited in-game). See
+FINAL_REPORT.md v2.1.0 and docs/ASSET_AUDIT_v21.md.
+
+Gate law: 15 numbered MAT111 regions southward from the main isle; region 15 Final War awards 8 black stones; socketing them at the southern-sea Gate (power + stones both required) opens the Math 2 passage teaser.
