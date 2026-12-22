@@ -1,0 +1,54 @@
+# QA Report — Phase 5 Self-Critique (strict professor + pro mobile gamer)
+
+Date: 2026-12-22. Reviewer mindset: applied-math professor + mobile gamer.
+
+## 1. Security / code audit
+- `grep -rnE "eval\(|new Function|https?://|TODO|@ts-ignore" src/` →
+  clean except one comment mentioning the ban itself; scaffold SVG assets
+  (vite/react logos) removed. No external URLs, no CDN.
+- KaTeX rendered with `trust: false`, `throwOnError: false` (XSS-safe).
+- mathjs AST parsing with symbol/function whitelist; assignments/accessors rejected.
+- TypeScript `strict` on, `tsc --noEmit` exit 0, no `@ts-ignore`, no `any` spam.
+- AndroidManifest: INTERNET permission removed (0 permissions) — offline by construction.
+
+## 2. Bank spot-check (20 random problems, seed 42)
+Manually recomputed all 20: improper integral π/2 ✓, one-sided-limit
+difference 3−1=2 ✓, inequality (−2,1] ✓, differential approx √4.1≈2.025 ✓,
+L'Hôpital limits 1/2 and 0 ✓, squeeze x²sin(1/x)→0 ✓, (1+2/x)^x→e² ✓,
+volume π(e²−1)/2 ✓, ∫tan²x = tan x − x + C ✓, domain [2,∞) ✓,
+log₂(x−1)=3 → x=9 ✓, implicit dy/dx = −1/6 at (1,2) ✓, F'(x)=2x³ for
+F=∫₀^{x²}t dt ✓, semicircle arc length π ✓, area 4/3 ✓, IVT root in (1,2) ✓,
+area under sin = 2 ✓, derivative-definition limit 6 ✓, ln x / x → 0 ✓.
+Trap lines inspected: exactly one wrong line, `bugLine` matches the bug.
+TR wording exam-realistic; AR Fusha correct.
+Full-bank machine verification: `verify_bank.py` re-verified all 168
+problems mathematically (PASS 168 / FAIL 0; 2159 total checks).
+
+## 3. Verifier fuzzing (in Vitest suite, 99 tests)
+Fuzz set `"", "   ", "(((x", "x^^2", "1/0", "x+", "()", "sin(", "y+1",
+"foo(x)", "x=2", "2**x", "ln()", "x^", "////"` — all rejected cleanly,
+no throws, as both expression and antiderivative.
++C cheats `x^2`, `x^2+0*C`, `x^2+C*x`, `x^2+2*C`, `x^2-C`, `sin(C)+x`,
+`(x+C)^2` rejected with specific reasons; `ln(x)+C` rejected when ln|x|
+required; equivalent forms (`(x+1)^2` ≡ `x^2+2x+1`, `-ln(abs(1/x))+C`)
+accepted — sampling, not string matching.
+**Bug found & fixed during QA:** mathjs `traverse` visits a FunctionNode's
+name SymbolNode, so `sqrt(2)` was falsely rejected as unknown symbol
+(17 test failures). Fixed by skipping the `fn` path; suite then 99/99.
+
+## 4. Mobile layout (headless Chromium screenshots, `qa-screenshots/`)
+- 360×800 and 720×1600 (Galaxy M12): home, Storm, Storm feedback, Grader,
+  Boss board, Boss board in Arabic RTL — **zero console/page errors**.
+- Bottom thumb-zone keypad, `inputmode="none"` on answer field.
+- Long equations: horizontal scroll inside prompt/choice/trap containers.
+- Hardware back button: Capacitor listener routes to home, exits only from home.
+- Arabic mode flips to RTL; math stays LTR inside KaTeX blocks.
+
+## 5. Known limitations (honest)
+- Bundle is ~1.4 MB JS (mathjs + KaTeX); acceptable offline, code-splitting
+  is a future optimization, not a correctness issue.
+- Nemesis due-filter uses a 60 s grace window so freshly-missed problems can
+  be reviewed immediately in the same session (deliberate game-feel choice;
+  SM-2 intervals still govern graduation).
+- Physical-device behavior (install, back button, airplane mode, touch
+  latency on Galaxy M12) is NOT yet verified — the phone is the real test.

@@ -1,0 +1,75 @@
+# FINAL REPORT — Math Universes (CalcForge)
+
+Date: 2026-12-22. Phases 0–6 executed in one autonomous run.
+
+## Honest preliminaries
+- The target repo `salbatro-p/Maths-universes` was **empty** (no SPEC.md), so
+  `SPEC.md` was authored in-run from the owner's directive (Phase 0).
+- Curriculum corrected mid-run to the student's real university program:
+  **SUBÜ Mekatronik MAT111 / MAT112** (Mat2 topics from SUBÜ's official
+  lecture notes TOC, 2021–2022 Bahar, via Scribd copy; Mat1 Sakarya/SUBÜ
+  shared EBS lineage). No series, no multivariable, no integrals in Mat1.
+- **No APK binary was compiled locally** (see Phase 6 blocker below). The
+  `android/` project and CI workflow are complete so pushing to GitHub
+  produces the installable APK.
+
+## Reused open-source shortcuts (all permissive; details in THIRD_PARTY_NOTICES.md)
+Official Vite react-ts scaffold (no third-party template — fail-fast rule),
+Capacitor Android shell, KaTeX (locally bundled, zero CDN), mathjs AST
+(no eval), Zustand, Zod, framer-motion, lucide-react, canvas-confetti,
+procedural Web Audio sounds, canonical SM-2 from published pseudocode,
+SymPy + pytest at build time, GitHub Actions Capacitor debug-APK workflow.
+Licenses: MIT / Apache-2.0 / ISC / BSD-3-Clause only. No GPL.
+
+## What was built
+- **168 SymPy-verified problems**, 21 SUBÜ topics × 8 (Mat1 80, Mat2 88);
+  mcq 62, numeric 64, expression 22, antiderivative 20; 84 Mode-C traps;
+  8 `requiresAbsLog` antiderivatives; TR + AR (Fusha) prompts and solutions.
+- **5 modes, none dropped:** Taktik Fırtınası; Calc-Chess Elo & Boss Arena
+  with non-MCQ typed Finisher; The Ruthless Grader; Nemesis Engine (SM-2) +
+  Reverse-Check; Ironman Final (AA–FF graded report).
+- **Math verifier:** AST + numeric sampling, +C anti-cheat, ln|x| domain
+  check, fuzz-safe rejections with bilingual feedback.
+- TR/AR bilingual UI with RTL, thumb-zone math keypad (`inputmode="none"`),
+  hardware back-button routing, zero Android permissions (INTERNET removed).
+
+## Exact verification matrix (real terminal runs, 2026-12-22)
+| Command | Result |
+|---|---|
+| `python3 tools/verify_bank.py` | PASS — 2159 checks, 0 fail; all 168 problems mathematically re-verified (168/168) |
+| `python3 -m pytest tools/test_bank.py -q` | 177 passed, 0 failed |
+| `npx vitest run` | 99 passed, 0 failed (93 verifier adversarial + 6 SM-2) |
+| `npx tsc --noEmit` | PASS, 0 errors (strict) |
+| `npm run build` | PASS, built in ~2.1 s (JS 1,571.72 kB / gzip 442.60 kB) |
+| `npx cap sync android` | PASS (1 plugin: @capacitor/app) |
+| Headless Chromium screenshots 360×800 + 720×1600 | 12 screenshots, 0 console/page errors (`qa-screenshots/`) |
+| `./gradlew assembleDebug` (local) | **BLOCKED in this sandbox** — see below |
+
+## Phase 6 blocker (documented after retry budget)
+Local APK compilation was attempted seriously: Temurin JDK 21.0.13.1 and
+Gradle 9.8.2 were downloaded directly (apt mirror unreachable through the
+egress proxy), proxy system properties configured, existing Android SDK
+(android-34/build-tools 34) reused. Every attempt failed identically at
+Gradle daemon dispatch: `Could not dispatch a message to the daemon`
+(broken pipe on 127.0.0.1) — a sandbox networking limitation, not a code
+failure; the daemon itself starts and advertises correctly. Also note
+Capacitor 9 targets compileSdk 37, newer than the local SDK 34.
+GitHub Actions runners have JDK 21 + current Android SDK, so CI is the
+reliable build path. Local JDK/Gradle downloads live in `tools/` and are
+gitignored (not part of the repo).
+
+## Verified vs. still needs device/CI testing
+Verified here: bank correctness (SymPy), verifier adversarial behavior,
+type safety, web build, layout at 360×800 and 720×1600, Arabic RTL,
+zero console errors, offline-by-construction (no permissions, no CDN,
+all assets bundled).
+NOT verified: actual APK compilation (CI will prove it), installation and
+touch feel on the Galaxy M12, hardware back button on device, airplane-mode
+play on device, long-session performance. **His phone is the real test.**
+
+## How to grab & install the APK (3 steps)
+1. Push this project to `github.com/salbatro-p/Maths-universes` (main branch).
+2. Open the repo's **Actions** tab → latest *Build Math Universes APK* run →
+   download the `Math-Universes-debug-apk` artifact.
+3. Copy `Math-Universes-debug.apk` to the phone and install it
+   (allow "install unknown apps" for the file manager if asked).
