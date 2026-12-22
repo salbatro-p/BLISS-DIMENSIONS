@@ -1,14 +1,15 @@
 {
  "generated": "2026-12-22",
  "purpose": "Math Universes v2.0/v2.1 3D survival world - CC0/permissive assets bundled for offline APK (Galaxy M12).",
- "totalAssets": 76,
- "totalBytes": 7817552,
+ "totalAssets": 130,
+ "totalBytes": 12993385,
  "notes": [
   "v2.0 pack: 44 assets, all CC0 1.0. v2.1 addition: 32 assets (30 CC0 1.0 + 2 CC-BY 3.0 Poly by Google: vehicle-glider, cosmetic-wizard-hat; attribution in THIRD_PARTY_NOTICES.md). See docs/ASSET_AUDIT_v21.md.",
   "Quaternius hero/creatures/enemies: flat material colours (zombie/giant/crystal have one small embedded texture). Kenney nature: material colours. Kenney survival/fantasy-town: 512x512 colormap embedded. KayKit shrine/grave/dead-tree: one small gradient texture embedded.",
   "Unused/duplicate animations were stripped (zombie/wolf/horse duplicate clip sets removed; enemies keep idle/walk/run/attack/death/hit), then prune/dedupe/resample (glTF-Transform, no geometry compression, texture cap 512) was applied. Elf meshopt/quantization was decoded. No Draco/Meshopt decoder needed; plain GLTFLoader loads every file.",
   "Scales differ by pack (see bbox.size per asset, metres as authored): Kenney survival props ~0.25 units, fantasy-town walls ~1 unit, Quaternius characters ~1.5-2 units, elf ~200 units (cm), glider ~8 units wide. Normalise in code (recommended target heights in docs/ASSET_AUDIT_v21.md).",
-  "Animation names keep the author prefix (e.g. CharacterArmature|Idle, AnimalArmature|Walk, EnemyArmature|EnemyArmature|EnemyArmature|Idle); match by suffix in code."
+  "Animation names keep the author prefix (e.g. CharacterArmature|Idle, AnimalArmature|Walk, EnemyArmature|EnemyArmature|EnemyArmature|Idle); match by suffix in code.",
+  "v2.2 visual overhaul: KayKit Forest Nature (20) + Quaternius Stylized Nature MegaKit cherry-pick (19) + KayKit Adventurers Rogue Hooded hero with merged Rig_Medium clips + Poly Haven PBR/HDRI + OpenGameArt grass cards, all CC0. glTF converted to GLB, textures capped 512 (bark/rock 256). See docs/ASSET_AUDIT_v22.md."
  ],
  "assets": [
   {
@@ -2805,6 +2806,1692 @@
     ]
    },
    "images": []
+  },
+  {
+   "id": "env-kk-tree-round-a",
+   "file": "env/kk-tree-round-a.glb",
+   "category": "env",
+   "title": "KayKit round tree A",
+   "author": "Kay Lousberg (KayKit)",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://kaylousberg.itch.io/kaykit-forest",
+   "licenseEvidence": "License.txt inside KayKit_Forest_Nature_Pack_1.0_FREE.zip states Creative Commons Zero CC0 (downloaded 2026-12-22).",
+   "pack": "KayKit Forest Nature Pack 1.0 FREE",
+   "triangles": 530,
+   "bbox": {
+    "min": [
+     -1.935,
+     -0.261,
+     -1.626
+    ],
+    "max": [
+     1.246,
+     3.899,
+     1.626
+    ],
+    "size": [
+     3.181,
+     4.161,
+     3.251
+    ]
+   },
+   "sizeBytes": 35748,
+   "animations": []
+  },
+  {
+   "id": "env-kk-tree-round-b",
+   "file": "env/kk-tree-round-b.glb",
+   "category": "env",
+   "title": "KayKit round tree B",
+   "author": "Kay Lousberg (KayKit)",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://kaylousberg.itch.io/kaykit-forest",
+   "licenseEvidence": "License.txt inside KayKit_Forest_Nature_Pack_1.0_FREE.zip states Creative Commons Zero CC0 (downloaded 2026-12-22).",
+   "pack": "KayKit Forest Nature Pack 1.0 FREE",
+   "triangles": 636,
+   "bbox": {
+    "min": [
+     -1.79,
+     -0.341,
+     -1.723
+    ],
+    "max": [
+     2.217,
+     4.589,
+     1.723
+    ],
+    "size": [
+     4.007,
+     4.93,
+     3.445
+    ]
+   },
+   "sizeBytes": 37276,
+   "animations": []
+  },
+  {
+   "id": "env-kk-tree-cube-a",
+   "file": "env/kk-tree-cube-a.glb",
+   "category": "env",
+   "title": "KayKit cube tree A",
+   "author": "Kay Lousberg (KayKit)",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://kaylousberg.itch.io/kaykit-forest",
+   "licenseEvidence": "License.txt inside KayKit_Forest_Nature_Pack_1.0_FREE.zip states Creative Commons Zero CC0 (downloaded 2026-12-22).",
+   "pack": "KayKit Forest Nature Pack 1.0 FREE",
+   "triangles": 336,
+   "bbox": {
+    "min": [
+     -1.641,
+     -0.374,
+     -1.214
+    ],
+    "max": [
+     0.959,
+     4.301,
+     0.786
+    ],
+    "size": [
+     2.6,
+     4.675,
+     2.0
+    ]
+   },
+   "sizeBytes": 26452,
+   "animations": []
+  },
+  {
+   "id": "env-kk-tree-cube-b",
+   "file": "env/kk-tree-cube-b.glb",
+   "category": "env",
+   "title": "KayKit cube tree B",
+   "author": "Kay Lousberg (KayKit)",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://kaylousberg.itch.io/kaykit-forest",
+   "licenseEvidence": "License.txt inside KayKit_Forest_Nature_Pack_1.0_FREE.zip states Creative Commons Zero CC0 (downloaded 2026-12-22).",
+   "pack": "KayKit Forest Nature Pack 1.0 FREE",
+   "triangles": 492,
+   "bbox": {
+    "min": [
+     -1.615,
+     -0.345,
+     -0.721
+    ],
+    "max": [
+     2.085,
+     5.697,
+     1.379
+    ],
+    "size": [
+     3.7,
+     6.042,
+     2.1
+    ]
+   },
+   "sizeBytes": 29952,
+   "animations": []
+  },
+  {
+   "id": "env-kk-tree-cube-c",
+   "file": "env/kk-tree-cube-c.glb",
+   "category": "env",
+   "title": "KayKit cube tree C",
+   "author": "Kay Lousberg (KayKit)",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://kaylousberg.itch.io/kaykit-forest",
+   "licenseEvidence": "License.txt inside KayKit_Forest_Nature_Pack_1.0_FREE.zip states Creative Commons Zero CC0 (downloaded 2026-12-22).",
+   "pack": "KayKit Forest Nature Pack 1.0 FREE",
+   "triangles": 648,
+   "bbox": {
+    "min": [
+     -2.512,
+     -0.393,
+     -1.889
+    ],
+    "max": [
+     2.088,
+     6.527,
+     1.511
+    ],
+    "size": [
+     4.6,
+     6.92,
+     3.4
+    ]
+   },
+   "sizeBytes": 33704,
+   "animations": []
+  },
+  {
+   "id": "env-kk-tree-umbrella-a",
+   "file": "env/kk-tree-umbrella-a.glb",
+   "category": "env",
+   "title": "KayKit umbrella tree A",
+   "author": "Kay Lousberg (KayKit)",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://kaylousberg.itch.io/kaykit-forest",
+   "licenseEvidence": "License.txt inside KayKit_Forest_Nature_Pack_1.0_FREE.zip states Creative Commons Zero CC0 (downloaded 2026-12-22).",
+   "pack": "KayKit Forest Nature Pack 1.0 FREE",
+   "triangles": 978,
+   "bbox": {
+    "min": [
+     -1.552,
+     -0.261,
+     -1.547
+    ],
+    "max": [
+     1.541,
+     3.245,
+     1.547
+    ],
+    "size": [
+     3.093,
+     3.507,
+     3.093
+    ]
+   },
+   "sizeBytes": 48004,
+   "animations": []
+  },
+  {
+   "id": "env-kk-tree-umbrella-b",
+   "file": "env/kk-tree-umbrella-b.glb",
+   "category": "env",
+   "title": "KayKit umbrella tree B",
+   "author": "Kay Lousberg (KayKit)",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://kaylousberg.itch.io/kaykit-forest",
+   "licenseEvidence": "License.txt inside KayKit_Forest_Nature_Pack_1.0_FREE.zip states Creative Commons Zero CC0 (downloaded 2026-12-22).",
+   "pack": "KayKit Forest Nature Pack 1.0 FREE",
+   "triangles": 988,
+   "bbox": {
+    "min": [
+     -2.092,
+     -0.341,
+     -2.065
+    ],
+    "max": [
+     2.038,
+     4.012,
+     2.065
+    ],
+    "size": [
+     4.129,
+     4.353,
+     4.129
+    ]
+   },
+   "sizeBytes": 47552,
+   "animations": []
+  },
+  {
+   "id": "env-kk-tree-pine-a",
+   "file": "env/kk-tree-pine-a.glb",
+   "category": "env",
+   "title": "KayKit pine A",
+   "author": "Kay Lousberg (KayKit)",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://kaylousberg.itch.io/kaykit-forest",
+   "licenseEvidence": "License.txt inside KayKit_Forest_Nature_Pack_1.0_FREE.zip states Creative Commons Zero CC0 (downloaded 2026-12-22).",
+   "pack": "KayKit Forest Nature Pack 1.0 FREE",
+   "triangles": 404,
+   "bbox": {
+    "min": [
+     -0.96,
+     -0.342,
+     -1.02
+    ],
+    "max": [
+     1.047,
+     4.932,
+     0.985
+    ],
+    "size": [
+     2.007,
+     5.274,
+     2.004
+    ]
+   },
+   "sizeBytes": 30832,
+   "animations": []
+  },
+  {
+   "id": "env-kk-tree-pine-b",
+   "file": "env/kk-tree-pine-b.glb",
+   "category": "env",
+   "title": "KayKit pine B",
+   "author": "Kay Lousberg (KayKit)",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://kaylousberg.itch.io/kaykit-forest",
+   "licenseEvidence": "License.txt inside KayKit_Forest_Nature_Pack_1.0_FREE.zip states Creative Commons Zero CC0 (downloaded 2026-12-22).",
+   "pack": "KayKit Forest Nature Pack 1.0 FREE",
+   "triangles": 522,
+   "bbox": {
+    "min": [
+     -1.243,
+     -0.376,
+     -1.346
+    ],
+    "max": [
+     1.331,
+     6.566,
+     0.924
+    ],
+    "size": [
+     2.574,
+     6.943,
+     2.27
+    ]
+   },
+   "sizeBytes": 34356,
+   "animations": []
+  },
+  {
+   "id": "env-kk-tree-bare-a",
+   "file": "env/kk-tree-bare-a.glb",
+   "category": "env",
+   "title": "KayKit bare tree",
+   "author": "Kay Lousberg (KayKit)",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://kaylousberg.itch.io/kaykit-forest",
+   "licenseEvidence": "License.txt inside KayKit_Forest_Nature_Pack_1.0_FREE.zip states Creative Commons Zero CC0 (downloaded 2026-12-22).",
+   "pack": "KayKit Forest Nature Pack 1.0 FREE",
+   "triangles": 332,
+   "bbox": {
+    "min": [
+     -0.444,
+     -0.341,
+     -0.992
+    ],
+    "max": [
+     1.52,
+     2.91,
+     0.459
+    ],
+    "size": [
+     1.965,
+     3.251,
+     1.451
+    ]
+   },
+   "sizeBytes": 29448,
+   "animations": []
+  },
+  {
+   "id": "env-kk-tree-bare-b",
+   "file": "env/kk-tree-bare-b.glb",
+   "category": "env",
+   "title": "KayKit bare twisted tree",
+   "author": "Kay Lousberg (KayKit)",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://kaylousberg.itch.io/kaykit-forest",
+   "licenseEvidence": "License.txt inside KayKit_Forest_Nature_Pack_1.0_FREE.zip states Creative Commons Zero CC0 (downloaded 2026-12-22).",
+   "pack": "KayKit Forest Nature Pack 1.0 FREE",
+   "triangles": 448,
+   "bbox": {
+    "min": [
+     -0.956,
+     -0.359,
+     -0.234
+    ],
+    "max": [
+     0.832,
+     5.183,
+     0.43
+    ],
+    "size": [
+     1.788,
+     5.542,
+     0.664
+    ]
+   },
+   "sizeBytes": 35044,
+   "animations": []
+  },
+  {
+   "id": "env-kk-bush-round",
+   "file": "env/kk-bush-round.glb",
+   "category": "env",
+   "title": "KayKit round bush",
+   "author": "Kay Lousberg (KayKit)",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://kaylousberg.itch.io/kaykit-forest",
+   "licenseEvidence": "License.txt inside KayKit_Forest_Nature_Pack_1.0_FREE.zip states Creative Commons Zero CC0 (downloaded 2026-12-22).",
+   "pack": "KayKit Forest Nature Pack 1.0 FREE",
+   "triangles": 368,
+   "bbox": {
+    "min": [
+     -0.915,
+     0,
+     -0.749
+    ],
+    "max": [
+     1.092,
+     1.792,
+     0.845
+    ],
+    "size": [
+     2.007,
+     1.792,
+     1.594
+    ]
+   },
+   "sizeBytes": 26596,
+   "animations": []
+  },
+  {
+   "id": "env-kk-bush-disc",
+   "file": "env/kk-bush-disc.glb",
+   "category": "env",
+   "title": "KayKit disc bush",
+   "author": "Kay Lousberg (KayKit)",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://kaylousberg.itch.io/kaykit-forest",
+   "licenseEvidence": "License.txt inside KayKit_Forest_Nature_Pack_1.0_FREE.zip states Creative Commons Zero CC0 (downloaded 2026-12-22).",
+   "pack": "KayKit Forest Nature Pack 1.0 FREE",
+   "triangles": 272,
+   "bbox": {
+    "min": [
+     -1.245,
+     -0.027,
+     -1.245
+    ],
+    "max": [
+     1.245,
+     1.124,
+     1.245
+    ],
+    "size": [
+     2.49,
+     1.151,
+     2.49
+    ]
+   },
+   "sizeBytes": 25816,
+   "animations": []
+  },
+  {
+   "id": "env-kk-bush-hedge",
+   "file": "env/kk-bush-hedge.glb",
+   "category": "env",
+   "title": "KayKit hedge bush",
+   "author": "Kay Lousberg (KayKit)",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://kaylousberg.itch.io/kaykit-forest",
+   "licenseEvidence": "License.txt inside KayKit_Forest_Nature_Pack_1.0_FREE.zip states Creative Commons Zero CC0 (downloaded 2026-12-22).",
+   "pack": "KayKit Forest Nature Pack 1.0 FREE",
+   "triangles": 284,
+   "bbox": {
+    "min": [
+     -1.726,
+     -0.006,
+     -0.964
+    ],
+    "max": [
+     1.667,
+     1.296,
+     1.176
+    ],
+    "size": [
+     3.392,
+     1.302,
+     2.139
+    ]
+   },
+   "sizeBytes": 24960,
+   "animations": []
+  },
+  {
+   "id": "env-kk-bush-small",
+   "file": "env/kk-bush-small.glb",
+   "category": "env",
+   "title": "KayKit small bush",
+   "author": "Kay Lousberg (KayKit)",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://kaylousberg.itch.io/kaykit-forest",
+   "licenseEvidence": "License.txt inside KayKit_Forest_Nature_Pack_1.0_FREE.zip states Creative Commons Zero CC0 (downloaded 2026-12-22).",
+   "pack": "KayKit Forest Nature Pack 1.0 FREE",
+   "triangles": 44,
+   "bbox": {
+    "min": [
+     -0.288,
+     -0.0,
+     -0.288
+    ],
+    "max": [
+     0.288,
+     0.434,
+     0.288
+    ],
+    "size": [
+     0.577,
+     0.434,
+     0.577
+    ]
+   },
+   "sizeBytes": 19284,
+   "animations": []
+  },
+  {
+   "id": "env-kk-rock-round",
+   "file": "env/kk-rock-round.glb",
+   "category": "env",
+   "title": "KayKit round rock cluster",
+   "author": "Kay Lousberg (KayKit)",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://kaylousberg.itch.io/kaykit-forest",
+   "licenseEvidence": "License.txt inside KayKit_Forest_Nature_Pack_1.0_FREE.zip states Creative Commons Zero CC0 (downloaded 2026-12-22).",
+   "pack": "KayKit Forest Nature Pack 1.0 FREE",
+   "triangles": 497,
+   "bbox": {
+    "min": [
+     -1.229,
+     -0.0,
+     -1.496
+    ],
+    "max": [
+     0.988,
+     4.278,
+     1.301
+    ],
+    "size": [
+     2.216,
+     4.278,
+     2.797
+    ]
+   },
+   "sizeBytes": 48296,
+   "animations": []
+  },
+  {
+   "id": "env-kk-rock-block",
+   "file": "env/kk-rock-block.glb",
+   "category": "env",
+   "title": "KayKit block rock cluster",
+   "author": "Kay Lousberg (KayKit)",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://kaylousberg.itch.io/kaykit-forest",
+   "licenseEvidence": "License.txt inside KayKit_Forest_Nature_Pack_1.0_FREE.zip states Creative Commons Zero CC0 (downloaded 2026-12-22).",
+   "pack": "KayKit Forest Nature Pack 1.0 FREE",
+   "triangles": 312,
+   "bbox": {
+    "min": [
+     -1.415,
+     0.0,
+     -1.415
+    ],
+    "max": [
+     2.282,
+     2.757,
+     1.896
+    ],
+    "size": [
+     3.697,
+     2.757,
+     3.311
+    ]
+   },
+   "sizeBytes": 28968,
+   "animations": []
+  },
+  {
+   "id": "env-kk-rock-stack",
+   "file": "env/kk-rock-stack.glb",
+   "category": "env",
+   "title": "KayKit stacked rock cluster",
+   "author": "Kay Lousberg (KayKit)",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://kaylousberg.itch.io/kaykit-forest",
+   "licenseEvidence": "License.txt inside KayKit_Forest_Nature_Pack_1.0_FREE.zip states Creative Commons Zero CC0 (downloaded 2026-12-22).",
+   "pack": "KayKit Forest Nature Pack 1.0 FREE",
+   "triangles": 320,
+   "bbox": {
+    "min": [
+     -2.179,
+     -1.708,
+     -2.053
+    ],
+    "max": [
+     2.984,
+     2.139,
+     2.162
+    ],
+    "size": [
+     5.163,
+     3.847,
+     4.215
+    ]
+   },
+   "sizeBytes": 28532,
+   "animations": []
+  },
+  {
+   "id": "env-kk-rock-small",
+   "file": "env/kk-rock-small.glb",
+   "category": "env",
+   "title": "KayKit small rock",
+   "author": "Kay Lousberg (KayKit)",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://kaylousberg.itch.io/kaykit-forest",
+   "licenseEvidence": "License.txt inside KayKit_Forest_Nature_Pack_1.0_FREE.zip states Creative Commons Zero CC0 (downloaded 2026-12-22).",
+   "pack": "KayKit Forest Nature Pack 1.0 FREE",
+   "triangles": 84,
+   "bbox": {
+    "min": [
+     -0.442,
+     -0.519,
+     -0.401
+    ],
+    "max": [
+     0.363,
+     0.449,
+     0.459
+    ],
+    "size": [
+     0.805,
+     0.968,
+     0.86
+    ]
+   },
+   "sizeBytes": 22476,
+   "animations": []
+  },
+  {
+   "id": "env-kk-grass-tuft",
+   "file": "env/kk-grass-tuft.glb",
+   "category": "env",
+   "title": "KayKit grass tuft",
+   "author": "Kay Lousberg (KayKit)",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://kaylousberg.itch.io/kaykit-forest",
+   "licenseEvidence": "License.txt inside KayKit_Forest_Nature_Pack_1.0_FREE.zip states Creative Commons Zero CC0 (downloaded 2026-12-22).",
+   "pack": "KayKit Forest Nature Pack 1.0 FREE",
+   "triangles": 44,
+   "bbox": {
+    "min": [
+     -0.078,
+     -0.031,
+     -0.174
+    ],
+    "max": [
+     0.078,
+     0.887,
+     0.08
+    ],
+    "size": [
+     0.155,
+     0.919,
+     0.254
+    ]
+   },
+   "sizeBytes": 20316,
+   "animations": []
+  },
+  {
+   "id": "env-mk-tree-common-1",
+   "file": "env/mk-tree-common-1.glb",
+   "category": "env",
+   "title": "Quaternius CommonTree_1",
+   "author": "Quaternius",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://quaternius.itch.io/stylized-nature-megakit",
+   "licenseEvidence": "Stylized Nature MegaKit itch.io page states CC0 (verified in audit brief 2026-12-22); Standard pack downloaded same day.",
+   "pack": "Quaternius Stylized Nature MegaKit (Standard)",
+   "triangles": 6265,
+   "bbox": {
+    "min": [
+     -2.194,
+     -0.243,
+     -2.225
+    ],
+    "max": [
+     2.117,
+     7.022,
+     2.353
+    ],
+    "size": [
+     4.311,
+     7.265,
+     4.578
+    ]
+   },
+   "sizeBytes": 521004,
+   "animations": []
+  },
+  {
+   "id": "env-mk-tree-common-3",
+   "file": "env/mk-tree-common-3.glb",
+   "category": "env",
+   "title": "Quaternius CommonTree_3",
+   "author": "Quaternius",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://quaternius.itch.io/stylized-nature-megakit",
+   "licenseEvidence": "Stylized Nature MegaKit itch.io page states CC0 (verified in audit brief 2026-12-22); Standard pack downloaded same day.",
+   "pack": "Quaternius Stylized Nature MegaKit (Standard)",
+   "triangles": 3505,
+   "bbox": {
+    "min": [
+     -1.986,
+     -0.243,
+     -2.061
+    ],
+    "max": [
+     2.076,
+     9.182,
+     2.18
+    ],
+    "size": [
+     4.063,
+     9.425,
+     4.241
+    ]
+   },
+   "sizeBytes": 326404,
+   "animations": []
+  },
+  {
+   "id": "env-mk-tree-common-5",
+   "file": "env/mk-tree-common-5.glb",
+   "category": "env",
+   "title": "Quaternius CommonTree_5",
+   "author": "Quaternius",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://quaternius.itch.io/stylized-nature-megakit",
+   "licenseEvidence": "Stylized Nature MegaKit itch.io page states CC0 (verified in audit brief 2026-12-22); Standard pack downloaded same day.",
+   "pack": "Quaternius Stylized Nature MegaKit (Standard)",
+   "triangles": 3182,
+   "bbox": {
+    "min": [
+     -1.912,
+     -0.243,
+     -2.162
+    ],
+    "max": [
+     1.759,
+     6.763,
+     2.057
+    ],
+    "size": [
+     3.671,
+     7.006,
+     4.22
+    ]
+   },
+   "sizeBytes": 282412,
+   "animations": []
+  },
+  {
+   "id": "env-mk-tree-pine-1",
+   "file": "env/mk-tree-pine-1.glb",
+   "category": "env",
+   "title": "Quaternius Pine_1",
+   "author": "Quaternius",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://quaternius.itch.io/stylized-nature-megakit",
+   "licenseEvidence": "Stylized Nature MegaKit itch.io page states CC0 (verified in audit brief 2026-12-22); Standard pack downloaded same day.",
+   "pack": "Quaternius Stylized Nature MegaKit (Standard)",
+   "triangles": 3947,
+   "bbox": {
+    "min": [
+     -2.449,
+     -0.235,
+     -2.477
+    ],
+    "max": [
+     2.496,
+     7.082,
+     2.061
+    ],
+    "size": [
+     4.945,
+     7.317,
+     4.538
+    ]
+   },
+   "sizeBytes": 298360,
+   "animations": []
+  },
+  {
+   "id": "env-mk-tree-pine-5",
+   "file": "env/mk-tree-pine-5.glb",
+   "category": "env",
+   "title": "Quaternius Pine_5",
+   "author": "Quaternius",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://quaternius.itch.io/stylized-nature-megakit",
+   "licenseEvidence": "Stylized Nature MegaKit itch.io page states CC0 (verified in audit brief 2026-12-22); Standard pack downloaded same day.",
+   "pack": "Quaternius Stylized Nature MegaKit (Standard)",
+   "triangles": 1646,
+   "bbox": {
+    "min": [
+     -2.988,
+     -0.235,
+     -3.778
+    ],
+    "max": [
+     3.432,
+     8.489,
+     2.444
+    ],
+    "size": [
+     6.42,
+     8.724,
+     6.222
+    ]
+   },
+   "sizeBytes": 143844,
+   "animations": []
+  },
+  {
+   "id": "env-mk-tree-dead-2",
+   "file": "env/mk-tree-dead-2.glb",
+   "category": "env",
+   "title": "Quaternius DeadTree_2",
+   "author": "Quaternius",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://quaternius.itch.io/stylized-nature-megakit",
+   "licenseEvidence": "Stylized Nature MegaKit itch.io page states CC0 (verified in audit brief 2026-12-22); Standard pack downloaded same day.",
+   "pack": "Quaternius Stylized Nature MegaKit (Standard)",
+   "triangles": 6557,
+   "bbox": {
+    "min": [
+     -2.332,
+     -0.336,
+     -2.523
+    ],
+    "max": [
+     4.397,
+     11.153,
+     3.856
+    ],
+    "size": [
+     6.73,
+     11.488,
+     6.379
+    ]
+   },
+   "sizeBytes": 471500,
+   "animations": []
+  },
+  {
+   "id": "env-mk-bush-common",
+   "file": "env/mk-bush-common.glb",
+   "category": "env",
+   "title": "Quaternius Bush_Common",
+   "author": "Quaternius",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://quaternius.itch.io/stylized-nature-megakit",
+   "licenseEvidence": "Stylized Nature MegaKit itch.io page states CC0 (verified in audit brief 2026-12-22); Standard pack downloaded same day.",
+   "pack": "Quaternius Stylized Nature MegaKit (Standard)",
+   "triangles": 900,
+   "bbox": {
+    "min": [
+     -0.923,
+     -0.235,
+     -0.974
+    ],
+    "max": [
+     0.991,
+     1.347,
+     0.991
+    ],
+    "size": [
+     1.915,
+     1.582,
+     1.965
+    ]
+   },
+   "sizeBytes": 106088,
+   "animations": []
+  },
+  {
+   "id": "env-mk-bush-flowers",
+   "file": "env/mk-bush-flowers.glb",
+   "category": "env",
+   "title": "Quaternius Bush_Common_Flowers",
+   "author": "Quaternius",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://quaternius.itch.io/stylized-nature-megakit",
+   "licenseEvidence": "Stylized Nature MegaKit itch.io page states CC0 (verified in audit brief 2026-12-22); Standard pack downloaded same day.",
+   "pack": "Quaternius Stylized Nature MegaKit (Standard)",
+   "triangles": 1368,
+   "bbox": {
+    "min": [
+     -0.923,
+     -0.235,
+     -0.974
+    ],
+    "max": [
+     0.991,
+     1.347,
+     0.991
+    ],
+    "size": [
+     1.915,
+     1.582,
+     1.965
+    ]
+   },
+   "sizeBytes": 178232,
+   "animations": []
+  },
+  {
+   "id": "env-mk-fern",
+   "file": "env/mk-fern.glb",
+   "category": "env",
+   "title": "Quaternius Fern_1",
+   "author": "Quaternius",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://quaternius.itch.io/stylized-nature-megakit",
+   "licenseEvidence": "Stylized Nature MegaKit itch.io page states CC0 (verified in audit brief 2026-12-22); Standard pack downloaded same day.",
+   "pack": "Quaternius Stylized Nature MegaKit (Standard)",
+   "triangles": 288,
+   "bbox": {
+    "min": [
+     -4.42,
+     -0.247,
+     -4.091
+    ],
+    "max": [
+     4.626,
+     2.441,
+     4.396
+    ],
+    "size": [
+     9.046,
+     2.689,
+     8.487
+    ]
+   },
+   "sizeBytes": 54716,
+   "animations": []
+  },
+  {
+   "id": "env-mk-flower-group-3",
+   "file": "env/mk-flower-group-3.glb",
+   "category": "env",
+   "title": "Quaternius Flower_3_Group",
+   "author": "Quaternius",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://quaternius.itch.io/stylized-nature-megakit",
+   "licenseEvidence": "Stylized Nature MegaKit itch.io page states CC0 (verified in audit brief 2026-12-22); Standard pack downloaded same day.",
+   "pack": "Quaternius Stylized Nature MegaKit (Standard)",
+   "triangles": 755,
+   "bbox": {
+    "min": [
+     -0.614,
+     -0.035,
+     -0.802
+    ],
+    "max": [
+     0.875,
+     2.02,
+     0.789
+    ],
+    "size": [
+     1.488,
+     2.055,
+     1.591
+    ]
+   },
+   "sizeBytes": 106460,
+   "animations": []
+  },
+  {
+   "id": "env-mk-flower-group-4",
+   "file": "env/mk-flower-group-4.glb",
+   "category": "env",
+   "title": "Quaternius Flower_4_Group",
+   "author": "Quaternius",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://quaternius.itch.io/stylized-nature-megakit",
+   "licenseEvidence": "Stylized Nature MegaKit itch.io page states CC0 (verified in audit brief 2026-12-22); Standard pack downloaded same day.",
+   "pack": "Quaternius Stylized Nature MegaKit (Standard)",
+   "triangles": 1690,
+   "bbox": {
+    "min": [
+     -0.931,
+     -0.057,
+     -0.636
+    ],
+    "max": [
+     0.849,
+     2.43,
+     0.731
+    ],
+    "size": [
+     1.781,
+     2.487,
+     1.368
+    ]
+   },
+   "sizeBytes": 140924,
+   "animations": []
+  },
+  {
+   "id": "env-mk-grass-tall",
+   "file": "env/mk-grass-tall.glb",
+   "category": "env",
+   "title": "Quaternius Grass_Common_Tall",
+   "author": "Quaternius",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://quaternius.itch.io/stylized-nature-megakit",
+   "licenseEvidence": "Stylized Nature MegaKit itch.io page states CC0 (verified in audit brief 2026-12-22); Standard pack downloaded same day.",
+   "pack": "Quaternius Stylized Nature MegaKit (Standard)",
+   "triangles": 326,
+   "bbox": {
+    "min": [
+     -0.404,
+     -0.031,
+     -0.479
+    ],
+    "max": [
+     0.492,
+     1.841,
+     0.514
+    ],
+    "size": [
+     0.895,
+     1.873,
+     0.993
+    ]
+   },
+   "sizeBytes": 18092,
+   "animations": []
+  },
+  {
+   "id": "env-mk-grass-wispy",
+   "file": "env/mk-grass-wispy.glb",
+   "category": "env",
+   "title": "Quaternius Grass_Wispy_Tall",
+   "author": "Quaternius",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://quaternius.itch.io/stylized-nature-megakit",
+   "licenseEvidence": "Stylized Nature MegaKit itch.io page states CC0 (verified in audit brief 2026-12-22); Standard pack downloaded same day.",
+   "pack": "Quaternius Stylized Nature MegaKit (Standard)",
+   "triangles": 622,
+   "bbox": {
+    "min": [
+     -0.739,
+     -0.036,
+     -0.819
+    ],
+    "max": [
+     0.801,
+     1.636,
+     0.775
+    ],
+    "size": [
+     1.54,
+     1.672,
+     1.594
+    ]
+   },
+   "sizeBytes": 33508,
+   "animations": []
+  },
+  {
+   "id": "env-mk-mushroom-common",
+   "file": "env/mk-mushroom-common.glb",
+   "category": "env",
+   "title": "Quaternius Mushroom_Common",
+   "author": "Quaternius",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://quaternius.itch.io/stylized-nature-megakit",
+   "licenseEvidence": "Stylized Nature MegaKit itch.io page states CC0 (verified in audit brief 2026-12-22); Standard pack downloaded same day.",
+   "pack": "Quaternius Stylized Nature MegaKit (Standard)",
+   "triangles": 880,
+   "bbox": {
+    "min": [
+     -0.333,
+     -0.017,
+     -0.445
+    ],
+    "max": [
+     0.23,
+     0.446,
+     0.334
+    ],
+    "size": [
+     0.564,
+     0.463,
+     0.779
+    ]
+   },
+   "sizeBytes": 37296,
+   "animations": []
+  },
+  {
+   "id": "env-mk-rock-medium-1",
+   "file": "env/mk-rock-medium-1.glb",
+   "category": "env",
+   "title": "Quaternius Rock_Medium_1",
+   "author": "Quaternius",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://quaternius.itch.io/stylized-nature-megakit",
+   "licenseEvidence": "Stylized Nature MegaKit itch.io page states CC0 (verified in audit brief 2026-12-22); Standard pack downloaded same day.",
+   "pack": "Quaternius Stylized Nature MegaKit (Standard)",
+   "triangles": 342,
+   "bbox": {
+    "min": [
+     -1.727,
+     -0.271,
+     -1.15
+    ],
+    "max": [
+     1.498,
+     1.989,
+     1.839
+    ],
+    "size": [
+     3.225,
+     2.26,
+     2.989
+    ]
+   },
+   "sizeBytes": 26584,
+   "animations": []
+  },
+  {
+   "id": "env-mk-rock-medium-2",
+   "file": "env/mk-rock-medium-2.glb",
+   "category": "env",
+   "title": "Quaternius Rock_Medium_2",
+   "author": "Quaternius",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://quaternius.itch.io/stylized-nature-megakit",
+   "licenseEvidence": "Stylized Nature MegaKit itch.io page states CC0 (verified in audit brief 2026-12-22); Standard pack downloaded same day.",
+   "pack": "Quaternius Stylized Nature MegaKit (Standard)",
+   "triangles": 244,
+   "bbox": {
+    "min": [
+     -1.714,
+     -0.051,
+     -1.159
+    ],
+    "max": [
+     1.335,
+     1.848,
+     1.32
+    ],
+    "size": [
+     3.049,
+     1.899,
+     2.479
+    ]
+   },
+   "sizeBytes": 22724,
+   "animations": []
+  },
+  {
+   "id": "env-mk-rock-medium-3",
+   "file": "env/mk-rock-medium-3.glb",
+   "category": "env",
+   "title": "Quaternius Rock_Medium_3",
+   "author": "Quaternius",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://quaternius.itch.io/stylized-nature-megakit",
+   "licenseEvidence": "Stylized Nature MegaKit itch.io page states CC0 (verified in audit brief 2026-12-22); Standard pack downloaded same day.",
+   "pack": "Quaternius Stylized Nature MegaKit (Standard)",
+   "triangles": 522,
+   "bbox": {
+    "min": [
+     -1.824,
+     -0.316,
+     -0.89
+    ],
+    "max": [
+     1.596,
+     2.001,
+     2.586
+    ],
+    "size": [
+     3.42,
+     2.316,
+     3.476
+    ]
+   },
+   "sizeBytes": 33424,
+   "animations": []
+  },
+  {
+   "id": "env-mk-plant-big",
+   "file": "env/mk-plant-big.glb",
+   "category": "env",
+   "title": "Quaternius Plant_1_Big",
+   "author": "Quaternius",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://quaternius.itch.io/stylized-nature-megakit",
+   "licenseEvidence": "Stylized Nature MegaKit itch.io page states CC0 (verified in audit brief 2026-12-22); Standard pack downloaded same day.",
+   "pack": "Quaternius Stylized Nature MegaKit (Standard)",
+   "triangles": 360,
+   "bbox": {
+    "min": [
+     -1.394,
+     -0.056,
+     -1.658
+    ],
+    "max": [
+     1.496,
+     3.7,
+     1.468
+    ],
+    "size": [
+     2.89,
+     3.756,
+     3.126
+    ]
+   },
+   "sizeBytes": 59840,
+   "animations": []
+  },
+  {
+   "id": "env-mk-clover",
+   "file": "env/mk-clover.glb",
+   "category": "env",
+   "title": "Quaternius Clover_1",
+   "author": "Quaternius",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://quaternius.itch.io/stylized-nature-megakit",
+   "licenseEvidence": "Stylized Nature MegaKit itch.io page states CC0 (verified in audit brief 2026-12-22); Standard pack downloaded same day.",
+   "pack": "Quaternius Stylized Nature MegaKit (Standard)",
+   "triangles": 379,
+   "bbox": {
+    "min": [
+     -0.502,
+     -0.013,
+     -0.4
+    ],
+    "max": [
+     0.294,
+     1.132,
+     0.364
+    ],
+    "size": [
+     0.796,
+     1.145,
+     0.764
+    ]
+   },
+   "sizeBytes": 56236,
+   "animations": []
+  },
+  {
+   "id": "hero-rogue-hooded",
+   "file": "characters/hero-rogue-hooded.glb",
+   "category": "hero",
+   "title": "Rogue Hooded (KayKit Adventurers) + Rig_Medium animations merged",
+   "author": "Kay Lousberg (KayKit)",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://kaylousberg.itch.io/kaykit-adventurers",
+   "licenseEvidence": "License.txt inside KayKit_Adventurers_2.0_FREE.zip states Creative Commons Zero CC0 (downloaded 2026-12-22).",
+   "pack": "KayKit Adventurers 2.0 FREE + Rig_Medium General/MovementBasic animations",
+   "sizeBytes": 668324,
+   "triangles": 7185,
+   "bbox": {
+    "min": [
+     -0.972,
+     -0.002,
+     -0.541
+    ],
+    "max": [
+     0.972,
+     2.171,
+     0.558
+    ],
+    "size": [
+     1.945,
+     2.173,
+     1.099
+    ]
+   },
+   "animations": [
+    "Death",
+    "Hit",
+    "Idle",
+    "Interact",
+    "PickUp",
+    "Throw",
+    "Fall",
+    "Land",
+    "Jump",
+    "Run",
+    "Walk"
+   ]
+  },
+  {
+   "id": "tex-grass-ground-diff",
+   "file": "env/tex/grass_ground_diff.jpg",
+   "category": "texture",
+   "title": "Poly Haven grass_ground diff 512",
+   "author": "Poly Haven",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://polyhaven.com/a/grass_ground",
+   "licenseEvidence": "Poly Haven assets are CC0 (polyhaven.com/license).",
+   "pack": "Poly Haven PBR 1K downscaled 512, softened/tinted for stylized blend",
+   "sizeBytes": 35355,
+   "triangles": 0,
+   "bbox": {
+    "min": [
+     0,
+     0,
+     0
+    ],
+    "max": [
+     1,
+     1,
+     1
+    ],
+    "size": [
+     1,
+     1,
+     1
+    ]
+   },
+   "animations": []
+  },
+  {
+   "id": "tex-grass-ground-nor",
+   "file": "env/tex/grass_ground_nor.jpg",
+   "category": "texture",
+   "title": "Poly Haven grass_ground nor 512",
+   "author": "Poly Haven",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://polyhaven.com/a/grass_ground",
+   "licenseEvidence": "Poly Haven assets are CC0 (polyhaven.com/license).",
+   "pack": "Poly Haven PBR 1K downscaled 512, softened/tinted for stylized blend",
+   "sizeBytes": 53120,
+   "triangles": 0,
+   "bbox": {
+    "min": [
+     0,
+     0,
+     0
+    ],
+    "max": [
+     1,
+     1,
+     1
+    ],
+    "size": [
+     1,
+     1,
+     1
+    ]
+   },
+   "animations": []
+  },
+  {
+   "id": "tex-sand-01-diff",
+   "file": "env/tex/sand_01_diff.jpg",
+   "category": "texture",
+   "title": "Poly Haven sand_01 diff 512",
+   "author": "Poly Haven",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://polyhaven.com/a/sand_01",
+   "licenseEvidence": "Poly Haven assets are CC0 (polyhaven.com/license).",
+   "pack": "Poly Haven PBR 1K downscaled 512, softened/tinted for stylized blend",
+   "sizeBytes": 42117,
+   "triangles": 0,
+   "bbox": {
+    "min": [
+     0,
+     0,
+     0
+    ],
+    "max": [
+     1,
+     1,
+     1
+    ],
+    "size": [
+     1,
+     1,
+     1
+    ]
+   },
+   "animations": []
+  },
+  {
+   "id": "tex-sand-01-nor",
+   "file": "env/tex/sand_01_nor.jpg",
+   "category": "texture",
+   "title": "Poly Haven sand_01 nor 512",
+   "author": "Poly Haven",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://polyhaven.com/a/sand_01",
+   "licenseEvidence": "Poly Haven assets are CC0 (polyhaven.com/license).",
+   "pack": "Poly Haven PBR 1K downscaled 512, softened/tinted for stylized blend",
+   "sizeBytes": 62625,
+   "triangles": 0,
+   "bbox": {
+    "min": [
+     0,
+     0,
+     0
+    ],
+    "max": [
+     1,
+     1,
+     1
+    ],
+    "size": [
+     1,
+     1,
+     1
+    ]
+   },
+   "animations": []
+  },
+  {
+   "id": "tex-rock-face-diff",
+   "file": "env/tex/rock_face_diff.jpg",
+   "category": "texture",
+   "title": "Poly Haven rock_face diff 512",
+   "author": "Poly Haven",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://polyhaven.com/a/rock_face",
+   "licenseEvidence": "Poly Haven assets are CC0 (polyhaven.com/license).",
+   "pack": "Poly Haven PBR 1K downscaled 512, softened/tinted for stylized blend",
+   "sizeBytes": 30315,
+   "triangles": 0,
+   "bbox": {
+    "min": [
+     0,
+     0,
+     0
+    ],
+    "max": [
+     1,
+     1,
+     1
+    ],
+    "size": [
+     1,
+     1,
+     1
+    ]
+   },
+   "animations": []
+  },
+  {
+   "id": "tex-rock-face-nor",
+   "file": "env/tex/rock_face_nor.jpg",
+   "category": "texture",
+   "title": "Poly Haven rock_face nor 512",
+   "author": "Poly Haven",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://polyhaven.com/a/rock_face",
+   "licenseEvidence": "Poly Haven assets are CC0 (polyhaven.com/license).",
+   "pack": "Poly Haven PBR 1K downscaled 512, softened/tinted for stylized blend",
+   "sizeBytes": 67843,
+   "triangles": 0,
+   "bbox": {
+    "min": [
+     0,
+     0,
+     0
+    ],
+    "max": [
+     1,
+     1,
+     1
+    ],
+    "size": [
+     1,
+     1,
+     1
+    ]
+   },
+   "animations": []
+  },
+  {
+   "id": "tex-snow-02-diff",
+   "file": "env/tex/snow_02_diff.jpg",
+   "category": "texture",
+   "title": "Poly Haven snow_02 diff 512",
+   "author": "Poly Haven",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://polyhaven.com/a/snow_02",
+   "licenseEvidence": "Poly Haven assets are CC0 (polyhaven.com/license).",
+   "pack": "Poly Haven PBR 1K downscaled 512, softened/tinted for stylized blend",
+   "sizeBytes": 22452,
+   "triangles": 0,
+   "bbox": {
+    "min": [
+     0,
+     0,
+     0
+    ],
+    "max": [
+     1,
+     1,
+     1
+    ],
+    "size": [
+     1,
+     1,
+     1
+    ]
+   },
+   "animations": []
+  },
+  {
+   "id": "tex-snow-02-nor",
+   "file": "env/tex/snow_02_nor.jpg",
+   "category": "texture",
+   "title": "Poly Haven snow_02 nor 512",
+   "author": "Poly Haven",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://polyhaven.com/a/snow_02",
+   "licenseEvidence": "Poly Haven assets are CC0 (polyhaven.com/license).",
+   "pack": "Poly Haven PBR 1K downscaled 512, softened/tinted for stylized blend",
+   "sizeBytes": 54397,
+   "triangles": 0,
+   "bbox": {
+    "min": [
+     0,
+     0,
+     0
+    ],
+    "max": [
+     1,
+     1,
+     1
+    ],
+    "size": [
+     1,
+     1,
+     1
+    ]
+   },
+   "animations": []
+  },
+  {
+   "id": "tex-grass-path-3-diff",
+   "file": "env/tex/grass_path_3_diff.jpg",
+   "category": "texture",
+   "title": "Poly Haven grass_path_3 diff 512",
+   "author": "Poly Haven",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://polyhaven.com/a/grass_path_3",
+   "licenseEvidence": "Poly Haven assets are CC0 (polyhaven.com/license).",
+   "pack": "Poly Haven PBR 1K downscaled 512, softened/tinted for stylized blend",
+   "sizeBytes": 62077,
+   "triangles": 0,
+   "bbox": {
+    "min": [
+     0,
+     0,
+     0
+    ],
+    "max": [
+     1,
+     1,
+     1
+    ],
+    "size": [
+     1,
+     1,
+     1
+    ]
+   },
+   "animations": []
+  },
+  {
+   "id": "tex-grass-path-3-nor",
+   "file": "env/tex/grass_path_3_nor.jpg",
+   "category": "texture",
+   "title": "Poly Haven grass_path_3 nor 512",
+   "author": "Poly Haven",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://polyhaven.com/a/grass_path_3",
+   "licenseEvidence": "Poly Haven assets are CC0 (polyhaven.com/license).",
+   "pack": "Poly Haven PBR 1K downscaled 512, softened/tinted for stylized blend",
+   "sizeBytes": 58652,
+   "triangles": 0,
+   "bbox": {
+    "min": [
+     0,
+     0,
+     0
+    ],
+    "max": [
+     1,
+     1,
+     1
+    ],
+    "size": [
+     1,
+     1,
+     1
+    ]
+   },
+   "animations": []
+  },
+  {
+   "id": "tex-sky-hdri",
+   "file": "env/tex/sky.hdr",
+   "category": "texture",
+   "title": "Kloofendal 48d partly cloudy puresky 512x256",
+   "author": "Poly Haven",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky",
+   "licenseEvidence": "Poly Haven assets are CC0 (polyhaven.com/license).",
+   "pack": "Poly Haven HDRI 1K downscaled 512x256, environment lighting only",
+   "sizeBytes": 367510,
+   "triangles": 0,
+   "bbox": {
+    "min": [
+     0,
+     0,
+     0
+    ],
+    "max": [
+     1,
+     1,
+     1
+    ],
+    "size": [
+     1,
+     1,
+     1
+    ]
+   },
+   "animations": []
+  },
+  {
+   "id": "tex-grass-card-1",
+   "file": "env/tex/grass-card-1.png",
+   "category": "texture",
+   "title": "OpenGameArt grass card grassbushcc005.png",
+   "author": "OpenGameArt contributor",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://opengameart.org/sites/default/files/grassbushcc005.png",
+   "licenseEvidence": "CC0 alpha grass card (audit brief verified 2026-12-22).",
+   "pack": "OpenGameArt CC0 vegetation cards downscaled 512",
+   "sizeBytes": 32817,
+   "triangles": 0,
+   "bbox": {
+    "min": [
+     0,
+     0,
+     0
+    ],
+    "max": [
+     1,
+     1,
+     1
+    ],
+    "size": [
+     1,
+     1,
+     1
+    ]
+   },
+   "animations": []
+  },
+  {
+   "id": "tex-grass-card-2",
+   "file": "env/tex/grass-card-2.png",
+   "category": "texture",
+   "title": "OpenGameArt grass card grassbushcc006.png (hue-shifted green)",
+   "author": "OpenGameArt contributor",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://opengameart.org/sites/default/files/grassbushcc006.png",
+   "licenseEvidence": "CC0 alpha grass card (audit brief verified 2026-12-22).",
+   "pack": "OpenGameArt CC0 vegetation cards downscaled 512",
+   "sizeBytes": 39694,
+   "triangles": 0,
+   "bbox": {
+    "min": [
+     0,
+     0,
+     0
+    ],
+    "max": [
+     1,
+     1,
+     1
+    ],
+    "size": [
+     1,
+     1,
+     1
+    ]
+   },
+   "animations": []
+  },
+  {
+   "id": "tex-grass-card-3",
+   "file": "env/tex/grass-card-3.png",
+   "category": "texture",
+   "title": "OpenGameArt grass card vegetation_grass_card_03.png",
+   "author": "OpenGameArt contributor",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://opengameart.org/sites/default/files/vegetation_grass_card_03.png",
+   "licenseEvidence": "CC0 alpha grass card (audit brief verified 2026-12-22).",
+   "pack": "OpenGameArt CC0 vegetation cards downscaled 512",
+   "sizeBytes": 27275,
+   "triangles": 0,
+   "bbox": {
+    "min": [
+     0,
+     0,
+     0
+    ],
+    "max": [
+     1,
+     1,
+     1
+    ],
+    "size": [
+     1,
+     1,
+     1
+    ]
+   },
+   "animations": []
   }
  ]
 }
