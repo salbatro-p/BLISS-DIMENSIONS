@@ -37,6 +37,21 @@ function normalizedGroup(
     // Place bbox center-x/z and min-y at the holder origin (grounded).
     scene.position.set(-entry.center[0], -entry.center[1], -entry.center[2]);
   }
+  // v2.2: real shadow map — GLBs cast+receive; standard materials get
+  // a moderated HDRI response so the env light does not wash colours.
+  scene.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (mesh.isMesh) {
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      const mats = Array.isArray(mesh.material)
+        ? mesh.material : [mesh.material];
+      for (const m of mats) {
+        const std = m as THREE.MeshStandardMaterial;
+        if (std.isMeshStandardMaterial) std.envMapIntensity = 0.55;
+      }
+    }
+  });
   group.add(scene);
   group.scale.setScalar((entry.scale ?? 1) * scaleMul);
   group.rotation.y = entry.rotationY ?? 0;

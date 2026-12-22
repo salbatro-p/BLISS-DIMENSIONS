@@ -1,15 +1,17 @@
 /**
  * Math Universes 3D world engine (Three.js, WebGL2).
  *
- * Budget for Galaxy-M12-class hardware (research 2026-12-22): instanced
- * scatter, blob shadows instead of a shadow map, one height function,
- * fog, dynamic resolution scale, no post-processing. Target ≤~150 draw
- * calls and a stable 30 fps; stats are emitted so the HUD can prove it.
- * v2.1 map is 680x680m (~2.6x area) + sea channel + far continent, but
- * per-frame cost stays ~flat: terrain 116->148 segments (1 draw call,
- * ~44k tris), scatter instances 1810->2490 (+38%, density lower far
- * out, still ~9 instanced draw calls), POIs distance-culled past fog,
- * fog far unchanged at 190m. Honest limit: no M12 device proof yet.
+ * Budget for Galaxy-M12-class hardware: instanced scatter (KayKit
+ * Forest + Quaternius MegaKit, CC0), one height function, fog,
+ * dynamic resolution scale. v2.2 visual overhaul: HDRI environment
+ * lighting (Poly Haven CC0), PCFSoft shadow map 1024 following the
+ * hero (±38m), PBR terrain splat (Poly Haven CC0, tinted), instanced
+ * wind grass cards, golden-hour default, closer shoulder camera,
+ * Rapier character-controller collision (physics.ts, lazy WASM with
+ * analytic fallback), locomotion state machine with crossfades.
+ * No bloom/post chain: a full-screen pass is the wrong spend on
+ * Mali-G52-class GPUs; ACES + exposure + fog carry the grade.
+ * Honest limit: no M12 device proof yet; headless fps is SwiftShader.
  * HARD RULE: visible models are downloaded GLB assets (manifest decor
  * aliases, see POI_ASSET_KEYS / DRESSING_ASSET_KEYS in types.ts);
  * primitives below are ONLY the asset-less runtime fallback.
@@ -19,6 +21,8 @@
  * reached through callbacks.
  */
 import * as THREE from 'three';
+import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
+import { WorldPhysics, type ColliderSpec } from './physics';
 import {
   BIOME_COLORS, TerrainField, WATER_LEVEL, WORLD_HALF, WORLD_SEED,
   classifyBiome, type PoiSite,
@@ -43,9 +47,9 @@ interface Palette {
 const PALETTES: Palette[] = [
   { t: 0.0, top: '#0b1026', bottom: '#1c2447', fog: '#141a33', sun: '#8fb7ff', sunI: 0.25, hemiI: 0.35, stars: 1 },
   { t: 0.22, top: '#2c3e70', bottom: '#e8a06a', fog: '#8d7d8f', sun: '#ffb37a', sunI: 0.9, hemiI: 0.55, stars: 0.25 },
-  { t: 0.32, top: '#4a90d9', bottom: '#cfe8f7', fog: '#b8d4e8', sun: '#fff2d9', sunI: 1.9, hemiI: 0.95, stars: 0 },
-  { t: 0.5, top: '#3d8fd1', bottom: '#d9f0fb', fog: '#c4e2f2', sun: '#ffffff', sunI: 2.2, hemiI: 1.05, stars: 0 },
-  { t: 0.68, top: '#4a86c8', bottom: '#f7dcb0', fog: '#d8c8a8', sun: '#ffe3b3', sunI: 1.7, hemiI: 0.9, stars: 0 },
+  { t: 0.32, top: '#2f7fe0', bottom: '#ffe0ae', fog: '#cfe0e4', sun: '#fff2d9', sunI: 2.0, hemiI: 1.0, stars: 0 },
+  { t: 0.5, top: '#1f7fe0', bottom: '#eaf7ff', fog: '#cfe9f5', sun: '#ffffff', sunI: 2.3, hemiI: 1.1, stars: 0 },
+  { t: 0.68, top: '#2b7cd3', bottom: '#ffcf8f', fog: '#e8d9ae', sun: '#ffdf9e', sunI: 2.1, hemiI: 0.9, stars: 0 },
   { t: 0.78, top: '#3a3f7d', bottom: '#f08a4b', fog: '#9a7d8a', sun: '#ff9a5c', sunI: 0.8, hemiI: 0.55, stars: 0.3 },
   { t: 0.88, top: '#101736', bottom: '#2a2f57', fog: '#1a2040', sun: '#8fb7ff', sunI: 0.25, hemiI: 0.35, stars: 1 },
   { t: 1.0, top: '#0b1026', bottom: '#1c2447', fog: '#141a33', sun: '#8fb7ff', sunI: 0.25, hemiI: 0.35, stars: 1 },
@@ -93,12 +97,29 @@ export class WorldEngine {
   private speed = 0;
   private walkPhase = 0;
   private camYaw = 0;
-  private camPitch = 0.42;
-  private camDist = 12.5;
+  private camPitch = 0.32;
+  private camDist = 10.4;
+  private camTargetSmooth = new THREE.Vector3(0, 2, 9);
+  private sprintHeld = false;
+  // Locomotion / physics state (v2.2)
+  private readonly physics = new WorldPhysics();
+  private vy = 0;
+  private airborne = false;
+  private landTimer = 0;
+  private knockback = new THREE.Vector3();
+  private heroAnimState = 'idle';
+  private collisionHit = false;
+  private heroActionsAll: Record<string, THREE.AnimationAction> = {};
+  private grassCards: THREE.InstancedMesh[] = [];
+  private grassCardData: { x: number; z: number; s: number; rot: number }[][] = [];
+  private grassMat: THREE.MeshLambertMaterial[] = [];
+  private waterNormal: THREE.Texture | null = null;
+  private fillLight: THREE.DirectionalLight | null = null;
+  private heroBlob: THREE.Mesh | null = null;
   private readonly heroGroup = new THREE.Group();
   private heroRig: HeroRig;
   private heroMixer: THREE.AnimationMixer | null = null;
-  private heroActions: { idle?: THREE.AnimationAction; walk?: THREE.AnimationAction; run?: THREE.AnimationAction } = {};
+  private heroActions: Record<string, THREE.AnimationAction | undefined> = {};
   private heroGlbActive = false;
   private moveInput = { x: 0, y: 0 };
   private readonly keys = new Set<string>();
@@ -146,6 +167,14 @@ export class WorldEngine {
   private seaGateOpen: boolean;
   private lastSeaGateDeniedAt = -99;
   private gateMarkers: THREE.Sprite[] = [];
+  private regionLabels: {
+    label: THREE.Sprite; ring: THREE.Mesh; x: number; z: number; radius: number;
+  }[] = [];
+  private shadowProxies: {
+    inst: THREE.InstancedMesh; subset: THREE.Matrix4[]; primM: THREE.Matrix4;
+  }[] = [];
+  private proxyAnchor = new THREE.Vector2(1e9, 1e9);
+  private heroCapeMat: THREE.MeshStandardMaterial | null = null;
 
   private manifest: AssetManifest = {};
   private scatterMatrices: Record<string, THREE.Matrix4[]> = {};
@@ -157,6 +186,7 @@ export class WorldEngine {
 
   // Perf
   private fpsEma = 60;
+  private lastRealDt = 1 / 60;
   private frameCount = 0;
   private resolutionScale = 0.85;
   private readonly basePixelRatio: number;
@@ -167,7 +197,7 @@ export class WorldEngine {
     this.container = container;
     this.opts = opts;
     this.terrain = new TerrainField(opts.seed ?? WORLD_SEED);
-    this.timeOfDay = opts.timeOfDay ?? 0.36;
+    this.timeOfDay = opts.timeOfDay ?? 0.55; // bright late-afternoon vista
     this.dayLengthSec = opts.dayLengthSec ?? 480;
     this.weather = opts.weather ?? 'clear';
     this.locked = new Set(opts.lockedDistricts ?? []);
@@ -181,20 +211,23 @@ export class WorldEngine {
     this.renderer.setPixelRatio(this.basePixelRatio * this.resolutionScale);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.toneMappingExposure = 1.13;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     const canvas = this.renderer.domElement;
     canvas.dataset.testid = 'world-canvas';
     canvas.style.cssText =
       'position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;';
     container.appendChild(canvas);
 
-    this.camera = new THREE.PerspectiveCamera(58, 1, 0.1, 900);
-    this.scene.fog = new THREE.Fog('#b8d4e8', 55, 190);
+    this.camera = new THREE.PerspectiveCamera(55, 1, 0.1, 900);
+    this.scene.fog = new THREE.Fog('#e8d9b8', 60, 260);
 
     this.buildSkyAndLights();
     this.buildTerrainMesh();
     this.buildWater();
     this.buildScatter();
+    this.buildMegaTrees();
     this.buildBase();
     this.buildIsland();
     this.buildSeaGateMarkers();
@@ -208,6 +241,9 @@ export class WorldEngine {
 
     this.heroRig = buildHero();
     this.heroGroup.add(this.heroRig.group);
+    this.heroBlob = blobShadow(0.62);
+    this.heroBlob.position.y = 0.04;
+    this.scene.add(this.heroBlob);
     this.heroPos.y = this.terrain.heightAt(this.heroPos.x, this.heroPos.z);
     this.scene.add(this.heroGroup);
 
@@ -218,12 +254,17 @@ export class WorldEngine {
     this.applyPalette();
     this.updateCamera(1);
     void this.loadAssets();
+    void this.loadEnvironment();
+    void this.physics.init().then(() => this.buildColliders());
+    this.buildGrassCards();
 
     this.lastTs = performance.now();
     const loop = (ts: number) => {
       if (this.disposed) return;
       this.raf = requestAnimationFrame(loop);
-      const dt = Math.min(0.1, (ts - this.lastTs) / 1000);
+      const realDt = (ts - this.lastTs) / 1000;
+      const dt = Math.min(0.1, realDt);
+      this.lastRealDt = realDt;
       this.lastTs = ts;
       if (!this.paused && dt > 0) this.frame(dt);
     };
@@ -234,6 +275,25 @@ export class WorldEngine {
   setMoveInput(x: number, y: number): void {
     this.moveInput = { x: clamp(x, -1, 1), y: clamp(y, -1, 1) };
   }
+  /** Sprint hold (joystick rim / UI button); Shift key also works. */
+  setSprint(on: boolean): void { this.sprintHeld = on; }
+  /** Jump with gravity + land state; no-op airborne/sailing/frozen. */
+  jump(): void {
+    if (this.frozen || this.airborne || this.sailing) return;
+    this.vy = this.mountKind ? 5.2 : 6.4;
+    this.airborne = true;
+    this.setHeroAnim('jump', 0.08);
+  }
+  /** Knockback impulse (enemy hits): decays over ~0.4s, collides. */
+  applyKnockback(dirX: number, dirZ: number, power = 7): void {
+    const len = Math.hypot(dirX, dirZ) || 1;
+    this.knockback.set((dirX / len) * power, 0, (dirZ / len) * power);
+    this.setHeroAnim('hit', 0.06);
+  }
+  /** One-shot hero clip (interact/pickup/hit/death) if present. */
+  playHeroClip(name: string): void { this.setHeroAnim(name, 0.1, true); }
+  get animState(): string { return this.heroAnimState; }
+  get physicsReady(): boolean { return this.physics.ready; }
   setWeather(w: 'clear' | 'rain'): void {
     this.weather = w;
     if (this.rain) this.rain.visible = w === 'rain';
@@ -266,23 +326,23 @@ export class WorldEngine {
       const creature = buildCreature(spec.color);
       creature.name = 'primitive';
       group.add(creature);
-      const sleepSprite = textSprite('💤', 0.85);
-      sleepSprite.position.y = 1.55;
+      const sleepSprite = textSprite('💤', 1.5);
+      sleepSprite.position.y = 2.7;
       sleepSprite.visible = spec.state === 'sleep';
       group.add(sleepSprite);
       if (spec.badge) {
-        const badge = textSprite(spec.badge, 0.62);
-        badge.position.y = 1.95;
+        const badge = textSprite(spec.badge, 1.15);
+        badge.position.y = 3.1;
         badge.name = 'badge';
         group.add(badge);
-        this.bobbers.push({ obj: badge, baseY: 1.95, phase: i * 1.3 });
+        this.bobbers.push({ obj: badge, baseY: 3.1, phase: i * 1.3 });
       }
-      const s = spec.scale ?? 1;
+      // v2.2 polish: companions are small pals beside the hero
+      // (~0.55x of the old scale), anchored side-forward so they
+      // never stand at his feet or between camera and hero.
+      const s = (spec.scale ?? 1) * 0.46;
       group.scale.setScalar(s);
-      const start = prevPos.get(spec.id)
-        ?? new THREE.Vector3(
-          this.heroPos.x + Math.sin(i * 2.1) * 2.4, 0,
-          this.heroPos.z + Math.cos(i * 2.1) * 2.4);
+      const start = prevPos.get(spec.id) ?? this.companionAnchor(i);
       start.y = this.terrain.heightAt(start.x, start.z);
       group.position.copy(start);
       this.companionGroup.add(group);
@@ -355,6 +415,7 @@ export class WorldEngine {
       this.campfireLight.position.set(
         fire.x, this.terrain.heightAt(fire.x, fire.z) + 1.4, fire.z);
     }
+    this.refreshPlacementColliders();
   }
   /** Build-mode ghost that follows a spot in front of the hero. */
   setGhost(kind: StructureKind | null): void {
@@ -427,13 +488,23 @@ export class WorldEngine {
   /** Face a heading (0 = south/+Z toward the Gate, PI = north). */
   setCamera(pitch: number, dist: number): void {
     this.camPitch = clamp(pitch, 0.05, 1.15);
-    this.camDist = clamp(dist, 7, 22);
+    this.camDist = clamp(dist, 5.5, 22);
     this.updateCamera(1);
   }
   setHeading(heading: number): void {
     this.heading = heading;
     this.camYaw = heading + Math.PI;
     this.updateCamera(1);
+  }
+  /** Side-forward companion anchor (never behind hero / at camera). */
+  private companionAnchor(i: number): THREE.Vector3 {
+    const side = (i % 2 === 0 ? 1 : -1) * Math.ceil((i + 1) / 2);
+    const fx = Math.sin(this.heading); const fz = Math.cos(this.heading);
+    const rx = -Math.cos(this.heading); const rz = Math.sin(this.heading);
+    const lat = side * 1.75;
+    return new THREE.Vector3(
+      this.heroPos.x + rx * lat + fx * 0.9, 0,
+      this.heroPos.z + rz * lat + fz * 0.9);
   }
   /** Fast travel (district gates / companion): jump, keep heading. */
   teleport(x: number, z: number): void {
@@ -443,6 +514,13 @@ export class WorldEngine {
     this.heroPos.y = this.terrain.heightAt(this.heroPos.x, this.heroPos.z);
     this.trail.length = 0;
     this.speed = 0;
+    // Companions travel with the hero (snap to side anchors, no
+    // cross-map trek through the camera after fast travel).
+    this.companions.forEach((c, i) => {
+      if (c.spec.state !== 'follow') return;
+      const a = this.companionAnchor(i);
+      c.group.position.set(a.x, this.terrain.heightAt(a.x, a.z), a.z);
+    });
     this.updateCamera(1);
   }
   /**
@@ -501,7 +579,7 @@ export class WorldEngine {
         if (model.animations.length) {
           const mixer = new THREE.AnimationMixer(clone);
           const clip = pickClip(model.animations,
-            ['idle', 'flying_idle', 'walk']);
+            ['attack', 'idle', 'flying_idle', 'walk']);
           if (clip) mixer.clipAction(clip).play();
           this.figureMixers.push(mixer);
         }
@@ -629,6 +707,8 @@ export class WorldEngine {
    */
   setCosmetics(hat: boolean, capeColor: string | null): void {
     this.cosmeticsState = { hat, capeColor };
+    // Cape tint rides the hero's own cape mesh (no separate model).
+    this.heroCapeMat?.color.set(capeColor ?? '#2b7fd4');
     if (!hat) {
       if (this.hatMesh) this.hatMesh.visible = false;
       return;
@@ -675,6 +755,7 @@ export class WorldEngine {
     cancelAnimationFrame(this.raf);
     for (const d of this.disposers) d();
     this.scene.traverse((o) => disposeObject(o));
+    this.physics.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }
@@ -713,10 +794,12 @@ export class WorldEngine {
       ring.position.set(r.x, y, r.z);
       this.regionGroup.add(ring);
       const label = labelSprite(r.label, r.color);
-      label.position.set(r.x, y + 8.5, r.z);
-      label.scale.set(13, 3.25, 1);
+      label.position.set(r.x, y + 6.4, r.z);
+      label.scale.set(7.2, 1.8, 1);
       this.regionGroup.add(label);
-      this.bobbers.push({ obj: label, baseY: y + 8.5, phase: r.n });
+      this.bobbers.push({ obj: label, baseY: y + 6.4, phase: r.n });
+      this.regionLabels.push(
+        { label, ring, x: r.x, z: r.z, radius: r.radius });
     }
     const gate = this.opts.gateSite;
     if (!gate) return;
@@ -744,6 +827,7 @@ export class WorldEngine {
           col += vec3(1.0) * stars * (0.6 + open * 0.8);
           col += vec3(0.35,0.65,1.0) * open * smoothstep(0.7, 0.0, d) * 0.35;
           gl_FragColor = vec4(col, 0.96);
+          #include <colorspace_fragment>
         }`,
     });
     const portal = new THREE.Mesh(
@@ -754,7 +838,7 @@ export class WorldEngine {
     this.gateGroup.add(portal);
     const sign = labelSprite('GATE', '#ffd166');
     sign.position.set(-7.5, 16.5, 0);
-    sign.scale.set(11, 2.75, 1);
+    sign.scale.set(8, 2, 1);
     this.gateGroup.add(sign);
     // Glowing circuit lines (effect) from portal to 8 sockets.
     const linePts: number[] = [];
@@ -848,27 +932,200 @@ export class WorldEngine {
     }
   }
 
+
+  /** HDRI environment lighting (Poly Haven CC0). Visible sky stays the
+   *  stylized gradient + sun disc: the photo HDRI as background would
+   *  clash with the KayKit palette (judged in screenshots). */
+  private async loadEnvironment(): Promise<void> {
+    try {
+      const base = `${import.meta.env.BASE_URL}assets3d/env/tex/`;
+      const hdr = await new RGBELoader().loadAsync(`${base}sky.hdr`);
+      if (this.disposed) return;
+      const pmrem = new THREE.PMREMGenerator(this.renderer);
+      const env = pmrem.fromEquirectangular(hdr).texture;
+      this.scene.environment = env;
+      this.scene.environmentIntensity = 0.34;
+      hdr.dispose(); pmrem.dispose();
+    } catch { /* gradient sky + lights remain; offline-safe */ }
+  }
+
+  /** Static obstacle colliders from scatter/POI/district positions. */
+  private buildColliders(): void {
+    if (!this.physics.ready) return;
+    const specs: ColliderSpec[] = [];
+    const pos = new THREE.Vector3(); const scl = new THREE.Vector3();
+    const quat = new THREE.Quaternion();
+    const addFrom = (kind: string, r: number, hh: number) => {
+      for (const m of this.scatterMatrices[kind] ?? []) {
+        m.decompose(pos, quat, scl);
+        specs.push({ x: pos.x, y: pos.y + hh, z: pos.z, r: r * scl.x, halfHeight: hh });
+      }
+    };
+    addFrom('tree', 0.42, 2.2);
+    addFrom('megatree', 0.55, 2.6);
+    addFrom('rock', 0.85, 0.8);
+    for (const poi of this.terrain.layout.pois) {
+      if (poi.kind === 'chest') continue;
+      specs.push({
+        x: poi.x, y: this.terrain.heightAt(poi.x, poi.z) + 1.4, z: poi.z,
+        r: poi.kind === 'tower' ? 2.0 : 1.5, halfHeight: 1.6,
+      });
+    }
+    for (const d of this.terrain.layout.districts) {
+      specs.push({ x: d.x, y: this.terrain.heightAt(d.x, d.z) + 1.6, z: d.z, r: 1.1, halfHeight: 1.8 });
+    }
+    this.physics.addStaticColliders(specs);
+    this.refreshPlacementColliders();
+  }
+
+  private refreshPlacementColliders(): void {
+    const specs: ColliderSpec[] = this.currentPlacements()
+      .filter((p) => p.kind !== 'campfire')
+      .map((p) => ({
+        x: p.x, y: this.terrain.heightAt(p.x, p.z) + 1.2, z: p.z,
+        r: 1.4 * (p.scale ?? 1), halfHeight: 1.4,
+        ...(p.kind === 'house' || p.kind === 'museum'
+          ? { box: [2.3, 1.6, 2.3] as [number, number, number] } : {}),
+        rotationY: p.rotationY ?? 0,
+      }));
+    this.physics.setPlacementColliders(specs);
+  }
+
+  /**
+   * Instanced alpha grass cards (OpenGameArt CC0): ~9k cross-quads in
+   * a 92m box that wraps around the hero, wind sway in the vertex
+   * shader via onBeforeCompile. One draw call per card texture (3).
+   */
+  private buildGrassCards(): void {
+    const base = `${import.meta.env.BASE_URL}assets3d/env/tex/`;
+    const loader = new THREE.TextureLoader();
+    const per = 1650; const box = 76;
+    const rand = mulberry32(0x9a55);
+    // Cross-quad geometry (two quads at 90 degrees), base at y=0.
+    const geo = new THREE.BufferGeometry();
+    const w = 0.38; const h = 0.48;
+    const verts = new Float32Array([
+      -w,0,0, w,0,0, w,h,0, -w,h,0,  0,0,-w, 0,0,w, 0,h,w, 0,h,-w]);
+    const uvs = new Float32Array([0,0, 1,0, 1,1, 0,1, 0,0, 1,0, 1,1, 0,1]);
+    geo.setAttribute('position', new THREE.BufferAttribute(verts, 3));
+    geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+    geo.setIndex([0,1,2, 0,2,3, 4,5,6, 4,6,7]);
+    geo.computeVertexNormals();
+    for (let t = 0; t < 2; t++) {
+      const tex = loader.load(`${base}grass-card-${t + 1}.png`);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 4;
+      const mat = new THREE.MeshLambertMaterial({
+        map: tex, alphaTest: 0.58, side: THREE.DoubleSide,
+        color: '#e2f6c4', emissive: new THREE.Color('#2c4d1a'),
+      });
+      mat.onBeforeCompile = (shader) => {
+        shader.uniforms.uTime = { value: 0 };
+        mat.userData.shader = shader;
+        shader.vertexShader = `uniform float uTime;\n` + shader.vertexShader
+          .replace('#include <begin_vertex>', `#include <begin_vertex>
+            #ifdef USE_INSTANCING
+              float swayPh = instanceMatrix[3][0] * 0.35 + instanceMatrix[3][2] * 0.41;
+              transformed.x += sin(uTime * 1.9 + swayPh) * 0.09 * uv.y;
+              transformed.z += cos(uTime * 1.4 + swayPh) * 0.05 * uv.y;
+            #endif`);
+      };
+      const inst = new THREE.InstancedMesh(geo, mat, per);
+      inst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      inst.frustumCulled = false;
+      inst.castShadow = false; inst.receiveShadow = false;
+      const data: { x: number; z: number; s: number; rot: number }[] = [];
+      for (let i = 0; i < per; i++) {
+        data.push({
+          x: (rand() * 2 - 1) * box / 2, z: (rand() * 2 - 1) * box / 2,
+          s: 0.5 + rand() * 0.6, rot: rand() * Math.PI,
+        });
+      }
+      this.grassCards.push(inst);
+      this.grassCardData.push(data);
+      this.grassMat.push(mat);
+      this.scene.add(inst);
+    }
+    this.updateGrassCards(true);
+  }
+
+  private grassAnchor = new THREE.Vector2(1e9, 1e9);
+  private updateGrassCards(force = false): void {
+    if (this.grassCards.length === 0) return;
+    const box = 76;
+    if (!force && Math.hypot(
+      this.heroPos.x - this.grassAnchor.x,
+      this.heroPos.z - this.grassAnchor.y) < 6) return;
+    this.grassAnchor.set(this.heroPos.x, this.heroPos.z);
+    const dummy = new THREE.Object3D();
+    this.grassCards.forEach((inst, t) => {
+      const data = this.grassCardData[t] as typeof this.grassCardData[number];
+      data.forEach((d, i) => {
+        // Wrap the card field around the hero (toroidal box).
+        let x = d.x + Math.round((this.heroPos.x - d.x) / box) * box;
+        let z = d.z + Math.round((this.heroPos.z - d.z) / box) * box;
+        const y = this.terrain.heightAt(x, z);
+        const ok = y > WATER_LEVEL + 0.45 && y < 10.5
+          && this.terrain.moistureAt(x, z) > 0.28
+          && !this.terrain.insidePad(x, z, -9.5);
+        dummy.position.set(x, ok ? y - 0.03 : y - 30, z);
+        dummy.rotation.set(0, d.rot, 0);
+        // Density/size gradient: foreground cards stay small so they
+        // read as grass, not dark scribbles across the camera.
+        const hd = Math.hypot(x - this.heroPos.x, z - this.heroPos.z);
+        dummy.scale.setScalar(d.s * clamp(0.45 + hd / 18, 0.45, 1.0));
+        dummy.updateMatrix();
+        inst.setMatrixAt(i, dummy.matrix);
+        void x; void z;
+      });
+      inst.instanceMatrix.needsUpdate = true;
+    });
+  }
+
   private buildSkyAndLights(): void {
     this.skyMat = new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, fog: false,
       uniforms: {
         top: { value: new THREE.Color('#4a90d9') },
         bottom: { value: new THREE.Color('#cfe8f7') },
+        sunDir: { value: new THREE.Vector3(0, 1, 0) },
+        sunCol: { value: new THREE.Color('#ffd9a0') },
       },
       vertexShader: `varying vec3 vP; void main(){ vP = position;
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
-      fragmentShader: `uniform vec3 top; uniform vec3 bottom; varying vec3 vP;
-        void main(){ float h = clamp(normalize(vP).y * 1.6 + 0.25, 0.0, 1.0);
-        gl_FragColor = vec4(mix(bottom, top, pow(h, 0.8)), 1.0); }`,
+      fragmentShader: `uniform vec3 top; uniform vec3 bottom;
+        uniform vec3 sunDir; uniform vec3 sunCol; varying vec3 vP;
+        void main(){ vec3 d = normalize(vP);
+        float h = clamp(d.y * 2.6 + 0.06, 0.0, 1.0);
+        vec3 col = mix(bottom, top, pow(h, 0.65));
+        col += vec3(1.0, 0.62, 0.28) * pow(max(0.0, 1.0 - abs(d.y + 0.02) * 5.5), 2.0) * 0.10;
+        float sd = max(dot(d, normalize(sunDir)), 0.0);
+        col += sunCol * (pow(sd, 350.0) * 1.6 + pow(sd, 18.0) * 0.28);
+        col = mix(col, bottom, smoothstep(0.06, -0.12, d.y) * 0.7);
+        gl_FragColor = vec4(col, 1.0);
+        #include <colorspace_fragment>
+        }`,
     });
     const sky = new THREE.Mesh(new THREE.SphereGeometry(620, 24, 14), this.skyMat);
     sky.name = 'sky';
     this.scene.add(sky);
 
-    this.hemi = new THREE.HemisphereLight('#cfe8ff', '#4a7c59', 0.95);
+    this.hemi = new THREE.HemisphereLight('#cfe8ff', '#4a7c59', 0.8);
     this.scene.add(this.hemi);
-    this.sun = new THREE.DirectionalLight('#ffffff', 2);
+    this.sun = new THREE.DirectionalLight('#ffffff', 2.4);
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.set(1024, 1024);
+    const sc = this.sun.shadow.camera;
+    sc.left = -38; sc.right = 38; sc.top = 38; sc.bottom = -38;
+    sc.near = 5; sc.far = 220;
+    this.sun.shadow.camera.layers.enable(1);
+    this.sun.shadow.bias = -0.0006;
+    this.sun.shadow.normalBias = 0.06;
     this.scene.add(this.sun, this.sun.target);
+    // Cool fill/rim from the opposite side: separates hero + canopies
+    // from the background without a second shadow map.
+    this.fillLight = new THREE.DirectionalLight('#bcd8ff', 0.55);
+    this.scene.add(this.fillLight, this.fillLight.target);
 
     this.sunBall = new THREE.Mesh(
       new THREE.SphereGeometry(14, 16, 12),
@@ -898,20 +1155,23 @@ export class WorldEngine {
     const cloudGeo = new THREE.SphereGeometry(1, 10, 8);
     this.clouds = new THREE.InstancedMesh(cloudGeo,
       new THREE.MeshLambertMaterial({
-        color: '#ffffff', transparent: true, opacity: 0.82,
+        color: '#ffffff', emissive: new THREE.Color('#cfe2f2'),
+        transparent: true, opacity: 0.92, fog: false,
       }), 22);
     const m = new THREE.Matrix4();
     const q = new THREE.Quaternion();
     for (let i = 0; i < 22; i++) {
-      const a = rand() * Math.PI * 2;
-      const r = 60 + rand() * 300;
+      // First clouds seed the northern spawn vista; rest ring the map.
+      const a = i < 7 ? -Math.PI / 2 + (rand() - 0.5) * 1.9
+        : rand() * Math.PI * 2;
+      const r = i < 7 ? 70 + rand() * 150 : 45 + rand() * 240;
       const cx = Math.cos(a) * r;
-      const cy = 58 + rand() * 26;
+      const cy = 27 + rand() * 18;
       const cz = Math.sin(a) * r;
       this.cloudTransforms.push({ x: cx, y: cy, z: cz, s: 0.8 + rand() * 0.9 });
       m.compose(
         new THREE.Vector3(cx, cy, cz),
-        q, new THREE.Vector3(14 + rand() * 16, 2.6 + rand() * 1.6, 7 + rand() * 7));
+        q, new THREE.Vector3(17 + rand() * 19, 3.0 + rand() * 1.8, 8 + rand() * 8));
       this.clouds.setMatrixAt(i, m);
     }
     this.scene.add(this.clouds);
@@ -919,59 +1179,173 @@ export class WorldEngine {
 
   private buildTerrainMesh(): void {
     const size = WORLD_HALF * 2 + 70;
-    const seg = 148; // 680m map, ~44k tris, still 1 draw call
+    const seg = 144; // 680m map, ~41k tris, still 1 draw call
     const geo = new THREE.PlaneGeometry(size, size, seg, seg);
     geo.rotateX(-Math.PI / 2);
     const pos = geo.attributes.position as THREE.BufferAttribute;
     const colors = new Float32Array(pos.count * 3);
+    // Splat weights: grass, sand, rock, snow, path (per-vertex).
+    const weights = new Float32Array(pos.count * 4);
+    const pathW = new Float32Array(pos.count);
     const c = new THREE.Color();
     const tint = new THREE.Color();
     const rand = mulberry32(this.terrain.layout.seed ^ 0xbeef);
     const jitter: number[] = [];
-    for (let i = 0; i < pos.count; i++) jitter.push(0.92 + rand() * 0.16);
+    for (let i = 0; i < pos.count; i++) jitter.push(0.94 + rand() * 0.12);
+    // Dirt paths: base -> each district (curved via midpoint bow) and
+    // base -> sea-gate shore. Distance to polyline drives path weight.
+    const pathLines: { x: number; z: number }[][] = [];
+    for (const d of this.terrain.layout.districts) {
+      const mx = d.x * 0.5 + (rand() - 0.5) * 36;
+      const mz = d.z * 0.5 + (rand() - 0.5) * 36;
+      const pts: { x: number; z: number }[] = [];
+      for (let t = 0; t <= 20; t++) {
+        const u = t / 20;
+        pts.push({
+          x: (1 - u) * (1 - u) * 0 + 2 * (1 - u) * u * mx + u * u * d.x,
+          z: (1 - u) * (1 - u) * 0 + 2 * (1 - u) * u * mz + u * u * d.z,
+        });
+      }
+      pathLines.push(pts);
+    }
+    pathLines.push([{ x: 0, z: 0 }, { x: 90, z: 14 }, { x: 196, z: 0 }]);
+    const distToPaths = (x: number, z: number): number => {
+      let best = 1e9;
+      for (const line of pathLines) {
+        for (let i = 0; i < line.length - 1; i++) {
+          const a = line[i] as { x: number; z: number };
+          const b = line[i + 1] as { x: number; z: number };
+          const abx = b.x - a.x; const abz = b.z - a.z;
+          const t = Math.max(0, Math.min(1,
+            ((x - a.x) * abx + (z - a.z) * abz) / (abx * abx + abz * abz || 1)));
+          best = Math.min(best, Math.hypot(x - (a.x + abx * t), z - (a.z + abz * t)));
+        }
+      }
+      return best;
+    };
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i);
       const z = pos.getZ(i);
       const h = this.terrain.heightAt(x, z);
       pos.setY(i, h);
-      const biome = classifyBiome(
-        h, this.terrain.moistureAt(x, z), this.terrain.slopeAt(x, z));
+      const moisture = this.terrain.moistureAt(x, z);
+      const slope = this.terrain.slopeAt(x, z);
+      const biome = classifyBiome(h, moisture, slope);
       c.set(BIOME_COLORS[biome]);
-      // Blend a hint of district colour inside each plaza.
+      // Richer meadow/forest greens than the flat v2.1 palette.
+      if (biome === 'meadow') c.set('#3f9e4d').lerp(tint.set('#79c94f'), moisture);
+      if (biome === 'forest') c.set('#1f7a3d').lerp(tint.set('#3f9e4d'), moisture - 0.4);
+      if (biome === 'dry-grass') c.set('#c9b96a');
       for (const d of this.terrain.layout.districts) {
         const dist = Math.hypot(x - d.x, z - d.z);
         if (dist < d.radius) {
           tint.set(d.color);
-          c.lerp(tint, 0.22 * (1 - dist / d.radius));
+          c.lerp(tint, 0.18 * (1 - dist / d.radius));
         }
       }
-      // Far continent warm tint (drier land reads distinct from afar).
       if (x > this.terrain.layout.seaChannel.x1) {
         tint.set('#d9a05b');
         c.lerp(tint, 0.2);
       }
       const j = jitter[i] as number;
       colors.set([c.r * j, c.g * j, c.b * j], i * 3);
+      // Splat weights from the same fields that chose the biome.
+      let wGrass = 0; let wSand = 0; let wRock = 0; let wSnow = 0;
+      if (biome === 'beach' || biome === 'deep-water') wSand = 1;
+      else if (biome === 'snow') wSnow = 1;
+      else if (biome === 'rock') wRock = 1;
+      else wGrass = 1;
+      // Soft transitions by height/slope instead of hard biome edges.
+      const sandT = 1 - Math.min(1, Math.max(0, (h - WATER_LEVEL - 0.2) / 1.6));
+      wSand = Math.max(wSand, sandT * (biome === 'deep-water' ? 1 : 0.9));
+      const rockT = Math.min(1, Math.max(0, (slope - 0.34) / 0.3));
+      wRock = Math.max(wRock, rockT);
+      const snowT = Math.min(1, Math.max(0, (h - 11.5) / 3));
+      wSnow = Math.max(wSnow, snowT);
+      wGrass = Math.max(0, 1 - wSand - wRock - wSnow) + (wGrass > 0 ? 0.35 : 0);
+      const sum = wGrass + wSand + wRock + wSnow || 1;
+      weights.set([wGrass / sum, wSand / sum, wRock / sum, wSnow / sum], i * 4);
+      const pd = distToPaths(x, z);
+      pathW[i] = h > WATER_LEVEL + 0.5 && slope < 0.5
+        ? Math.max(0, 1 - pd / 3.4) ** 1.6 : 0;
     }
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    geo.setAttribute('aWeights', new THREE.BufferAttribute(weights, 4));
+    geo.setAttribute('aPath', new THREE.BufferAttribute(pathW, 1));
     geo.computeVertexNormals();
-    const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({
-      vertexColors: true, flatShading: true,
-    }));
+    const base = `${import.meta.env.BASE_URL}assets3d/env/tex/`;
+    const loader = new THREE.TextureLoader();
+    const loadTex = (name: string, srgb: boolean) => {
+      const t = loader.load(`${base}${name}`);
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+      t.anisotropy = 4;
+      return t;
+    };
+    const mat = new THREE.MeshStandardMaterial({
+      vertexColors: true, roughness: 0.96, metalness: 0,
+    });
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uGrass = { value: loadTex('grass_ground_diff.jpg', true) };
+      shader.uniforms.uSand = { value: loadTex('sand_01_diff.jpg', true) };
+      shader.uniforms.uRock = { value: loadTex('rock_face_diff.jpg', true) };
+      shader.uniforms.uSnow = { value: loadTex('snow_02_diff.jpg', true) };
+      shader.uniforms.uPath = { value: loadTex('grass_path_3_diff.jpg', true) };
+      shader.vertexShader = `attribute vec4 aWeights; attribute float aPath;
+        varying vec4 vWeights; varying float vPath; varying vec2 vWorldXZ;
+`
+        + shader.vertexShader.replace('#include <begin_vertex>',
+          `#include <begin_vertex>
+           vWeights = aWeights; vPath = aPath;
+           vWorldXZ = (modelMatrix * vec4(position, 1.0)).xz;`);
+      shader.fragmentShader = `uniform sampler2D uGrass; uniform sampler2D uSand;
+        uniform sampler2D uRock; uniform sampler2D uSnow; uniform sampler2D uPath;
+        varying vec4 vWeights; varying float vPath; varying vec2 vWorldXZ;
+`
+        + shader.fragmentShader.replace('#include <color_fragment>',
+          `#include <color_fragment>
+           vec2 uvA = vWorldXZ * 0.14;
+           vec2 uvB = vWorldXZ * 0.031;
+           vec3 texCol =
+             texture2D(uGrass, uvA).rgb * vWeights.x +
+             texture2D(uSand, uvA).rgb * vWeights.y +
+             texture2D(uRock, uvA * 0.7).rgb * vWeights.z +
+             texture2D(uSnow, uvA).rgb * vWeights.w;
+           // Macro variation breaks tiling at distance.
+           texCol *= 0.82 + texture2D(uGrass, uvB).g * 0.36;
+           vec3 pathCol = texture2D(uPath, vWorldXZ * 0.11).rgb * 1.25;
+           texCol = mix(texCol, pathCol, clamp(vPath, 0.0, 1.0) * 0.92);
+           // Blend PBR detail with biome vertex colour (tinted, not raw
+           // photoreal): luminance from texture, hue from the palette.
+           float lum = dot(texCol, vec3(0.333));
+           diffuseColor.rgb = diffuseColor.rgb * (0.55 + lum * 1.05)
+             + texCol * 0.22;`);
+    };
+    const mesh = new THREE.Mesh(geo, mat);
     mesh.name = 'terrain';
+    mesh.receiveShadow = true;
     this.scene.add(mesh);
   }
 
   private buildWater(): void {
+    const loader = new THREE.TextureLoader();
+    const normal = loader.load(
+      `${import.meta.env.BASE_URL}assets3d/env/tex/rock_face_nor.jpg`);
+    normal.wrapS = normal.wrapT = THREE.RepeatWrapping;
+    normal.repeat.set(90, 90);
+    this.waterNormal = normal;
     this.water = new THREE.Mesh(
       new THREE.CircleGeometry(WORLD_HALF * 1.45, 48),
-      new THREE.MeshPhongMaterial({
-        color: '#2e86ab', transparent: true, opacity: 0.78,
-        shininess: 90, specular: '#bfe8ff',
+      new THREE.MeshStandardMaterial({
+        color: '#1f7fa8', transparent: true, opacity: 0.8,
+        roughness: 0.14, metalness: 0.05,
+        normalMap: normal, normalScale: new THREE.Vector2(0.55, 0.55),
+        envMapIntensity: 1.15,
       }),
     );
     this.water.rotation.x = -Math.PI / 2;
     this.water.position.y = WATER_LEVEL;
+    this.water.receiveShadow = true;
     this.scene.add(this.water);
   }
 
@@ -979,7 +1353,8 @@ export class WorldEngine {
     const rand = mulberry32(this.terrain.layout.seed ^ 0x5eed);
     const dummy = new THREE.Object3D();
     const color = new THREE.Color();
-    const place = (count: number, test: (x: number, z: number, h: number) => boolean) => {
+    const place = (count: number, test: (x: number, z: number, h: number) => boolean,
+      scaleRange: [number, number] = [0.75, 1.45]) => {
       const mats: THREE.Matrix4[] = [];
       let guard = count * 30;
       while (mats.length < count && guard-- > 0) {
@@ -989,7 +1364,7 @@ export class WorldEngine {
         if (!test(x, z, h)) continue;
         dummy.position.set(x, h, z);
         dummy.rotation.set(0, rand() * Math.PI * 2, 0);
-        const s = 0.75 + rand() * 0.7;
+        const s = scaleRange[0] + rand() * (scaleRange[1] - scaleRange[0]);
         dummy.scale.setScalar(s);
         dummy.updateMatrix();
         mats.push(dummy.matrix.clone());
@@ -999,13 +1374,13 @@ export class WorldEngine {
     const clearOfPads = (x: number, z: number) =>
       !this.terrain.insidePad(x, z, 1.5);
 
-    // Scatter counts grow sub-linearly vs the 2.6x area (1810 -> 2490
-    // instances, density lower far out); draw calls unchanged.
-    // Trees: trunk + two canopy layers, 4 draw calls for ~640 trees.
-    const treeMats = place(640, (x, z, h) =>
+    // v2.2 counts: fuller KayKit/MegaKit models cost more tris than
+    // the Kenney cones they replace, so counts drop while near-field
+    // density rises (grass cards + bushes). Trees ~380 instanced.
+    const treeMats = place(305, (x, z, h) =>
       h > WATER_LEVEL + 0.7 && h < 11 && clearOfPads(x, z)
       && this.terrain.slopeAt(x, z) < 0.55
-      && this.terrain.moistureAt(x, z) > 0.3);
+      && this.terrain.moistureAt(x, z) > 0.3, [0.8, 1.3]);
     this.scatterMatrices.tree = treeMats;
     const trunk = new THREE.InstancedMesh(
       new THREE.CylinderGeometry(0.16, 0.26, 1.6, 7), lambert('#7c4a21'),
@@ -1044,7 +1419,7 @@ export class WorldEngine {
     this.scene.add(trunk, canopy, canopy2, treeBlob);
 
     // Rocks.
-    const rockMats = place(330, (x, z, h) =>
+    const rockMats = place(160, (x, z, h) =>
       h > WATER_LEVEL + 0.2 && clearOfPads(x, z));
     this.scatterMatrices.rock = rockMats;
     const rocks = new THREE.InstancedMesh(
@@ -1060,7 +1435,7 @@ export class WorldEngine {
     this.scene.add(rocks);
 
     // Grass tufts + flowers near the meadows.
-    const tuftMats = place(760, (x, z, h) =>
+    const tuftMats = place(440, (x, z, h) =>
       h > WATER_LEVEL + 0.55 && h < 10.5 && this.terrain.slopeAt(x, z) < 0.5);
     const tufts = new THREE.InstancedMesh(
       new THREE.ConeGeometry(0.3, 0.75, 6),
@@ -1074,7 +1449,7 @@ export class WorldEngine {
     this.scatterMeshes.grass = [tufts];
     this.scene.add(tufts);
 
-    const flowerMats = place(300, (x, z, h) =>
+    const flowerMats = place(56, (x, z, h) =>
       h > WATER_LEVEL + 0.6 && h < 9 && clearOfPads(x, z));
     const flowers = new THREE.InstancedMesh(
       new THREE.SphereGeometry(0.17, 8, 6),
@@ -1093,7 +1468,7 @@ export class WorldEngine {
     this.scene.add(flowers);
 
     // Bushes + mushroom groups (primitive first, GLB instancing swaps in).
-    const bushMats = place(280, (x, z, h) =>
+    const bushMats = place(105, (x, z, h) =>
       h > WATER_LEVEL + 0.6 && h < 10 && clearOfPads(x, z)
       && this.terrain.moistureAt(x, z) > 0.35);
     this.scatterMatrices.bush = bushMats;
@@ -1111,7 +1486,7 @@ export class WorldEngine {
     this.scatterMeshes.bush = [bushes];
     this.scene.add(bushes);
 
-    const mushMats = place(180, (x, z, h) =>
+    const mushMats = place(26, (x, z, h) =>
       h > WATER_LEVEL + 0.6 && h < 10 && clearOfPads(x, z)
       && this.terrain.moistureAt(x, z) > 0.45);
     this.scatterMatrices.mushroom = mushMats;
@@ -1124,16 +1499,83 @@ export class WorldEngine {
     this.scene.add(mushrooms);
   }
 
+  /** MegaKit hero trees: textured, high-tri, so only ~30, clustered
+   *  where the player actually looks: spawn vista, district rings,
+   *  path bends. Primitive cone fallback until GLBs swap in. */
+  private buildMegaTrees(): void {
+    const rand = mulberry32(this.terrain.layout.seed ^ 0x3ee7);
+    const dummy = new THREE.Object3D();
+    const spots: { x: number; z: number }[] = [
+      // Spawn vista framing (hero at 0,9 facing -Z toward base):
+      { x: -9, z: -14 }, { x: 11, z: -18 }, { x: -16, z: -30 },
+      { x: 18, z: -34 }, { x: -7, z: 16 }, { x: 13, z: 13 },
+    ];
+    for (const d of this.terrain.layout.districts) {
+      for (let i = 0; i < 2; i++) {
+        const a = rand() * Math.PI * 2;
+        spots.push({ x: d.x + Math.cos(a) * (19 + rand() * 9), z: d.z + Math.sin(a) * (19 + rand() * 9) });
+      }
+    }
+    for (let i = 0; i < 8; i++) {
+      const a = rand() * Math.PI * 2; const r = 45 + rand() * 90;
+      spots.push({ x: Math.cos(a) * r, z: Math.sin(a) * r });
+    }
+    const mats: THREE.Matrix4[] = [];
+    for (const sp of spots) {
+      const h = this.terrain.heightAt(sp.x, sp.z);
+      if (h < WATER_LEVEL + 0.7 || this.terrain.insidePad(sp.x, sp.z, 2)) continue;
+      dummy.position.set(sp.x, h, sp.z);
+      dummy.rotation.set(0, rand() * Math.PI * 2, 0);
+      dummy.scale.setScalar(0.85 + rand() * 0.4);
+      dummy.updateMatrix();
+      mats.push(dummy.matrix.clone());
+    }
+    this.scatterMatrices.megatree = mats;
+    const coneGeo = new THREE.ConeGeometry(2.2, 7, 8);
+    coneGeo.translate(0, 4.4, 0);
+    const cones = new THREE.InstancedMesh(coneGeo, lambert('#2e7d4f'), mats.length);
+    mats.forEach((m, i) => cones.setMatrixAt(i, m));
+    cones.castShadow = false; // GLB swap adds near-field shadow proxies
+    this.scatterMeshes.megatree = [cones];
+    this.scene.add(cones);
+  }
+
   private buildBase(): void {
     const { base } = this.terrain.layout;
     const y = this.terrain.heightAt(base.x, base.z);
+    const plazaTex = new THREE.TextureLoader().load(
+      `${import.meta.env.BASE_URL}assets3d/env/tex/sand_01_diff.jpg`);
+    plazaTex.wrapS = plazaTex.wrapT = THREE.RepeatWrapping;
+    plazaTex.repeat.set(7, 7);
+    plazaTex.colorSpace = THREE.SRGBColorSpace;
     const plaza = new THREE.Mesh(
       new THREE.CircleGeometry(base.radius * 0.58, 36),
-      new THREE.MeshLambertMaterial({ color: '#d9c9a3' }),
+      new THREE.MeshStandardMaterial({
+        map: plazaTex, color: '#c6c096',
+        roughness: 1,
+      }),
     );
+    plaza.receiveShadow = true;
     plaza.rotation.x = -Math.PI / 2;
     plaza.position.set(base.x, y + 0.05, base.z);
     this.scene.add(plaza);
+    // Worn stone path: spawn (south) -> plaza -> north gate arch, so
+    // the first vista has a leading line instead of empty tan.
+    const pathTex = new THREE.TextureLoader().load(
+      `${import.meta.env.BASE_URL}assets3d/env/tex/grass_path_3_diff.jpg`);
+    pathTex.wrapS = pathTex.wrapT = THREE.RepeatWrapping;
+    pathTex.repeat.set(1, 10);
+    pathTex.colorSpace = THREE.SRGBColorSpace;
+    const path = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.7, 24),
+      new THREE.MeshStandardMaterial({
+        map: pathTex, color: '#f4e8cc', roughness: 1,
+        transparent: true, opacity: 0.45,
+      }));
+    path.rotation.x = -Math.PI / 2;
+    path.position.set(base.x, y + 0.09, base.z - 1);
+    path.receiveShadow = true;
+    this.scene.add(path);
     const ring = new THREE.Mesh(
       new THREE.RingGeometry(base.radius * 0.58, base.radius * 0.64, 40),
       new THREE.MeshBasicMaterial({
@@ -1178,6 +1620,7 @@ export class WorldEngine {
     const sign = textSprite('🏝️', 2.2, '#ffd166');
     sign.position.set(isl.x, y + 6.5, isl.z);
     this.scene.add(sign);
+    this.gateMarkers.push(sign);
     this.bobbers.push({ obj: sign, baseY: y + 6.5, phase: 1 });
   }
 
@@ -1198,6 +1641,7 @@ export class WorldEngine {
     const cy = this.terrain.heightAt(continent.x, continent.z);
     sign.position.set(continent.x, cy + 9, continent.z);
     this.scene.add(sign);
+    this.gateMarkers.push(sign);
     this.bobbers.push({ obj: sign, baseY: cy + 9, phase: 2 });
   }
 
@@ -1232,9 +1676,10 @@ export class WorldEngine {
       const sign = labelSprite(
         `${d.icon} ${this.cityLabels[d.id] ?? d.id}`, d.color);
       sign.name = 'city-sign';
-      sign.position.set(0, 7.6, 0);
+      sign.position.set(0, 6.9, 0);
+      sign.scale.set(7.2, 1.8, 1);
       site.add(sign);
-      this.bobbers.push({ obj: sign, baseY: 7.6, phase: d.x + d.z });
+      this.bobbers.push({ obj: sign, baseY: 6.9, phase: d.x + d.z });
       gate.traverse((o) => {
         if (o.name === 'gate-ring') this.gateRings.push(o as THREE.Mesh);
         if (o.name === 'gate-icon') {
@@ -1379,19 +1824,43 @@ export class WorldEngine {
         const clone = cloneModel(model);
         clone.userData.shared = true;
         clone.name = 'hero-glb';
+        // Cape/body/mask are separable meshes sharing one textured
+        // material: clone per part and tint — deep teal cloak, navy
+        // body, gold mask trim — so the back view is not a plain
+        // green blob. Only the big parts cast shadows (perf).
+        clone.traverse((o) => {
+          const mesh = o as THREE.Mesh;
+          if (!mesh.isMesh) return;
+          const name = mesh.name.toLowerCase();
+          mesh.castShadow = name.includes('cape') || name.includes('body');
+          if (name.includes('cape') || name.includes('body')
+            || name.includes('mask') || name.includes('head')) {
+            const mat = (mesh.material as THREE.MeshStandardMaterial).clone();
+            if (name.includes('cape')) {
+              this.heroCapeMat = mat;
+              mat.color.set(this.cosmeticsState.capeColor ?? '#2b7fd4');
+            } else if (name.includes('body')) mat.color.set('#7f9fd4');
+            else if (name.includes('head')) mat.color.set('#6fa8dc');
+            else mat.color.set('#ffd166');
+            mesh.material = mat;
+          }
+        });
         this.heroGroup.add(clone);
         this.heroRig.group.visible = false;
         this.heroGlbActive = true;
         this.glbModels++;
         if (model.animations.length) {
           this.heroMixer = new THREE.AnimationMixer(clone);
-          const idle = pickClip(model.animations, ['idle']);
-          const walk = pickClip(model.animations, ['walk']);
-          const run = pickClip(model.animations, ['run']);
-          if (idle) this.heroActions.idle = this.heroMixer.clipAction(idle);
-          if (walk) this.heroActions.walk = this.heroMixer.clipAction(walk);
-          if (run) this.heroActions.run = this.heroMixer.clipAction(run);
-          (this.heroActions.idle ?? this.heroActions.walk)?.play();
+          for (const name of ['idle', 'walk', 'run', 'jump', 'fall',
+            'land', 'hit', 'death', 'interact', 'pickup', 'throw']) {
+            const clip = pickClip(model.animations, [name]);
+            if (clip) this.heroActions[name] = this.heroMixer.clipAction(clip);
+          }
+          this.heroActionsAll = Object.fromEntries(
+            Object.entries(this.heroActions).filter(([, v]) => v)) as
+            Record<string, THREE.AnimationAction>;
+          this.heroAnimState = '';
+          this.setHeroAnim('idle', 0);
         }
       }
     }
@@ -1402,15 +1871,21 @@ export class WorldEngine {
       await this.buildDecor();
       await this.swapPoiModels();
       await this.swapDistrictDressing();
-      await this.swapScatter('tree', ['tree-0', 'tree-0', 'tree-1', 'tree-2', 'tree-3'],
-        [...DRESSING_ASSET_KEYS.continentTree]);
-      await this.swapScatter('rock', ['rock-0', 'rock-0', 'rock-1'],
-        [...DRESSING_ASSET_KEYS.continentRock]);
-      await this.swapScatter('bush', ['bush']);
+      // Variant counts are a draw-call budget: each variant x prim
+      // is a call, so 4 tree / 2 megatree / 2 rock / 2 bush species.
+      await this.swapScatter('tree',
+        ['tree-0', 'tree-1', 'tree-2', 'tree-5'],
+        [DRESSING_ASSET_KEYS.continentTree[0] as string]);
+      await this.swapScatter('megatree', ['megatree-0', 'megatree-1']);
+      await this.swapScatter('rock', ['rock-0', 'rock-1'],
+        [DRESSING_ASSET_KEYS.continentRock[0] as string]);
+      await this.swapScatter('bush', ['bush', 'bush-1']);
       await this.swapScatter('mushroom', ['mushroom']);
       await this.swapScatter('grass', ['grass']);
-      await this.swapScatter('flower', ['flower']);
-      await this.swapClouds();
+      await this.swapScatter('flower', ['clover', 'flower']);
+      // Clouds stay stylized primitive puffs: the GLB cloud reads as
+      // grey floating rocks in screenshots (visual-review judgement).
+      // await this.swapClouds();
       await this.loadGateAssets();
       // Mount/ship/hat may have been equipped before the manifest
       // arrived (primitive fallback) — re-apply so GLBs take over.
@@ -1453,7 +1928,6 @@ export class WorldEngine {
       { key: 'decor-chest', x: 2.9, z: -4.7, rot: 0.35 },
       { key: 'decor-resource-stone', x: -7.6, z: -3.2 },
       { key: 'decor-resource-wood', x: 7.2, z: -5.6, rot: 0.5 },
-      { key: 'decor-bush', x: -6.4, z: 6.2, scale: 1.5 },
       { key: 'decor-mushroom-group', x: 6.3, z: 6.6, scale: 1.6 },
       // Fence line around the base, open to the south (hero spawn).
       { key: 'decor-fence', x: -10.6, z: 1.5, rot: Math.PI / 2, scale: 1.7 },
@@ -1481,6 +1955,38 @@ export class WorldEngine {
       { key: 'decor-tree-pine-snow', x: -120, z: -262 },
       { key: 'decor-tree-pine-snow', x: -108, z: -270, scale: 1.25 },
       { key: 'decor-bridge', x: 60, z: 196, rot: 0.9 },
+      // v2.2 spawn-vista + quality dressing (KayKit/MegaKit CC0):
+      { key: 'decor-mk-bush-flowers', x: -5.2, z: 8.8, scale: 1.3 },
+      { key: 'decor-mk-bush-common', x: 5.6, z: 9.6, scale: 1.2 },
+      { key: 'decor-mk-flower-group-4', x: -3.8, z: 11.5 },
+      { key: 'decor-mk-flower-group-3', x: 4.4, z: 12.2 },
+      { key: 'decor-kk-tree-umbrella-b', x: -14.5, z: 6, scale: 1.1 },
+      { key: 'decor-mk-flower-group-3', x: -4.6, z: -4.8, scale: 1.3 },
+      { key: 'decor-kk-tree-umbrella-a', x: 15, z: -8 },
+      { key: 'decor-kk-rock-round', x: -18, z: -16 },
+      { key: 'decor-kk-rock-stack', x: 22, z: -22 },
+      { key: 'decor-mk-tree-dead-2', x: 288, z: -40, scale: 1 },
+      { key: 'decor-mk-tree-common-1', x: -26, z: -38, scale: 1 },
+      // v2.2 integration polish — spawn vista dressing (existing
+      // GLBs only): inhabited plaza edges, banner/lantern arch
+      // framing the north path, framing trees, mountain silhouettes
+      // on the horizon. Centre path stays walkable/clear.
+      { key: 'decor-market-stall', x: -5.2, z: -1.6, rot: 0.55 },
+      { key: 'decor-workbench', x: 5.2, z: -1.2, rot: -0.6 },
+      { key: 'decor-campfire-pit', x: -3.2, z: -5.4, scale: 1.7 },
+      { key: 'decor-lantern', x: -2.7, z: -8.8 },
+      { key: 'decor-lantern', x: 2.7, z: -8.8 },
+      { key: 'decor-banner', x: -3.8, z: -9.8, rot: 0.15 },
+      { key: 'decor-banner', x: 3.8, z: -9.8, rot: -0.15 },
+      { key: 'decor-mk-flower-group-4', x: -4.9, z: 2.6, scale: 1.4 },
+      { key: 'decor-mk-bush-flowers', x: 5.1, z: 3.4, scale: 1.3 },
+      { key: 'decor-kk-rock-small', x: -2.2, z: 4.2, scale: 0.6 },
+      { key: 'decor-kk-rock-small', x: 2.2, z: 0.4, scale: 0.55 },
+      { key: 'decor-kk-rock-small', x: -2.2, z: -4.4, scale: 0.6 },
+      { key: 'decor-kk-tree-umbrella-a', x: -11.5, z: -7, scale: 1.15 },
+      { key: 'decor-kk-tree-round-b', x: 13.5, z: -13, scale: 1.1 },
+      { key: 'decor-mountain', x: -88, z: -178, rot: 0.4, scale: 3.4 },
+      { key: 'decor-mountain', x: 98, z: -190, rot: -0.3, scale: 2.7 },
     ];
     // Lesson City themed architecture (real GLBs per city theme).
     for (const site of this.terrain.layout.districts) {
@@ -1497,7 +2003,14 @@ export class WorldEngine {
         });
       });
     }
+    let decorTick = 0;
     for (const d of decor) {
+      // Yield to the frame/input loop during the GLB load wave so
+      // the world stays responsive while dressing streams in.
+      if (++decorTick % 4 === 0) {
+        await new Promise((r) => setTimeout(r, 24));
+        if (this.disposed) return;
+      }
       const entry = this.manifest[d.key];
       if (!entry || this.disposed) continue;
       const model = await loadModel(entry);
@@ -1505,10 +2018,18 @@ export class WorldEngine {
       const clone = cloneModel(model);
       clone.userData.shared = true;
       const holder = new THREE.Group();
+      holder.userData.key = d.key;
       holder.add(clone);
       holder.position.set(d.x, this.terrain.heightAt(d.x, d.z), d.z);
       holder.rotation.y = d.rot ?? 0;
       holder.scale.setScalar(d.scale ?? 1);
+      // Horizon silhouettes survive distance culling (fog-faded).
+      if (d.key.includes('mountain') || d.key.includes('windmill')) {
+        holder.userData.backdrop = true;
+      }
+      // Only large props cast shadows; small dressing (lanterns,
+      // flowers, crates...) would each cost a shadow draw call.
+      holder.userData.castOk = /stall|workbench|tent|cart|tree|arch|fence|tower|temple|house|hut|dock|bridge|shipwreck/.test(d.key);
       this.decorGroup.add(holder);
       this.glbModels++;
       if (d.key === 'decor-signpost') {
@@ -1563,7 +2084,12 @@ export class WorldEngine {
     this.districtGroup.traverse((o) => {
       if (o.userData.dressing && !o.userData.glbSwapped && !o.userData.swapPending) tagged.push(o);
     });
+    let districtTick = 0;
     for (const obj of tagged) {
+      if (++districtTick % 4 === 0) {
+        await new Promise((r) => setTimeout(r, 24));
+        if (this.disposed) return;
+      }
       obj.userData.swapPending = true;
       const keys = DRESSING_ASSET_KEYS[
         obj.userData.dressing as keyof typeof DRESSING_ASSET_KEYS];
@@ -1628,6 +2154,7 @@ export class WorldEngine {
     if (!model || this.disposed || !entity.group.parent) return;
     const clone = cloneModel(model);
     clone.userData.shared = true;
+    clone.traverse((o) => { (o as THREE.Mesh).castShadow = false; });
     entity.group.add(clone);
     entity.group.userData.shared = true;
     this.glbModels++;
@@ -1637,57 +2164,11 @@ export class WorldEngine {
       entity.mixer = new THREE.AnimationMixer(clone);
       const idle = pickClip(model.animations, ['idle', 'flying_idle', 'idle_2']);
       const walk = pickClip(model.animations,
-        ['walk', 'gallop', 'fast_flying', 'run', 'flying_idle']);
+        ['walk', 'gallop', 'run', 'fast_flying', 'flying_idle']);
       if (idle) entity.actions.idle = entity.mixer.clipAction(idle);
       if (walk) entity.actions.walk = entity.mixer.clipAction(walk);
       (entity.actions.idle ?? entity.actions.walk)?.play();
     }
-  }
-
-  /** Instanced GLB clouds replace the sphere clouds (audit §2 #30). */
-  private async swapClouds(): Promise<void> {
-    const entry = this.manifest.cloud ?? this.manifest['env-cloud'];
-    if (!entry) return;
-    const model = await loadModel(entry);
-    if (!model || this.disposed) return;
-    model.group.updateMatrixWorld(true);
-    const inv = new THREE.Matrix4().copy(model.group.matrixWorld).invert();
-    const prims: {
-      geo: THREE.BufferGeometry;
-      mat: THREE.Material | THREE.Material[];
-      m: THREE.Matrix4;
-    }[] = [];
-    model.group.traverse((o) => {
-      const mesh = o as THREE.Mesh;
-      if (mesh.isMesh && !(mesh as THREE.SkinnedMesh).isSkinnedMesh) {
-        prims.push({
-          geo: mesh.geometry, mat: mesh.material,
-          m: new THREE.Matrix4().multiplyMatrices(inv, mesh.matrixWorld),
-        });
-      }
-    });
-    if (prims.length === 0) return;
-    const holder = new THREE.Group();
-    for (const prim of prims) {
-      const inst = new THREE.InstancedMesh(
-        prim.geo, prim.mat, this.cloudTransforms.length);
-      inst.userData.shared = true;
-      inst.frustumCulled = false;
-      this.cloudTransforms.forEach((c, i) => {
-        const m = new THREE.Matrix4().compose(
-          new THREE.Vector3(c.x, c.y, c.z),
-          new THREE.Quaternion().setFromEuler(
-            new THREE.Euler(0, i * 1.7, 0)),
-          new THREE.Vector3(c.s, c.s, c.s));
-        inst.setMatrixAt(i, m.multiply(prim.m));
-      });
-      inst.instanceMatrix.needsUpdate = true;
-      holder.add(inst);
-    }
-    this.clouds.visible = false;
-    this.clouds = holder as unknown as THREE.InstancedMesh;
-    this.scene.add(holder);
-    this.glbModels++;
   }
 
   /**
@@ -1760,22 +2241,71 @@ export class WorldEngine {
       if (prims.length === 0) return;
       variants.push({ prims, subset });
     }
+    const castKinds = new Set(['tree', 'megatree']);
     for (const v of variants) {
       if (v.subset.length === 0) continue;
+      // Shadow proxy only for the largest prim (canopy): trunk
+      // shadows are invisible under it and cost a call per variant.
+      const biggest = v.prims.reduce((a, b) =>
+        ((b.geo.index?.count ?? 0) > (a.geo.index?.count ?? 0) ? b : a));
       for (const prim of v.prims) {
-        const inst = new THREE.InstancedMesh(prim.geo, prim.mat, v.subset.length);
+        const inst = new THREE.InstancedMesh(
+          prim.geo, prim.mat, v.subset.length);
         inst.userData.shared = true;
+        inst.castShadow = false;
+        inst.receiveShadow = true;
+        inst.frustumCulled = false;
         v.subset.forEach((mat, i) => {
           inst.setMatrixAt(i, mat.clone().multiply(prim.m));
         });
         inst.instanceMatrix.needsUpdate = true;
         this.scene.add(inst);
+        if (castKinds.has(kind) && prim === biggest) {
+          // Shadow proxy: same instances, layer 1 only (invisible to
+          // the main camera, visible to the shadow camera), filled
+          // with just the near-field subset so the 1024 shadow map
+          // never rasterizes the whole 680m forest.
+          const proxy = new THREE.InstancedMesh(
+            prim.geo, prim.mat, v.subset.length);
+          proxy.userData.shared = true;
+          proxy.castShadow = true;
+          proxy.receiveShadow = false;
+          proxy.frustumCulled = false;
+          proxy.layers.set(1);
+          proxy.count = 0;
+          this.scene.add(proxy);
+          this.shadowProxies.push(
+            { inst: proxy, subset: v.subset, primM: prim.m });
+        }
       }
       this.glbModels++;
     }
+    this.proxyAnchor.set(1e9, 1e9);
+    this.rebuildShadowProxies();
     for (const old of this.scatterMeshes[kind] ?? []) {
       if (kind === 'tree' && old.geometry.type === 'CircleGeometry') continue;
       old.visible = false;
+    }
+  }
+
+  /** Fill layer-1 shadow proxies with instances within 62m of hero. */
+  private rebuildShadowProxies(): void {
+    if (Math.hypot(this.heroPos.x - this.proxyAnchor.x,
+      this.heroPos.z - this.proxyAnchor.y) < 16) return;
+    this.proxyAnchor.set(this.heroPos.x, this.heroPos.z);
+    const pos = new THREE.Vector3();
+    for (const proxy of this.shadowProxies) {
+      let n = 0;
+      for (const mat of proxy.subset) {
+        pos.setFromMatrixPosition(mat);
+        if (Math.hypot(pos.x - this.heroPos.x,
+          pos.z - this.heroPos.z) < 62) {
+          proxy.inst.setMatrixAt(n++, mat.clone().multiply(proxy.primM));
+        }
+      }
+      proxy.inst.count = n;
+      proxy.inst.visible = n > 0;
+      proxy.inst.instanceMatrix.needsUpdate = true;
     }
   }
 
@@ -1806,14 +2336,14 @@ export class WorldEngine {
           { x: number; y: number }, { x: number; y: number }];
         const d = Math.hypot(a.x - b.x, a.y - b.y);
         if (pinchDist > 0) {
-          this.camDist = clamp(this.camDist * (pinchDist / d), 7, 17);
+          this.camDist = clamp(this.camDist * (pinchDist / d), 5.5, 17);
         }
         pinchDist = d;
       }
     };
     const onUp = (e: PointerEvent) => { pointers.delete(e.pointerId); };
     const onWheel = (e: WheelEvent) => {
-      this.camDist = clamp(this.camDist + Math.sign(e.deltaY) * 1.2, 7, 17);
+      this.camDist = clamp(this.camDist + Math.sign(e.deltaY) * 1.2, 5.5, 17);
     };
     canvas.addEventListener('pointerdown', onDown);
     canvas.addEventListener('pointermove', onMove);
@@ -1901,31 +2431,78 @@ export class WorldEngine {
     (this.scene.fog as THREE.Fog).color.copy(mix(a.fog, b.fog));
     this.sun.color.copy(mix(a.sun, b.sun));
     this.sun.intensity = lerp(a.sunI, b.sunI, f);
-    this.hemi.intensity = lerp(a.hemiI, b.hemiI, f);
-    (this.stars.material as THREE.PointsMaterial).opacity =
-      lerp(a.stars, b.stars, f);
+    this.hemi.intensity = lerp(a.hemiI, b.hemiI, f) * 0.62;
+    const starO = lerp(a.stars, b.stars, f);
+    (this.stars.material as THREE.PointsMaterial).opacity = starO;
+    this.stars.visible = starO > 0.03;
     // Rain dims the world a little.
     if (this.weather === 'rain') {
       this.sun.intensity *= 0.55;
       this.hemi.intensity *= 0.8;
       (this.scene.fog as THREE.Fog).near = 34;
-      (this.scene.fog as THREE.Fog).far = 125;
+      (this.scene.fog as THREE.Fog).far = 150;
     } else {
-      (this.scene.fog as THREE.Fog).near = 55;
-      (this.scene.fog as THREE.Fog).far = 190;
+      (this.scene.fog as THREE.Fog).near = 72;
+      (this.scene.fog as THREE.Fog).far = 235;
     }
     const ang = (t - 0.25) * Math.PI * 2;
     const sunDir = new THREE.Vector3(Math.cos(ang), Math.sin(ang), 0.35).normalize();
-    this.sun.position.copy(this.heroPos).addScaledVector(sunDir, 80);
-    this.sun.target.position.copy(this.heroPos);
+    // Shadow camera follows the hero, snapped to texel-ish steps so
+    // edges do not shimmer while walking.
+    const snap = 1.5;
+    const focus = new THREE.Vector3(
+      Math.round(this.heroPos.x / snap) * snap, 0,
+      Math.round(this.heroPos.z / snap) * snap);
+    this.sun.position.copy(focus).addScaledVector(sunDir, 110);
+    this.sun.target.position.copy(focus);
+    if (this.fillLight) {
+      this.fillLight.position.copy(this.heroPos)
+        .addScaledVector(sunDir, -60).y += 34;
+      this.fillLight.target.position.copy(this.heroPos);
+      this.fillLight.intensity = 0.25 + this.hemi.intensity * 0.4;
+    }
+    (this.skyMat.uniforms.sunDir as { value: THREE.Vector3 }).value.copy(sunDir);
+    (this.skyMat.uniforms.sunCol as { value: THREE.Color }).value
+      .copy(this.sun.color).multiplyScalar(Math.min(1, this.sun.intensity / 2));
     this.sunBall.position.copy(this.heroPos).addScaledVector(sunDir, 560);
     this.moonBall.position.copy(this.heroPos).addScaledVector(sunDir, -560);
+    this.sunBall.visible = sunDir.y > -0.08;
+    this.moonBall.visible = starO > 0.1;
     this.stars.position.copy(this.heroPos);
     if (this.campfireLight) {
       const darkness = lerp(a.stars, b.stars, f);
       this.campfireLight.intensity =
         darkness * (14 + Math.sin(this.elapsed * 11) * 2.5);
     }
+  }
+
+  /**
+   * Locomotion state machine: idle/walk/run/jump/fall/land/swim/ride
+   * (+ one-shots hit/interact/pickup/death). Crossfades every
+   * transition; walk/run timeScale tracks ground speed so feet do
+   * not slide (stride-matched in updateHero). Swim/ride reuse the
+   * fall/idle clips with body pitch — KayKit Rig_Medium ships no
+   * swim/ride clip and Quaternius UAL uses an incompatible rig, so
+   * that gap is documented, not faked with a T-pose.
+   */
+  private setHeroAnim(state: string, fade = 0.18, oneShot = false): void {
+    const clipFor: Record<string, string> = {
+      swim: 'walk', ride: 'idle', land: 'land',
+    };
+    const action = this.heroActions[clipFor[state] ?? state]
+      ?? this.heroActions.idle;
+    if (!action) { this.heroAnimState = state; return; }
+    if (this.heroAnimState === state && action.isRunning()) return;
+    const prev = this.heroActionsAll[this.heroAnimState]
+      ?? this.heroActions[clipFor[this.heroAnimState] ?? ''];
+    this.heroAnimState = state;
+    action.enabled = true;
+    action.setLoop(oneShot || state === 'jump' || state === 'land'
+      || state === 'death' ? THREE.LoopOnce : THREE.LoopRepeat, Infinity);
+    action.clampWhenFinished = state === 'death';
+    action.reset().fadeIn(fade).play();
+    if (prev && prev !== action) prev.fadeOut(fade);
+    this.heroActionsAll[state] = action;
   }
 
   private updateHero(dt: number): void {
@@ -1942,18 +2519,24 @@ export class WorldEngine {
     if (this.keys.has('s') || this.keys.has('arrowdown')) iy -= 1;
     if (this.keys.has('a') || this.keys.has('arrowleft')) ix -= 1;
     if (this.keys.has('d') || this.keys.has('arrowright')) ix += 1;
+    if (this.keys.has(' ')) this.jump();
     const mag = Math.hypot(ix, iy);
-    const sprint = this.keys.has('shift') ? 1.45 : 1;
+    const sprinting = this.sprintHeld || this.keys.has('shift');
     const groundHere = this.terrain.heightAt(this.heroPos.x, this.heroPos.z);
     this.sailing = this.shipSpeedMul > 0 && groundHere < WATER_LEVEL - 0.25;
+    const swimming = !this.sailing && groundHere < WATER_LEVEL - 0.25;
     const mountBoost = this.mountKind && this.stamina > 0.02
       ? this.mountSpeedMul : 1;
-    const maxSpeed = 9.6 * sprint
-      * (this.sailing ? this.shipSpeedMul : mountBoost);
+    // Slope handling: uphill costs speed, steep faces slide.
+    const slopeHere = this.terrain.slopeAt(this.heroPos.x, this.heroPos.z);
+    const slopeFactor = clamp(1.12 - slopeHere * 0.85, 0.45, 1.08);
+    const baseSpeed = swimming ? 2.6 : sprinting ? 8.4 : 5.1;
+    const maxSpeed = baseSpeed * slopeFactor
+      * (this.sailing ? this.shipSpeedMul * 1.6 : mountBoost);
+    let moveX = 0; let moveZ = 0;
     if (mag > 0.08) {
       const nx = ix / Math.max(1, mag);
       const ny = iy / Math.max(1, mag);
-      // Camera-relative: forward is away from the camera.
       const fx = -Math.sin(this.camYaw);
       const fz = -Math.cos(this.camYaw);
       const rx = -fz;
@@ -1964,31 +2547,48 @@ export class WorldEngine {
       let diff = targetHeading - this.heading;
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;
-      this.heading += diff * Math.min(1, dt * 10);
-      this.speed = Math.min(maxSpeed, this.speed + dt * 26);
-      const vx = Math.sin(this.heading) * this.speed * dt;
-      const vz = Math.cos(this.heading) * this.speed * dt;
-      const nextX = clamp(this.heroPos.x + vx, -WORLD_HALF, WORLD_HALF);
-      const nextZ = clamp(this.heroPos.z + vz, -WORLD_HALF, WORLD_HALF);
+      // Mounts turn like animals, not turrets.
+      const turnRate = this.mountKind && !this.sailing ? 4.2 : 10;
+      this.heading += diff * Math.min(1, dt * turnRate);
+      const accel = this.airborne ? 7 : 24;
+      this.speed = Math.min(maxSpeed, this.speed + dt * accel);
+      moveX = Math.sin(this.heading) * this.speed * dt;
+      moveZ = Math.cos(this.heading) * this.speed * dt;
+    } else {
+      this.speed = Math.max(0, this.speed - dt * (this.airborne ? 2 : 30));
+      if (this.speed > 0.05) {
+        moveX = Math.sin(this.heading) * this.speed * dt;
+        moveZ = Math.cos(this.heading) * this.speed * dt;
+      }
+    }
+    // Knockback impulse, decayed, also collision-resolved.
+    if (this.knockback.lengthSq() > 0.01) {
+      moveX += this.knockback.x * dt;
+      moveZ += this.knockback.z * dt;
+      this.knockback.multiplyScalar(Math.max(0, 1 - dt * 7));
+    }
+    if (moveX !== 0 || moveZ !== 0) {
+      // Rapier obstacle collision (trees/rocks/structures) with
+      // sliding; identity when sailing or physics unavailable.
+      const resolved = this.physics.move(
+        this.heroPos, moveX, moveZ, !this.sailing);
+      this.collisionHit = resolved.hit;
+      if (resolved.hit) this.speed *= 0.72;
+      const nextX = clamp(this.heroPos.x + resolved.x, -WORLD_HALF, WORLD_HALF);
+      const nextZ = clamp(this.heroPos.z + resolved.z, -WORLD_HALF, WORLD_HALF);
       const { seaChannel } = this.terrain.layout;
       if (!this.seaGateOpen && nextX > seaChannel.x0
         && this.heroPos.x < seaChannel.x1) {
-        // Sea gate shut: the crossing turns the ship back to the west
-        // shore (dramatic, recoverable, nothing lost). Island hop and
-        // first-map waters west of x0 are never gated; a hero already
-        // on the continent (x>=x1) moves freely and may sail home.
         this.heroPos.x = seaChannel.x0 - 6;
         this.heroPos.z = nextZ;
-        this.heading = -Math.PI / 2; // face west, back to shore
+        this.heading = -Math.PI / 2;
         this.speed = 0;
         if (this.elapsed - this.lastSeaGateDeniedAt > 2.5) {
           this.lastSeaGateDeniedAt = this.elapsed;
           this.opts.onSeaGateDenied?.();
         }
-      } else if (this.shipSpeedMul > 0
+      } else if (this.shipSpeedMul > 0 || swimming
         || this.terrain.heightAt(nextX, nextZ) > WATER_LEVEL - 0.85) {
-        // Deep water blocks on foot; with a ship it is sailable
-        // (the mystery island is reachable only by boat).
         this.heroPos.x = nextX;
         this.heroPos.z = nextZ;
       } else {
@@ -1999,57 +2599,102 @@ export class WorldEngine {
         this.trail.push({ x: this.heroPos.x, z: this.heroPos.z });
         if (this.trail.length > 500) this.trail.shift();
       }
-    } else {
-      this.speed = Math.max(0, this.speed - dt * 30);
     }
     const groundY = this.terrain.heightAt(this.heroPos.x, this.heroPos.z);
-    const wading = groundY < WATER_LEVEL ? 0.35 : 0;
+    const wading = groundY < WATER_LEVEL && !swimming ? 0.3 : 0;
     const rideLift = this.sailing ? 0.85 : this.mountKind ? 1.05 : 0;
     const surfaceY = this.sailing
       ? WATER_LEVEL + Math.sin(this.elapsed * 1.6) * 0.08
-      : groundY - wading;
-    this.heroPos.y += ((surfaceY + rideLift) - this.heroPos.y)
-      * Math.min(1, dt * 12);
-    // Mount stamina: drains at speed, regenerates when slow/idle.
+      : swimming ? WATER_LEVEL - 0.55 : groundY - wading;
+    // Gravity / jump / land against the analytic ground.
+    if (this.airborne) {
+      this.vy -= 17.5 * dt;
+      this.heroPos.y += this.vy * dt;
+      if (this.vy < -1.2) this.setHeroAnim('fall', 0.16);
+      if (this.heroPos.y <= surfaceY + rideLift) {
+        this.heroPos.y = surfaceY + rideLift;
+        this.airborne = false;
+        this.vy = 0;
+        this.landTimer = 0.22;
+        this.setHeroAnim('land', 0.07);
+      }
+    } else {
+      // Grounded: follow terrain, but walking off a ledge falls.
+      const targetY = surfaceY + rideLift;
+      if (this.heroPos.y - targetY > 1.15 && !this.sailing) {
+        this.airborne = true;
+        this.vy = 0;
+      } else {
+        this.heroPos.y += (targetY - this.heroPos.y) * Math.min(1, dt * 14);
+      }
+    }
+    if (this.landTimer > 0) this.landTimer -= dt;
     if (this.mountKind && this.speed > 6) {
       this.stamina = Math.max(0, this.stamina - dt * 0.045);
     } else {
       this.stamina = Math.min(1, this.stamina + dt * 0.07);
     }
-    this.mountGroup.position.set(
-      this.heroPos.x, surfaceY, this.heroPos.z);
+    this.mountGroup.position.set(this.heroPos.x, surfaceY, this.heroPos.z);
     this.mountGroup.rotation.y = this.heading;
+    this.mountGroup.rotation.z = clamp(
+      (this.mountKind ? Math.sin(this.walkPhase) * 0.03 * clamp(this.speed / 8, 0, 1) : 0), -0.05, 0.05);
     this.mountGroup.visible = !this.sailing && this.mountKind !== null;
     if (this.boatGroup) {
+      // Buoyancy: sample the wave field at bow/stern/port/starboard.
+      const wave = (x: number, z: number) =>
+        Math.sin(this.elapsed * 1.5 + x * 0.16 + z * 0.11) * 0.09
+        + Math.cos(this.elapsed * 1.1 + z * 0.2) * 0.05;
+      const hx = Math.sin(this.heading); const hz = Math.cos(this.heading);
+      const bow = wave(this.heroPos.x + hx * 2.4, this.heroPos.z + hz * 2.4);
+      const stern = wave(this.heroPos.x - hx * 2.4, this.heroPos.z - hz * 2.4);
+      const port = wave(this.heroPos.x - hz * 1.4, this.heroPos.z + hx * 1.4);
+      const star = wave(this.heroPos.x + hz * 1.4, this.heroPos.z - hx * 1.4);
       this.boatGroup.visible = this.sailing;
       this.boatGroup.position.set(
-        this.heroPos.x, WATER_LEVEL - 0.15
-          + Math.sin(this.elapsed * 1.6) * 0.08, this.heroPos.z);
+        this.heroPos.x,
+        WATER_LEVEL - 0.15 + (bow + stern + port + star) / 4,
+        this.heroPos.z);
       this.boatGroup.rotation.y = this.heading;
-      this.boatGroup.rotation.z = Math.sin(this.elapsed * 1.3) * 0.04;
+      this.boatGroup.rotation.x = Math.atan2(stern - bow, 4.8);
+      this.boatGroup.rotation.z = Math.atan2(port - star, 2.8);
     }
     this.walkPhase += dt * (4 + this.speed * 1.5) * (this.speed > 0.2 ? 1 : 0);
-    this.horseRig?.animate(this.walkPhase * 1.6, clamp(this.speed / 9.6, 0, 1));
+    this.horseRig?.animate(this.walkPhase * 1.6, clamp(this.speed / 8.4, 0, 1));
     this.mountMixer?.update(dt);
-    const amp = clamp(this.speed / 9.6, 0, 1);
+    const amp = clamp(this.speed / 8.4, 0, 1);
     const bob = Math.abs(Math.sin(this.walkPhase)) * 0.09 * amp
       + Math.sin(this.elapsed * 2) * 0.015;
     this.heroGroup.position.copy(this.heroPos);
     this.heroGroup.rotation.y = this.heading;
+    // Body pitch sells swim/ride/air without dedicated clips.
+    this.heroGroup.rotation.x = swimming ? 0.5
+      : this.airborne ? clamp(-this.vy * 0.012, -0.14, 0.2) : 0;
+    if (this.heroBlob) {
+      this.heroBlob.position.set(
+        this.heroPos.x, groundY + 0.05, this.heroPos.z);
+      const airH = clamp(this.heroPos.y - groundY, 0, 3);
+      this.heroBlob.scale.setScalar(1 - airH * 0.16);
+      (this.heroBlob.material as THREE.MeshBasicMaterial).opacity =
+        0.3 - airH * 0.07;
+    }
     if (this.heroGlbActive) {
       this.heroMixer?.update(dt);
-      const want = amp > 0.82 && this.heroActions.run
-        ? this.heroActions.run
-        : amp > 0.12 ? this.heroActions.walk : this.heroActions.idle;
-      for (const action of Object.values(this.heroActions)) {
-        if (action && action !== want && action.isRunning()) {
-          action.fadeOut(0.2);
-        }
+      if (!this.airborne && this.landTimer <= 0
+        && this.heroAnimState !== 'death') {
+        const state = swimming ? 'swim'
+          : this.mountKind && !this.sailing ? 'ride'
+          : this.speed > 5.6 ? 'run'
+          : this.speed > 0.35 ? 'walk' : 'idle';
+        this.setHeroAnim(state, state === 'idle' ? 0.24 : 0.16);
       }
-      if (want && !want.isRunning()) { want.reset().fadeIn(0.2).play(); }
+      // Stride sync: clip rate follows ground speed (anti foot-slide).
       if (this.heroActions.walk) {
-        this.heroActions.walk.timeScale = 0.7 + amp * 0.8;
+        this.heroActions.walk.timeScale = clamp(this.speed / 2.9, 0.55, 1.7);
       }
+      if (this.heroActions.run) {
+        this.heroActions.run.timeScale = clamp(this.speed / 6.4, 0.75, 1.45);
+      }
+      if (this.heroActions.idle) this.heroActions.idle.timeScale = 1;
     } else {
       this.heroRig.animate(this.walkPhase, amp, bob);
     }
@@ -2069,15 +2714,12 @@ export class WorldEngine {
       let tz = c.group.position.z;
       let face = c.group.rotation.y;
       if (c.spec.state === 'follow') {
-        const back = Math.min(this.trail.length - 1, (i + 1) * 6);
-        const pt = back >= 0 ? this.trail[this.trail.length - 1 - back] : undefined;
-        if (pt) {
-          const lateral = (i % 2 === 0 ? 1 : -1) * Math.ceil((i + 1) / 2) * 0.9;
-          tx = pt.x + Math.cos(this.heading) * lateral;
-          tz = pt.z - Math.sin(this.heading) * lateral;
-        } else {
-          tx = this.heroPos.x - Math.sin(this.heading) * (2 + i);
-          tz = this.heroPos.z - Math.cos(this.heading) * (2 + i);
+        const anchor = this.companionAnchor(i);
+        tx = anchor.x; tz = anchor.z;
+        // Hard guarantee: if a companion ever ends up far (teleport
+        // races, knockback), snap instead of trekking past camera.
+        if (Math.hypot(tx - c.group.position.x, tz - c.group.position.z) > 26) {
+          c.group.position.x = tx; c.group.position.z = tz;
         }
       } else if (c.spec.state === 'work') {
         const a = c.workAngle + Math.sin(this.elapsed * 0.35 + i) * 0.5;
@@ -2112,16 +2754,23 @@ export class WorldEngine {
         ? 0.32 + Math.sin(this.elapsed * 1.4 + c.phase) * 0.04 : 0;
       c.sleepSprite.visible = c.spec.state === 'sleep';
       if (c.sleepSprite.visible) {
-        c.sleepSprite.position.y = 1.55
+        c.sleepSprite.position.y = 2.7
           + Math.sin(this.elapsed * 1.4 + c.phase) * 0.12;
       }
+      // Camera-near guard: shrink if somehow between camera and hero.
+      const camD = c.group.position.distanceTo(this.camera.position);
+      const nearFade = clamp((camD - 2.2) / 2.4, 0.3, 1);
+      c.group.scale.setScalar((c.spec.scale ?? 1) * 0.46 * nearFade);
       if (c.mixer) {
         c.mixer.update(dt);
         const moving = dist > 0.4 && c.spec.state !== 'sleep';
         const want = moving ? c.actions.walk : c.actions.idle;
         const other = moving ? c.actions.idle : c.actions.walk;
-        if (want && !want.isRunning()) { want.reset().fadeIn(0.25).play(); }
-        if (other?.isRunning()) other.fadeOut(0.25);
+        if (want && !want.isRunning()) { want.reset().fadeIn(0.28).play(); }
+        if (other?.isRunning() && other !== want) other.fadeOut(0.28);
+        if (c.actions.walk) {
+          c.actions.walk.timeScale = clamp(dist * 0.55, 0.6, 1.8);
+        }
         const active = want ?? other;
         if (active) {
           active.timeScale = c.spec.state === 'sleep' ? 0.45
@@ -2133,21 +2782,48 @@ export class WorldEngine {
 
   private updateCamera(dt: number): void {
     const horiz = Math.cos(this.camPitch) * this.camDist;
+    // Shoulder offset: hero sits lower-third / slightly left, vista
+    // (path, gate, sea) owns the frame centre.
+    const rightX = Math.cos(this.camYaw); const rightZ = -Math.sin(this.camYaw);
     const target = new THREE.Vector3(
-      this.heroPos.x + Math.sin(this.camYaw) * horiz,
-      this.heroPos.y + Math.sin(this.camPitch) * this.camDist + 1.6,
-      this.heroPos.z + Math.cos(this.camYaw) * horiz,
+      this.heroPos.x + Math.sin(this.camYaw) * horiz + rightX * 0.7,
+      this.heroPos.y + Math.sin(this.camPitch) * this.camDist + 1.45,
+      this.heroPos.z + Math.cos(this.camYaw) * horiz + rightZ * 0.7,
     );
-    const groundMin = this.terrain.heightAt(target.x, target.z) + 1.1;
-    target.y = Math.max(target.y, groundMin, WATER_LEVEL + 1);
-    const k = dt >= 1 ? 1 : Math.min(1, dt * 7);
+    const groundMin = this.terrain.heightAt(target.x, target.z) + 0.85;
+    target.y = Math.max(target.y, groundMin, WATER_LEVEL + 0.8);
+    // Critically-damped-ish spring: frame-rate independent, no jitter,
+    // small lag sells speed. Snap on teleport/setCamera (dt>=1).
+    const k = dt >= 1 ? 1 : 1 - Math.exp(-dt * 6.5);
     this.camera.position.lerp(target, k);
-    this.camera.lookAt(
-      this.heroPos.x, this.heroPos.y + 1.7, this.heroPos.z);
+    // Look above the hero's head: he sits lower-third (~19% of frame
+    // height at the default distance), vista owns the centre.
+    const look = new THREE.Vector3(
+      this.heroPos.x - rightX * 0.35,
+      this.heroPos.y + 2.55,
+      this.heroPos.z - rightZ * 0.35);
+    this.camTargetSmooth.lerp(look, dt >= 1 ? 1 : 1 - Math.exp(-dt * 9));
+    this.camera.lookAt(this.camTargetSmooth);
+    // Subtle sprint FOV kick.
+    const wantFov = 55 + clamp((this.speed - 5.6) / 3, 0, 1) * 3.5;
+    if (Math.abs(this.camera.fov - wantFov) > 0.05) {
+      this.camera.fov += (wantFov - this.camera.fov) * Math.min(1, dt * 4);
+      this.camera.updateProjectionMatrix();
+    }
   }
 
   private updateAmbient(dt: number): void {
     this.water.position.y = WATER_LEVEL + Math.sin(this.elapsed * 0.7) * 0.05;
+    if (this.waterNormal) {
+      this.waterNormal.offset.set(
+        (this.elapsed * 0.008) % 1, (this.elapsed * 0.005) % 1);
+    }
+    for (const mat of this.grassMat) {
+      const shader = mat.userData.shader as
+        { uniforms: Record<string, { value: number }> } | undefined;
+      if (shader) (shader.uniforms.uTime as { value: number }).value = this.elapsed;
+    }
+    this.updateGrassCards();
     this.clouds.rotation.y += dt * 0.004;
     if (this.portalMat) (this.portalMat.uniforms.time as { value: number }).value = this.elapsed;
     for (const b of this.bobbers) {
@@ -2215,15 +2891,23 @@ export class WorldEngine {
   private lastProxKey = '';
 
   private updatePerf(dt: number): void {
-    const fps = 1 / Math.max(dt, 1e-4);
+    const fps = 1 / Math.max(this.lastRealDt, 1e-4); void dt;
     this.fpsEma = this.fpsEma * 0.94 + fps * 0.06;
     this.frameCount++;
-    // Dynamic resolution: protect 30 fps on weak GPUs, sharpen when idle.
-    if (this.frameCount % 90 === 0) {
-      if (this.fpsEma < 27 && this.resolutionScale > 0.55) {
-        this.resolutionScale = Math.max(0.55, this.resolutionScale - 0.12);
+    // Adaptive quality ladder: resolution first, then shadow map,
+    // then grass cards. Checked often and steps are large when fps
+    // is far below target, so a weak GPU recovers in seconds.
+    if (this.frameCount % 30 === 0) {
+      if (this.fpsEma < 27 && this.resolutionScale > 0.5) {
+        const step = this.fpsEma < 14 ? 0.22 : 0.1;
+        this.resolutionScale = Math.max(0.5, this.resolutionScale - step);
         this.renderer.setPixelRatio(this.basePixelRatio * this.resolutionScale);
         this.resize();
+      } else if (this.fpsEma < 16 && this.sun.castShadow) {
+        this.sun.castShadow = false;
+      } else if (this.fpsEma < 13
+        && this.grassCards.some((g) => g.visible)) {
+        for (const g of this.grassCards) g.visible = false;
       } else if (this.fpsEma > 55 && this.resolutionScale < 1) {
         this.resolutionScale = Math.min(1, this.resolutionScale + 0.07);
         this.renderer.setPixelRatio(this.basePixelRatio * this.resolutionScale);
@@ -2244,21 +2928,127 @@ export class WorldEngine {
       ds.region = this.heroRegion();
       ds.seaGate = this.seaGateOpen ? 'open' : 'closed';
       ds.gateOpen = this.gateOpenVisual ? '1' : '0';
-      // POI holders past the fog are culled (bounded draw calls).
+      ds.animState = this.heroAnimState;
+      ds.physics = this.physics.ready ? 'rapier'
+        : this.physics.failed ? 'fallback' : 'loading';
+      ds.airborne = this.airborne ? '1' : '0';
+      ds.collisionHit = this.collisionHit ? '1' : '0';
+      ds.speed = this.speed.toFixed(2);
+      ds.fps = String(Math.round(this.fpsEma));
+      ds.drawCalls = String(this.renderer.info.render.calls);
+      ds.triangles = String(this.renderer.info.render.triangles);
+      ds.resScale = this.resolutionScale.toFixed(2);
+      const distTo = (o: THREE.Object3D) => Math.hypot(
+        o.position.x - this.heroPos.x, o.position.z - this.heroPos.z);
+      ds.companions = this.companions.map((c) =>
+        `${c.spec.id}@${c.group.position.x.toFixed(1)},${c.group.position.z.toFixed(1)}`).join(' ');
+      ds.scatter = Object.entries(this.scatterMatrices)
+        .map(([k, v]) => `${k}:${v.length}`).join(' ');
+      const countVisible = (root: THREE.Object3D) => {
+        let n = 0;
+        root.traverse((o) => {
+          const m = o as THREE.Mesh;
+          if ((m.isMesh || (o as THREE.Sprite).isSprite)
+            && o.visible && o.layers.test(this.camera.layers)) {
+            let p: THREE.Object3D | null = o;
+            let vis = true;
+            while (p && p !== root) { if (!p.visible) vis = false; p = p.parent; }
+            if (vis) n++;
+          }
+        });
+        return n;
+      };
+      ds.visibleMeshes = [
+        `decor:${countVisible(this.decorGroup)}`,
+        `poi:${countVisible(this.poiGroup)}`,
+        `district:${countVisible(this.districtGroup)}`,
+        `region:${countVisible(this.regionGroup)}`,
+        `companion:${countVisible(this.companionGroup)}`,
+        `hero:${countVisible(this.heroGroup)}`,
+        `placement:${countVisible(this.placementGroup)}`,
+        `scene:${countVisible(this.scene)}`,
+      ].join(' ');
+      // Distance culling + shadow gating (draw-call budget <=150 at
+      // spawn, measured headless): holders past ~100m hide, only
+      // near-field meshes cast into the shadow map, markers/labels
+      // fade by distance and hide off-axis or when already inside.
+      this.rebuildShadowProxies();
+      const gateShadow = (o: THREE.Object3D, on: boolean) => {
+        o.traverse((c) => {
+          const m = c as THREE.Mesh;
+          if (m.isMesh && m.castShadow !== on) m.castShadow = on;
+        });
+      };
       for (const obj of this.poiGroup.children) {
-        obj.visible = Math.hypot(
-          obj.position.x - this.heroPos.x,
-          obj.position.z - this.heroPos.z) < 175;
+        const d = distTo(obj);
+        obj.visible = d < 100;
+        if (obj.visible) {
+          gateShadow(obj, d < 48
+            && obj.userData.poiKind !== 'chest'
+            && obj.userData.poiKind !== 'risk');
+          for (const child of obj.children) {
+            if (child.name === 'poi-marker') child.visible = d < 55;
+            if (child.name === 'poi-ring') child.visible = d < 42;
+          }
+        }
       }
-      for (const obj of this.regionGroup.children) {
-        obj.visible = Math.hypot(
-          obj.position.x - this.heroPos.x,
-          obj.position.z - this.heroPos.z) < 200;
+      for (const obj of this.decorGroup.children) {
+        const d = distTo(obj);
+        obj.visible = d < 100 || obj.userData.backdrop === true;
+        if (obj.visible) {
+          gateShadow(obj, d < 48 && obj.userData.castOk === true);
+        }
+      }
+      for (const obj of this.districtGroup.children) {
+        const d = distTo(obj);
+        obj.visible = d < 165;
+        if (obj.visible) {
+          gateShadow(obj, d < 55);
+          const sign = obj.getObjectByName('city-sign') as
+            THREE.Sprite | undefined;
+          if (sign) {
+            const fade = clamp((88 - d) / 26, 0, 1);
+            sign.visible = fade > 0.02;
+            (sign.material as THREE.SpriteMaterial).opacity = fade;
+          }
+        }
+      }
+      for (const obj of this.placementGroup.children) {
+        gateShadow(obj, distTo(obj) < 48);
+      }
+      const camDir = new THREE.Vector3();
+      this.camera.getWorldDirection(camDir);
+      for (const r of this.regionLabels) {
+        const d = Math.hypot(r.x - this.heroPos.x, r.z - this.heroPos.z);
+        r.ring.visible = d < 130;
+        // Label: hidden inside its own region, fades in on approach,
+        // fades out far, and hides when well off the view axis so a
+        // giant pill never clips at the frame edge.
+        const toLabel = new THREE.Vector3(
+          r.x - this.camera.position.x, 0, r.z - this.camera.position.z)
+          .normalize();
+        const facing = toLabel.dot(
+          new THREE.Vector3(camDir.x, 0, camDir.z).normalize());
+        const ndc = r.label.getWorldPosition(new THREE.Vector3())
+          .project(this.camera);
+        const edgeFade = clamp((0.82 - Math.abs(ndc.x)) / 0.22, 0, 1)
+          * clamp((0.96 - Math.abs(ndc.y)) / 0.24, 0, 1);
+        const fade = clamp((d - r.radius * 0.85) / 14, 0, 1)
+          * clamp((98 - d) / 26, 0, 1)
+          * clamp((facing - 0.35) / 0.3, 0, 1) * edgeFade;
+        r.label.visible = fade > 0.02;
+        (r.label.material as THREE.SpriteMaterial).opacity = fade;
+      }
+      for (const m of this.gateMarkers) {
+        // Sea-gate ⛔ markers also respect the gate state.
+        const seaMarker = Math.abs(m.position.x
+          - this.terrain.layout.seaChannel.x0) < 1;
+        m.visible = distTo(m) < 165 && (!seaMarker || !this.seaGateOpen);
       }
       if (this.opts.gateSite) {
         this.gateGroup.visible = Math.hypot(
           this.opts.gateSite.x - this.heroPos.x,
-          this.opts.gateSite.z - this.heroPos.z) < 230;
+          this.opts.gateSite.z - this.heroPos.z) < 195;
       }
       this.opts.onStats({
         fps: Math.round(this.fpsEma),

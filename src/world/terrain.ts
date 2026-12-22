@@ -314,8 +314,10 @@ export class TerrainField {
       return h;
     }
     for (const pad of this.pads) {
-      const dist = Math.hypot(x - pad.x, z - pad.z);
-      if (dist < pad.radius * 1.9) {
+      const dx = x - pad.x; const dz = z - pad.z;
+      const reach = pad.radius * 1.9;
+      if (dx * dx + dz * dz < reach * reach) {
+        const dist = Math.sqrt(dx * dx + dz * dz);
         const t = 1 - smoothstep(pad.radius * 0.55, pad.radius * 1.9, dist);
         h = lerp(h, pad.height, t);
       }
@@ -346,8 +348,9 @@ export class TerrainField {
 
   /** True inside a flattened site pad (scatter keeps these clear). */
   insidePad(x: number, z: number, margin = 0): boolean {
-    return this.pads.some(
-      (p) => Math.hypot(x - p.x, z - p.z) < p.radius + margin,
-    );
+    return this.pads.some((p) => {
+      const dx = x - p.x; const dz = z - p.z; const r = p.radius + margin;
+      return dx * dx + dz * dz < r * r;
+    });
   }
 }

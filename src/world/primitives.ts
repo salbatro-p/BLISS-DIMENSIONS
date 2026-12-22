@@ -204,7 +204,7 @@ export function labelSprite(text: string, color = '#ffd166'): THREE.Sprite {
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
     map: tex, transparent: true, depthWrite: false,
   }));
-  sprite.scale.set(9.6, 2.4, 1);
+  sprite.scale.set(7.2, 1.8, 1);
   return sprite;
 }
 

@@ -55,8 +55,8 @@ export const DRESSING_ASSET_KEYS = {
   hut: ['district-hut', 'decor-hut', 'decor-house', 'decor-cabin', 'structure-house'],
   crystal: ['district-crystal', 'decor-crystal', 'decor-gem', 'poi-shrine', 'decor-shrine'],
   gate: ['district-gate', 'decor-castle-gate', 'structure-gate', 'decor-gate', 'decor-fence-gate'],
-  continentTree: ['cactus', 'tree-dead', 'decor-cactus', 'decor-tree-dead', 'decor-dead-tree', 'tree-3'],
-  continentRock: ['decor-rock-tall', 'rock-1', 'decor-boulder'],
+  continentTree: ['decor-kk-tree-bare-b', 'decor-kk-tree-bare-a', 'cactus', 'tree-dead', 'decor-cactus', 'decor-tree-dead', 'tree-3'],
+  continentRock: ['decor-kk-rock-stack', 'decor-mk-rock-medium-3', 'decor-rock-tall', 'rock-1'],
 } as const;
 
 export interface CompanionSpec {
@@ -184,7 +184,7 @@ export type AssetManifest = Record<string, AssetEntry>;
 
 /** Target world height (m) per manifest asset id. */
 const TARGET_HEIGHT: Record<string, number> = {
-  'hero-hooded-adventurer': 1.85,
+  'hero-hooded-adventurer': 2.05, 'hero-rogue-hooded': 2.05,
   'creature-fox': 1.0, 'creature-dragon': 1.5, 'creature-ghost': 1.5,
   'creature-mushroom-king': 1.7, 'creature-cactoro': 1.5,
   'creature-yeti': 1.6, 'creature-frog': 1.2, 'creature-dino': 1.6,
@@ -214,6 +214,23 @@ const TARGET_HEIGHT: Record<string, number> = {
   'env-tree-pine-snow': 6.0, 'env-grave': 1.1, 'env-banner': 3.4,
   'env-windmill': 7.5, 'env-temple': 9.0, 'env-mountain': 7.0,
   'env-torch': 1.8, 'env-bonfire': 0.5, 'env-shipwreck': 10.3,
+  // v2.2 KayKit Forest + Quaternius MegaKit (docs/ASSET_AUDIT_v22.md).
+  'env-kk-tree-round-a': 5.6, 'env-kk-tree-round-b': 6.2,
+  'env-kk-tree-cube-a': 5.8, 'env-kk-tree-cube-b': 6.6, 'env-kk-tree-cube-c': 7.4,
+  'env-kk-tree-umbrella-a': 4.6, 'env-kk-tree-umbrella-b': 5.4,
+  'env-kk-tree-pine-a': 6.4, 'env-kk-tree-pine-b': 7.6,
+  'env-kk-tree-bare-a': 4.4, 'env-kk-tree-bare-b': 6.4,
+  'env-kk-bush-round': 1.15, 'env-kk-bush-disc': 0.8, 'env-kk-bush-hedge': 0.95,
+  'env-kk-bush-small': 0.55, 'env-kk-rock-round': 2.6, 'env-kk-rock-block': 2.2,
+  'env-kk-rock-stack': 3.0, 'env-kk-rock-small': 0.95, 'env-kk-grass-tuft': 0.62,
+  'env-mk-tree-common-1': 8.6, 'env-mk-tree-common-3': 9.6, 'env-mk-tree-common-5': 8.4,
+  'env-mk-tree-pine-1': 9.2, 'env-mk-tree-pine-5': 10.4, 'env-mk-tree-dead-2': 9.8,
+  'env-mk-bush-common': 1.25, 'env-mk-bush-flowers': 1.25, 'env-mk-fern': 1.1,
+  'env-mk-flower-group-3': 0.85, 'env-mk-flower-group-4': 0.95,
+  'env-mk-grass-tall': 0.8, 'env-mk-grass-wispy': 0.75,
+  'env-mk-mushroom-common': 0.55, 'env-mk-rock-medium-1': 1.7,
+  'env-mk-rock-medium-2': 1.5, 'env-mk-rock-medium-3': 1.8,
+  'env-mk-plant-big': 2.2, 'env-mk-clover': 0.6,
   // Legacy/synthetic-pack ids (unit tests, older packs).
   'env-altar': 1.6, 'env-statue': 3.0, 'env-tower': 6.5,
   'env-watchtower': 6.0, 'env-lighthouse': 7.0, 'env-ruin': 3.2,
@@ -221,6 +238,14 @@ const TARGET_HEIGHT: Record<string, number> = {
   'env-cabin': 2.8, 'env-house': 3.2, 'env-gem': 1.8,
   'env-dead-tree': 4.6, 'env-palm': 5.2, 'env-boulder': 1.6,
 };
+/** Authored root sits above bbox min (roots below ground): sink back. */
+const Y_OFFSET: Record<string, number> = Object.fromEntries(
+  ['env-kk-tree-round-a','env-kk-tree-round-b','env-kk-tree-cube-a',
+   'env-kk-tree-cube-b','env-kk-tree-cube-c','env-kk-tree-umbrella-a',
+   'env-kk-tree-umbrella-b','env-kk-tree-pine-a','env-kk-tree-pine-b',
+   'env-kk-tree-bare-a','env-kk-tree-bare-b','env-mk-tree-common-1',
+   'env-mk-tree-common-3','env-mk-tree-common-5','env-mk-tree-pine-1',
+   'env-mk-tree-pine-5','env-mk-tree-dead-2'].map((id) => [id, -0.34]));
 /** Wide creatures (wings/arms) are capped by footprint, not height. */
 const FOOTPRINT_CAP = 2.4;
 
@@ -272,6 +297,7 @@ function entryFromRaw(raw: RawAsset, dir: string): AssetEntry {
       ((min[2] ?? 0) + (max[2] ?? 0)) / 2,
     ],
     ...(flying ? { hover: 0.55 } : {}),
+    ...(Y_OFFSET[raw.id] ? { yOffset: Y_OFFSET[raw.id] } : {}),
     id: raw.id,
     ...(raw.title ? { title: raw.title } : {}),
     ...(raw.author ? { author: raw.author } : {}),
@@ -315,23 +341,47 @@ function bridgeRealManifest(
   const parts = (...ps: (AssetPart | null)[]): AssetPart[] =>
     ps.filter((p): p is AssetPart => p !== null);
 
-  alias('hero', 'hero-hooded-adventurer');
+  if (!get('hero-rogue-hooded')) alias('hero', 'hero-hooded-adventurer');
+  else alias('hero', 'hero-rogue-hooded');
   alias('creature', 'creature-green-blob');
   for (const [species, assetId] of Object.entries(CREATURE_ASSET)) {
     alias(`creature-${species}`, assetId);
   }
   // Scatter variants (engine splits instance matrices across them).
-  alias('tree', 'env-tree-default');
-  alias('tree-0', 'env-tree-default');
-  alias('tree-1', 'env-tree-oak');
-  alias('tree-2', 'env-tree-pine-tall');
-  alias('tree-3', 'env-tree-palm');
-  alias('rock', 'env-rock-large');
-  alias('rock-0', 'env-rock-large');
-  alias('rock-1', 'env-rock-tall');
-  alias('bush', 'env-bush');
-  alias('mushroom', 'env-mushroom-group');
-  alias('grass', 'env-grass-large');
+  // v2.2 scatter: KayKit Forest variants first (fuller canopies),
+  // Kenney ids remain as fallback if the new pack is absent.
+  const treeIds = ['env-kk-tree-cube-a','env-kk-tree-round-a','env-kk-tree-pine-a',
+    'env-kk-tree-cube-b','env-kk-tree-umbrella-a','env-kk-tree-round-b',
+    'env-kk-tree-pine-b','env-kk-tree-cube-c'];
+  alias('tree', treeIds[0] as string);
+  treeIds.forEach((id, i) => alias(`tree-${i}`, id));
+  if (!get(treeIds[0] as string)) {
+    alias('tree', 'env-tree-default'); alias('tree-0', 'env-tree-default');
+    alias('tree-1', 'env-tree-oak'); alias('tree-2', 'env-tree-pine-tall');
+    alias('tree-3', 'env-tree-palm');
+  }
+  alias('megatree-0', 'env-mk-tree-common-5');
+  alias('megatree-1', 'env-mk-tree-pine-5');
+  alias('megatree-2', 'env-mk-tree-common-3');
+  alias('megatree-3', 'env-mk-tree-pine-1');
+  alias('rock', 'env-kk-rock-small');
+  alias('rock-0', 'env-kk-rock-small');
+  alias('rock-1', 'env-mk-rock-medium-2');
+  alias('rock-2', 'env-mk-rock-medium-1');
+  alias('rock-3', 'env-kk-rock-block');
+  if (!get('env-kk-rock-small')) {
+    alias('rock', 'env-rock-large'); alias('rock-0', 'env-rock-large');
+    alias('rock-1', 'env-rock-tall');
+  }
+  alias('bush', 'env-kk-bush-round');
+  alias('bush-1', 'env-kk-bush-disc');
+  alias('bush-2', 'env-kk-bush-hedge');
+  if (!get('env-kk-bush-round')) alias('bush', 'env-bush');
+  alias('mushroom', 'env-mk-mushroom-common');
+  if (!get('env-mk-mushroom-common')) alias('mushroom', 'env-mushroom-group');
+  alias('grass', 'env-kk-grass-tuft');
+  if (!get('env-kk-grass-tuft')) alias('grass', 'env-grass-large');
+  alias('clover', 'env-mk-clover');
   const flower = get('env-flower-red');
   // Primitive flower matrices sit +0.42 up (sphere on a stem); ground it.
   if (flower) out.flower = { ...flower, yOffset: -0.42 };
