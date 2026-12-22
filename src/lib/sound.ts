@@ -33,4 +33,14 @@ export const sfx = {
   victory() { [523, 659, 784, 1046].forEach((f, i) => tone(f, i * 0.13, 0.3, 'triangle')); },
   defeat() { [392, 330, 262].forEach((f, i) => tone(f, i * 0.18, 0.35, 'sine')); },
   tap() { tone(440, 0, 0.05, 'sine', 0.05); },
+  cast(combo: number) {
+    const base = 520 + Math.min(combo, 16) * 45;
+    tone(base, 0, 0.1, 'triangle'); tone(base * 1.5, 0.05, 0.14, 'sine');
+  },
+  explosion() {
+    tone(140, 0, 0.3, 'sawtooth', 0.1); tone(880, 0.03, 0.22, 'triangle', 0.09);
+    tone(1320, 0.09, 0.26, 'sine', 0.08);
+  },
+  hurt() { tone(220, 0, 0.2, 'square', 0.06); tone(160, 0.1, 0.25, 'square', 0.06); },
+  draft() { [660, 880, 1100].forEach((f, i) => tone(f, i * 0.07, 0.16, 'triangle')); },
 };

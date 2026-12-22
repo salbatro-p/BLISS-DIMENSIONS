@@ -20,4 +20,7 @@ export const haptics = {
   wrong() { buzz([60, 40, 60]); },
   timeout() { buzz(120); },
   victory() { buzz([40, 60, 40, 60, 90]); },
+  cast() { buzz(18); },
+  explosion() { buzz([30, 30, 70]); },
+  hurt() { buzz([80, 40, 80]); },
 };
