@@ -1,0 +1,2810 @@
+{
+ "generated": "2026-12-22",
+ "purpose": "Math Universes v2.0/v2.1 3D survival world - CC0/permissive assets bundled for offline APK (Galaxy M12).",
+ "totalAssets": 76,
+ "totalBytes": 7817552,
+ "notes": [
+  "v2.0 pack: 44 assets, all CC0 1.0. v2.1 addition: 32 assets (30 CC0 1.0 + 2 CC-BY 3.0 Poly by Google: vehicle-glider, cosmetic-wizard-hat; attribution in THIRD_PARTY_NOTICES.md). See docs/ASSET_AUDIT_v21.md.",
+  "Quaternius hero/creatures/enemies: flat material colours (zombie/giant/crystal have one small embedded texture). Kenney nature: material colours. Kenney survival/fantasy-town: 512x512 colormap embedded. KayKit shrine/grave/dead-tree: one small gradient texture embedded.",
+  "Unused/duplicate animations were stripped (zombie/wolf/horse duplicate clip sets removed; enemies keep idle/walk/run/attack/death/hit), then prune/dedupe/resample (glTF-Transform, no geometry compression, texture cap 512) was applied. Elf meshopt/quantization was decoded. No Draco/Meshopt decoder needed; plain GLTFLoader loads every file.",
+  "Scales differ by pack (see bbox.size per asset, metres as authored): Kenney survival props ~0.25 units, fantasy-town walls ~1 unit, Quaternius characters ~1.5-2 units, elf ~200 units (cm), glider ~8 units wide. Normalise in code (recommended target heights in docs/ASSET_AUDIT_v21.md).",
+  "Animation names keep the author prefix (e.g. CharacterArmature|Idle, AnimalArmature|Walk, EnemyArmature|EnemyArmature|EnemyArmature|Idle); match by suffix in code."
+ ],
+ "assets": [
+  {
+   "id": "hero-hooded-adventurer",
+   "file": "characters/hero-hooded-adventurer.glb",
+   "category": "hero",
+   "title": "Hooded Adventurer",
+   "author": "Quaternius",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://poly.pizza/m/y9KWOVG21R",
+   "licenseEvidence": "Poly Pizza model page for 'Hooded Adventurer' by Quaternius states 'Public Domain (CC0)' (checked 2026-12-22).",
+   "pack": "Quaternius character (Poly Pizza upload by the author)",
+   "sizeBytes": 901264,
+   "animations": [
+    "CharacterArmature|Death",
+    "CharacterArmature|HitRecieve",
+    "CharacterArmature|Idle",
+    "CharacterArmature|Idle_Sword",
+    "CharacterArmature|Interact",
+    "CharacterArmature|Roll",
+    "CharacterArmature|Run",
+    "CharacterArmature|Sword_Slash",
+    "CharacterArmature|Walk",
+    "CharacterArmature|Wave"
+   ],
+   "triangles": 7276,
+   "bbox": {
+    "min": [
+     -0.825,
+     0.0,
+     -0.12
+    ],
+    "max": [
+     0.825,
+     1.877,
+     0.867
+    ],
+    "size": [
+     1.649,
+     1.877,
+     0.987
+    ]
+   },
+   "images": []
+  },
+  {
+   "id": "creature-dragon",
+   "file": "creatures/dragon.glb",
+   "category": "creature",
+   "title": "Dragon",
+   "author": "Quaternius",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://poly.pizza/m/3rUm1cN3yp",
+   "licenseEvidence": "Poly Pizza model page for 'Dragon' by Quaternius states 'Public Domain (CC0)'; Ultimate Monsters bundle page lists licence 'CC0 1.0' for this model (checked 2026-12-22).",
+   "pack": "Quaternius Ultimate Monsters",
+   "bundleUrl": "https://poly.pizza/bundle/Ultimate-Monsters-Bundle-5oyGWAmOB6",
+   "packPageUrl": "https://quaternius.com/packs/ultimatemonsters.html",
+   "sizeBytes": 209112,
+   "animations": [
+    "CharacterArmature|Death",
+    "CharacterArmature|Fast_Flying",
+    "CharacterArmature|Flying_Idle",
+    "CharacterArmature|Headbutt",
+    "CharacterArmature|HitReact",
+    "CharacterArmature|No",
+    "CharacterArmature|Punch",
+    "CharacterArmature|Yes"
+   ],
+   "triangles": 4562,
+   "bbox": {
+    "min": [
+     -2.191,
+     1.6,
+     -1.43
+    ],
+    "max": [
+     2.191,
+     3.14,
+     1.0
+    ],
+    "size": [
+     4.382,
+     1.541,
+     2.43
+    ]
+   },
+   "images": []
+  },
+  {
+   "id": "creature-ghost",
+   "file": "creatures/ghost.glb",
+   "category": "creature",
+   "title": "Ghost",
+   "author": "Quaternius",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://poly.pizza/m/Iip30bDHmu",
+   "licenseEvidence": "Poly Pizza model page for 'Ghost' by Quaternius states 'Public Domain (CC0)'; Ultimate Monsters bundle page lists licence 'CC0 1.0' for this model (checked 2026-12-22).",
+   "pack": "Quaternius Ultimate Monsters",
+   "bundleUrl": "https://poly.pizza/bundle/Ultimate-Monsters-Bundle-5oyGWAmOB6",
+   "packPageUrl": "https://quaternius.com/packs/ultimatemonsters.html",
+   "sizeBytes": 176896,
+   "animations": [
+    "CharacterArmature|Death",
+    "CharacterArmature|Fast_Flying",
+    "CharacterArmature|Flying_Idle",
+    "CharacterArmature|Headbutt",
+    "CharacterArmature|HitReact",
+    "CharacterArmature|No",
+    "CharacterArmature|Punch",
+    "CharacterArmature|Yes"
+   ],
+   "triangles": 3192,
+   "bbox": {
+    "min": [
+     -2.764,
+     0.28,
+     -0.625
+    ],
+    "max": [
+     2.736,
+     3.381,
+     0.611
+    ],
+    "size": [
+     5.5,
+     3.101,
+     1.236
+    ]
+   },
+   "images": []
+  },
+  {
+   "id": "creature-mushroom-king",
+   "file": "creatures/mushroom-king.glb",
+   "category": "creature",
+   "title": "Mushroom King",
+   "author": "Quaternius",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://poly.pizza/m/grnFTziU8u",
+   "licenseEvidence": "Poly Pizza model page for 'Mushroom King' by Quaternius states 'Public Domain (CC0)'; Ultimate Monsters bundle page lists licence 'CC0 1.0' for this model (checked 2026-12-22).",
+   "pack": "Quaternius Ultimate Monsters",
+   "bundleUrl": "https://poly.pizza/bundle/Ultimate-Monsters-Bundle-5oyGWAmOB6",
+   "packPageUrl": "https://quaternius.com/packs/ultimatemonsters.html",
+   "sizeBytes": 312196,
+   "animations": [
+    "CharacterArmature|Death",
+    "CharacterArmature|HitReact",
+    "CharacterArmature|Idle",
+    "CharacterArmature|Jump",
+    "CharacterArmature|No",
+    "CharacterArmature|Punch",
+    "CharacterArmature|Run",
+    "CharacterArmature|Walk",
+    "CharacterArmature|Wave",
+    "CharacterArmature|Yes"
+   ],
+   "triangles": 6044,
+   "bbox": {
+    "min": [
+     -2.324,
+     -0.011,
+     -0.877
+    ],
+    "max": [
+     2.324,
+     3.598,
+     1.179
+    ],
+    "size": [
+     4.648,
+     3.609,
+     2.056
+    ]
+   },
+   "images": []
+  },
+  {
+   "id": "creature-cactoro",
+   "file": "creatures/cactoro.glb",
+   "category": "creature",
+   "title": "Cactoro",
+   "author": "Quaternius",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://poly.pizza/m/66CYX5UhRK",
+   "licenseEvidence": "Poly Pizza model page for 'Cactoro' by Quaternius states 'Public Domain (CC0)'; Ultimate Monsters bundle page lists licence 'CC0 1.0' for this model (checked 2026-12-22).",
+   "pack": "Quaternius Ultimate Monsters",
+   "bundleUrl": "https://poly.pizza/bundle/Ultimate-Monsters-Bundle-5oyGWAmOB6",
+   "packPageUrl": "https://quaternius.com/packs/ultimatemonsters.html",
+   "sizeBytes": 117516,
+   "animations": [
+    "CharacterArmature|Bite_Front",
+    "CharacterArmature|Dance",
+    "CharacterArmature|Death",
+    "CharacterArmature|HitRecieve",
+    "CharacterArmature|Idle",
+    "CharacterArmature|Jump",
+    "CharacterArmature|No",
+    "CharacterArmature|Walk",
+    "CharacterArmature|Yes"
+   ],
+   "triangles": 2388,
+   "bbox": {
+    "min": [
+     -2.093,
+     -0.0,
+     -1.754
+    ],
+    "max": [
+     1.981,
+     3.574,
+     1.915
+    ],
+    "size": [
+     4.074,
+     3.574,
+     3.669
+    ]
+   },
+   "images": []
+  },
+  {
+   "id": "creature-yeti",
+   "file": "creatures/yeti.glb",
+   "category": "creature",
+   "title": "Yeti",
+   "author": "Quaternius",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://poly.pizza/m/S1E7idPFhe",
+   "licenseEvidence": "Poly Pizza model page for 'Yeti' by Quaternius states 'Public Domain (CC0)'; Ultimate Monsters bundle page lists licence 'CC0 1.0' for this model (checked 2026-12-22).",
+   "pack": "Quaternius Ultimate Monsters",
+   "bundleUrl": "https://poly.pizza/bundle/Ultimate-Monsters-Bundle-5oyGWAmOB6",
+   "packPageUrl": "https://quaternius.com/packs/ultimatemonsters.html",
+   "sizeBytes": 103488,
+   "animations": [
+    "CharacterArmature|Bite_Front",
+    "CharacterArmature|Dance",
+    "CharacterArmature|Death",
+    "CharacterArmature|HitRecieve",
+    "CharacterArmature|Idle",
+    "CharacterArmature|Jump",
+    "CharacterArmature|No",
+    "CharacterArmature|Walk",
+    "CharacterArmature|Yes"
+   ],
+   "triangles": 2136,
+   "bbox": {
+    "min": [
+     -1.274,
+     -0.023,
+     -1.273
+    ],
+    "max": [
+     1.274,
+     2.414,
+     1.319
+    ],
+    "size": [
+     2.547,
+     2.437,
+     2.592
+    ]
+   },
+   "images": []
+  },
+  {
+   "id": "creature-frog",
+   "file": "creatures/frog.glb",
+   "category": "creature",
+   "title": "Frog",
+   "author": "Quaternius",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://poly.pizza/m/37wofOCOzG",
+   "licenseEvidence": "Poly Pizza model page for 'Frog' by Quaternius states 'Public Domain (CC0)'; Ultimate Monsters bundle page lists licence 'CC0 1.0' for this model (checked 2026-12-22).",
+   "pack": "Quaternius Ultimate Monsters",
+   "bundleUrl": "https://poly.pizza/bundle/Ultimate-Monsters-Bundle-5oyGWAmOB6",
+   "packPageUrl": "https://quaternius.com/packs/ultimatemonsters.html",
+   "sizeBytes": 267336,
+   "animations": [
+    "CharacterArmature|Death",
+    "CharacterArmature|HitReact",
+    "CharacterArmature|Idle",
+    "CharacterArmature|Jump",
+    "CharacterArmature|No",
+    "CharacterArmature|Punch",
+    "CharacterArmature|Run",
+    "CharacterArmature|Walk",
+    "CharacterArmature|Wave",
+    "CharacterArmature|Yes"
+   ],
+   "triangles": 5016,
+   "bbox": {
+    "min": [
+     -2.325,
+     -0.015,
+     -0.582
+    ],
+    "max": [
+     2.325,
+     2.681,
+     0.974
+    ],
+    "size": [
+     4.649,
+     2.695,
+     1.556
+    ]
+   },
+   "images": []
+  },
+  {
+   "id": "creature-dino",
+   "file": "creatures/dino.glb",
+   "category": "creature",
+   "title": "Dino",
+   "author": "Quaternius",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://poly.pizza/m/wuerCFCWNR",
+   "licenseEvidence": "Poly Pizza model page for 'Dino' by Quaternius states 'Public Domain (CC0)'; Ultimate Monsters bundle page lists licence 'CC0 1.0' for this model (checked 2026-12-22).",
+   "pack": "Quaternius Ultimate Monsters",
+   "bundleUrl": "https://poly.pizza/bundle/Ultimate-Monsters-Bundle-5oyGWAmOB6",
+   "packPageUrl": "https://quaternius.com/packs/ultimatemonsters.html",
+   "sizeBytes": 287480,
+   "animations": [
+    "CharacterArmature|Death",
+    "CharacterArmature|HitReact",
+    "CharacterArmature|Idle",
+    "CharacterArmature|Jump",
+    "CharacterArmature|No",
+    "CharacterArmature|Punch",
+    "CharacterArmature|Run",
+    "CharacterArmature|Walk",
+    "CharacterArmature|Wave",
+    "CharacterArmature|Yes"
+   ],
+   "triangles": 5414,
+   "bbox": {
+    "min": [
+     -2.325,
+     -0.003,
+     -0.875
+    ],
+    "max": [
+     2.325,
+     3.223,
+     1.044
+    ],
+    "size": [
+     4.649,
+     3.226,
+     1.919
+    ]
+   },
+   "images": []
+  },
+  {
+   "id": "creature-green-blob",
+   "file": "creatures/green-blob.glb",
+   "category": "creature",
+   "title": "Green Blob",
+   "author": "Quaternius",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://poly.pizza/m/y4kJh8EeYS",
+   "licenseEvidence": "Poly Pizza model page for 'Green Blob' by Quaternius states 'Public Domain (CC0)'; Ultimate Monsters bundle page lists licence 'CC0 1.0' for this model (checked 2026-12-22).",
+   "pack": "Quaternius Ultimate Monsters",
+   "bundleUrl": "https://poly.pizza/bundle/Ultimate-Monsters-Bundle-5oyGWAmOB6",
+   "packPageUrl": "https://quaternius.com/packs/ultimatemonsters.html",
+   "sizeBytes": 67840,
+   "animations": [
+    "CharacterArmature|Bite_Front",
+    "CharacterArmature|Dance",
+    "CharacterArmature|Death",
+    "CharacterArmature|HitRecieve",
+    "CharacterArmature|Idle",
+    "CharacterArmature|Jump",
+    "CharacterArmature|No",
+    "CharacterArmature|Walk",
+    "CharacterArmature|Yes"
+   ],
+   "triangles": 1520,
+   "bbox": {
+    "min": [
+     -1.048,
+     -0.012,
+     -1.059
+    ],
+    "max": [
+     1.201,
+     1.841,
+     1.136
+    ],
+    "size": [
+     2.249,
+     1.853,
+     2.195
+    ]
+   },
+   "images": []
+  },
+  {
+   "id": "creature-mushnub",
+   "file": "creatures/mushnub.glb",
+   "category": "creature",
+   "title": "Mushnub",
+   "author": "Quaternius",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://poly.pizza/m/LWKmS30Xxl",
+   "licenseEvidence": "Poly Pizza model page for 'Mushnub' by Quaternius states 'Public Domain (CC0)'; Ultimate Monsters bundle page lists licence 'CC0 1.0' for this model (checked 2026-12-22).",
+   "pack": "Quaternius Ultimate Monsters",
+   "bundleUrl": "https://poly.pizza/bundle/Ultimate-Monsters-Bundle-5oyGWAmOB6",
+   "packPageUrl": "https://quaternius.com/packs/ultimatemonsters.html",
+   "sizeBytes": 61036,
+   "animations": [
+    "CharacterArmature|Bite_Front",
+    "CharacterArmature|Dance",
+    "CharacterArmature|Death",
+    "CharacterArmature|HitRecieve",
+    "CharacterArmature|Idle",
+    "CharacterArmature|Jump",
+    "CharacterArmature|No",
+    "CharacterArmature|Walk",
+    "CharacterArmature|Yes"
+   ],
+   "triangles": 1248,
+   "bbox": {
+    "min": [
+     -1.376,
+     -0.051,
+     -1.376
+    ],
+    "max": [
+     1.376,
+     3.245,
+     1.376
+    ],
+    "size": [
+     2.751,
+     3.296,
+     2.751
+    ]
+   },
+   "images": []
+  },
+  {
+   "id": "creature-armabee",
+   "file": "creatures/armabee.glb",
+   "category": "creature",
+   "title": "Armabee",
+   "author": "Quaternius",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://poly.pizza/m/42djT5zJnx",
+   "licenseEvidence": "Poly Pizza model page for 'Armabee' by Quaternius states 'Public Domain (CC0)'; Ultimate Monsters bundle page lists licence 'CC0 1.0' for this model (checked 2026-12-22).",
+   "pack": "Quaternius Ultimate Monsters",
+   "bundleUrl": "https://poly.pizza/bundle/Ultimate-Monsters-Bundle-5oyGWAmOB6",
+   "packPageUrl": "https://quaternius.com/packs/ultimatemonsters.html",
+   "sizeBytes": 124168,
+   "animations": [
+    "CharacterArmature|Death",
+    "CharacterArmature|Fast_Flying",
+    "CharacterArmature|Flying_Idle",
+    "CharacterArmature|Headbutt",
+    "CharacterArmature|HitReact",
+    "CharacterArmature|No",
+    "CharacterArmature|Punch",
+    "CharacterArmature|Yes"
+   ],
+   "triangles": 2280,
+   "bbox": {
+    "min": [
+     -2.152,
+     1.19,
+     -1.378
+    ],
+    "max": [
+     2.152,
+     3.076,
+     0.681
+    ],
+    "size": [
+     4.304,
+     1.886,
+     2.059
+    ]
+   },
+   "images": []
+  },
+  {
+   "id": "creature-goleling",
+   "file": "creatures/goleling.glb",
+   "category": "creature",
+   "title": "Goleling",
+   "author": "Quaternius",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://poly.pizza/m/71gomWolax",
+   "licenseEvidence": "Poly Pizza model page for 'Goleling' by Quaternius states 'Public Domain (CC0)'; Ultimate Monsters bundle page lists licence 'CC0 1.0' for this model (checked 2026-12-22).",
+   "pack": "Quaternius Ultimate Monsters",
+   "bundleUrl": "https://poly.pizza/bundle/Ultimate-Monsters-Bundle-5oyGWAmOB6",
+   "packPageUrl": "https://quaternius.com/packs/ultimatemonsters.html",
+   "sizeBytes": 179644,
+   "animations": [
+    "CharacterArmature|Death",
+    "CharacterArmature|Fast_Flying",
+    "CharacterArmature|Flying_Idle",
+    "CharacterArmature|Headbutt",
+    "CharacterArmature|HitReact",
+    "CharacterArmature|No",
+    "CharacterArmature|Punch",
+    "CharacterArmature|Yes"
+   ],
+   "triangles": 3696,
+   "bbox": {
+    "min": [
+     -2.191,
+     1.489,
+     -1.43
+    ],
+    "max": [
+     2.191,
+     3.041,
+     0.512
+    ],
+    "size": [
+     4.382,
+     1.552,
+     1.942
+    ]
+   },
+   "images": []
+  },
+  {
+   "id": "creature-fox",
+   "file": "creatures/fox.glb",
+   "category": "creature",
+   "title": "Fox",
+   "author": "Quaternius",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://poly.pizza/m/Bc97C66HKi",
+   "licenseEvidence": "Poly Pizza model page for 'Fox' by Quaternius states 'Public Domain (CC0)' (checked 2026-12-22).",
+   "pack": "Quaternius Ultimate Animated Animals",
+   "packPageUrl": "https://quaternius.com/packs/ultimateanimatedanimals.html",
+   "sizeBytes": 397736,
+   "animations": [
+    "AnimalArmature|Attack",
+    "AnimalArmature|Death",
+    "AnimalArmature|Eating",
+    "AnimalArmature|Gallop",
+    "AnimalArmature|Gallop_Jump",
+    "AnimalArmature|Idle",
+    "AnimalArmature|Idle_2",
+    "AnimalArmature|Walk"
+   ],
+   "triangles": 1848,
+   "bbox": {
+    "min": [
+     -0.531,
+     -0.002,
+     -3.18
+    ],
+    "max": [
+     0.531,
+     2.675,
+     2.703
+    ],
+    "size": [
+     1.062,
+     2.677,
+     5.883
+    ]
+   },
+   "images": []
+  },
+  {
+   "id": "env-tree-default",
+   "file": "env/tree-default.glb",
+   "category": "environment",
+   "title": "Tree (default)",
+   "author": "Kenney",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://kenney.nl/assets/nature-kit",
+   "licenseEvidence": "Kenney 'Nature Kit' page states 'CC0 License'; License.txt inside the downloaded zip: 'License: (Creative Commons Zero, CC0) http://creativecommons.org/publicdomain/zero/1.0/ - You can use this content for personal, educational, and commercial purposes.' (checked 2026-12-22).",
+   "pack": "Kenney Nature Kit",
+   "originalFile": "Models/GLTF format/tree_default.glb",
+   "sizeBytes": 6960,
+   "animations": [],
+   "triangles": 114,
+   "bbox": {
+    "min": [
+     -0.378,
+     -0.05,
+     -0.327
+    ],
+    "max": [
+     0.378,
+     1.658,
+     0.327
+    ],
+    "size": [
+     0.755,
+     1.708,
+     0.654
+    ]
+   },
+   "images": []
+  },
+  {
+   "id": "env-tree-oak",
+   "file": "env/tree-oak.glb",
+   "category": "environment",
+   "title": "Tree (oak)",
+   "author": "Kenney",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://kenney.nl/assets/nature-kit",
+   "licenseEvidence": "Kenney 'Nature Kit' page states 'CC0 License'; License.txt inside the downloaded zip: 'License: (Creative Commons Zero, CC0) http://creativecommons.org/publicdomain/zero/1.0/ - You can use this content for personal, educational, and commercial purposes.' (checked 2026-12-22).",
+   "pack": "Kenney Nature Kit",
+   "originalFile": "Models/GLTF format/tree_oak.glb",
+   "sizeBytes": 10640,
+   "animations": [],
+   "triangles": 196,
+   "bbox": {
+    "min": [
+     -0.32,
+     -0.05,
+     -0.37
+    ],
+    "max": [
+     0.32,
+     1.176,
+     0.37
+    ],
+    "size": [
+     0.641,
+     1.226,
+     0.74
+    ]
+   },
+   "images": []
+  },
+  {
+   "id": "env-tree-pine-tall",
+   "file": "env/tree-pine-tall.glb",
+   "category": "environment",
+   "title": "Tree (pine, tall)",
+   "author": "Kenney",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://kenney.nl/assets/nature-kit",
+   "licenseEvidence": "Kenney 'Nature Kit' page states 'CC0 License'; License.txt inside the downloaded zip: 'License: (Creative Commons Zero, CC0) http://creativecommons.org/publicdomain/zero/1.0/ - You can use this content for personal, educational, and commercial purposes.' (checked 2026-12-22).",
+   "pack": "Kenney Nature Kit",
+   "originalFile": "Models/GLTF format/tree_pineTallA.glb",
+   "sizeBytes": 5400,
+   "animations": [],
+   "triangles": 78,
+   "bbox": {
+    "min": [
+     -0.179,
+     -0.05,
+     -0.194
+    ],
+    "max": [
+     0.207,
+     1.48,
+     0.198
+    ],
+    "size": [
+     0.386,
+     1.53,
+     0.392
+    ]
+   },
+   "images": []
+  },
+  {
+   "id": "env-tree-palm",
+   "file": "env/tree-palm.glb",
+   "category": "environment",
+   "title": "Tree (palm)",
+   "author": "Kenney",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://kenney.nl/assets/nature-kit",
+   "licenseEvidence": "Kenney 'Nature Kit' page states 'CC0 License'; License.txt inside the downloaded zip: 'License: (Creative Commons Zero, CC0) http://creativecommons.org/publicdomain/zero/1.0/ - You can use this content for personal, educational, and commercial purposes.' (checked 2026-12-22).",
+   "pack": "Kenney Nature Kit",
+   "originalFile": "Models/GLTF format/tree_palm.glb",
+   "sizeBytes": 9884,
+   "animations": [],
+   "triangles": 186,
+   "bbox": {
+    "min": [
+     -0.468,
+     -0.05,
+     -0.506
+    ],
+    "max": [
+     0.468,
+     1.465,
+     0.506
+    ],
+    "size": [
+     0.935,
+     1.515,
+     1.013
+    ]
+   },
+   "images": []
+  },
+  {
+   "id": "env-bush",
+   "file": "env/bush.glb",
+   "category": "environment",
+   "title": "Bush",
+   "author": "Kenney",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://kenney.nl/assets/nature-kit",
+   "licenseEvidence": "Kenney 'Nature Kit' page states 'CC0 License'; License.txt inside the downloaded zip: 'License: (Creative Commons Zero, CC0) http://creativecommons.org/publicdomain/zero/1.0/ - You can use this content for personal, educational, and commercial purposes.' (checked 2026-12-22).",
+   "pack": "Kenney Nature Kit",
+   "originalFile": "Models/GLTF format/plant_bush.glb",
+   "sizeBytes": 3144,
+   "animations": [],
+   "triangles": 32,
+   "bbox": {
+    "min": [
+     -0.198,
+     -0.05,
+     -0.198
+    ],
+    "max": [
+     0.198,
+     0.194,
+     0.198
+    ],
+    "size": [
+     0.396,
+     0.244,
+     0.396
+    ]
+   },
+   "images": []
+  },
+  {
+   "id": "env-mushroom-group",
+   "file": "env/mushroom-group.glb",
+   "category": "environment",
+   "title": "Mushroom group",
+   "author": "Kenney",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://kenney.nl/assets/nature-kit",
+   "licenseEvidence": "Kenney 'Nature Kit' page states 'CC0 License'; License.txt inside the downloaded zip: 'License: (Creative Commons Zero, CC0) http://creativecommons.org/publicdomain/zero/1.0/ - You can use this content for personal, educational, and commercial purposes.' (checked 2026-12-22).",
+   "pack": "Kenney Nature Kit",
+   "originalFile": "Models/GLTF format/mushroom_redGroup.glb",
+   "sizeBytes": 10608,
+   "animations": [],
+   "triangles": 144,
+   "bbox": {
+    "min": [
+     -0.136,
+     -0.05,
+     -0.112
+    ],
+    "max": [
+     0.133,
+     0.2,
+     0.142
+    ],
+    "size": [
+     0.27,
+     0.25,
+     0.254
+    ]
+   },
+   "images": []
+  },
+  {
+   "id": "env-flower-red",
+   "file": "env/flower-red.glb",
+   "category": "environment",
+   "title": "Flower (red)",
+   "author": "Kenney",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://kenney.nl/assets/nature-kit",
+   "licenseEvidence": "Kenney 'Nature Kit' page states 'CC0 License'; License.txt inside the downloaded zip: 'License: (Creative Commons Zero, CC0) http://creativecommons.org/publicdomain/zero/1.0/ - You can use this content for personal, educational, and commercial purposes.' (checked 2026-12-22).",
+   "pack": "Kenney Nature Kit",
+   "originalFile": "Models/GLTF format/flower_redA.glb",
+   "sizeBytes": 5340,
+   "animations": [],
+   "triangles": 76,
+   "bbox": {
+    "min": [
+     -0.105,
+     -0.05,
+     -0.091
+    ],
+    "max": [
+     0.055,
+     0.242,
+     0.091
+    ],
+    "size": [
+     0.159,
+     0.292,
+     0.181
+    ]
+   },
+   "images": []
+  },
+  {
+   "id": "env-grass-large",
+   "file": "env/grass-large.glb",
+   "category": "environment",
+   "title": "Grass (large)",
+   "author": "Kenney",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://kenney.nl/assets/nature-kit",
+   "licenseEvidence": "Kenney 'Nature Kit' page states 'CC0 License'; License.txt inside the downloaded zip: 'License: (Creative Commons Zero, CC0) http://creativecommons.org/publicdomain/zero/1.0/ - You can use this content for personal, educational, and commercial purposes.' (checked 2026-12-22).",
+   "pack": "Kenney Nature Kit",
+   "originalFile": "Models/GLTF format/grass_large.glb",
+   "sizeBytes": 13136,
+   "animations": [],
+   "triangles": 224,
+   "bbox": {
+    "min": [
+     -0.199,
+     -0.05,
+     -0.212
+    ],
+    "max": [
+     0.21,
+     0.204,
+     0.196
+    ],
+    "size": [
+     0.409,
+     0.254,
+     0.408
+    ]
+   },
+   "images": []
+  },
+  {
+   "id": "env-rock-large",
+   "file": "env/rock-large.glb",
+   "category": "environment",
+   "title": "Rock (large)",
+   "author": "Kenney",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://kenney.nl/assets/nature-kit",
+   "licenseEvidence": "Kenney 'Nature Kit' page states 'CC0 License'; License.txt inside the downloaded zip: 'License: (Creative Commons Zero, CC0) http://creativecommons.org/publicdomain/zero/1.0/ - You can use this content for personal, educational, and commercial purposes.' (checked 2026-12-22).",
+   "pack": "Kenney Nature Kit",
+   "originalFile": "Models/GLTF format/rock_largeA.glb",
+   "sizeBytes": 5668,
+   "animations": [],
+   "triangles": 80,
+   "bbox": {
+    "min": [
+     -0.392,
+     -0.05,
+     -0.508
+    ],
+    "max": [
+     0.392,
+     0.21,
+     0.508
+    ],
+    "size": [
+     0.785,
+     0.26,
+     1.015
+    ]
+   },
+   "images": []
+  },
+  {
+   "id": "env-rock-tall",
+   "file": "env/rock-tall.glb",
+   "category": "environment",
+   "title": "Rock (tall)",
+   "author": "Kenney",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://kenney.nl/assets/nature-kit",
+   "licenseEvidence": "Kenney 'Nature Kit' page states 'CC0 License'; License.txt inside the downloaded zip: 'License: (Creative Commons Zero, CC0) http://creativecommons.org/publicdomain/zero/1.0/ - You can use this content for personal, educational, and commercial purposes.' (checked 2026-12-22).",
+   "pack": "Kenney Nature Kit",
+   "originalFile": "Models/GLTF format/rock_tallA.glb",
+   "sizeBytes": 8828,
+   "animations": [],
+   "triangles": 136,
+   "bbox": {
+    "min": [
+     -0.492,
+     -0.05,
+     -0.342
+    ],
+    "max": [
+     0.492,
+     0.946,
+     0.342
+    ],
+    "size": [
+     0.983,
+     0.996,
+     0.683
+    ]
+   },
+   "images": []
+  },
+  {
+   "id": "env-campfire-pit",
+   "file": "env/campfire-pit.glb",
+   "category": "environment",
+   "title": "Campfire pit",
+   "author": "Kenney",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://kenney.nl/assets/survival-kit",
+   "licenseEvidence": "Kenney 'Survival Kit' page states 'CC0 License'; License.txt inside the downloaded zip: 'License: (Creative Commons Zero, CC0) http://creativecommons.org/publicdomain/zero/1.0/ - You can use this content for personal, educational, and commercial purposes.' (checked 2026-12-22).",
+   "pack": "Kenney Survival Kit",
+   "originalFile": "Models/GLB format/campfire-pit.glb",
+   "sizeBytes": 29588,
+   "animations": [],
+   "triangles": 305,
+   "bbox": {
+    "min": [
+     -0.139,
+     0.0,
+     -0.135
+    ],
+    "max": [
+     0.139,
+     0.109,
+     0.135
+    ],
+    "size": [
+     0.278,
+     0.109,
+     0.269
+    ]
+   },
+   "images": [
+    {
+     "mimeType": "image/png",
+     "uri": null
+    }
+   ]
+  },
+  {
+   "id": "env-chest",
+   "file": "env/chest.glb",
+   "category": "environment",
+   "title": "Chest (animated open/close)",
+   "author": "Kenney",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://kenney.nl/assets/survival-kit",
+   "licenseEvidence": "Kenney 'Survival Kit' page states 'CC0 License'; License.txt inside the downloaded zip: 'License: (Creative Commons Zero, CC0) http://creativecommons.org/publicdomain/zero/1.0/ - You can use this content for personal, educational, and commercial purposes.' (checked 2026-12-22).",
+   "pack": "Kenney Survival Kit",
+   "originalFile": "Models/GLB format/chest.glb",
+   "sizeBytes": 32452,
+   "animations": [
+    "open",
+    "close",
+    "open-close"
+   ],
+   "triangles": 322,
+   "bbox": {
+    "min": [
+     -0.13,
+     0.0,
+     -0.142
+    ],
+    "max": [
+     0.13,
+     0.257,
+     0.13
+    ],
+    "size": [
+     0.26,
+     0.257,
+     0.272
+    ]
+   },
+   "images": [
+    {
+     "mimeType": "image/png",
+     "uri": null
+    }
+   ]
+  },
+  {
+   "id": "env-fence",
+   "file": "env/fence.glb",
+   "category": "environment",
+   "title": "Fence",
+   "author": "Kenney",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://kenney.nl/assets/survival-kit",
+   "licenseEvidence": "Kenney 'Survival Kit' page states 'CC0 License'; License.txt inside the downloaded zip: 'License: (Creative Commons Zero, CC0) http://creativecommons.org/publicdomain/zero/1.0/ - You can use this content for personal, educational, and commercial purposes.' (checked 2026-12-22).",
+   "pack": "Kenney Survival Kit",
+   "originalFile": "Models/GLB format/fence.glb",
+   "sizeBytes": 15748,
+   "animations": [],
+   "triangles": 48,
+   "bbox": {
+    "min": [
+     -0.25,
+     0.0,
+     -0.25
+    ],
+    "max": [
+     0.25,
+     0.517,
+     -0.207
+    ],
+    "size": [
+     0.5,
+     0.517,
+     0.043
+    ]
+   },
+   "images": [
+    {
+     "mimeType": "image/png",
+     "uri": null
+    }
+   ]
+  },
+  {
+   "id": "env-fence-doorway",
+   "file": "env/fence-doorway.glb",
+   "category": "environment",
+   "title": "Fence doorway",
+   "author": "Kenney",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://kenney.nl/assets/survival-kit",
+   "licenseEvidence": "Kenney 'Survival Kit' page states 'CC0 License'; License.txt inside the downloaded zip: 'License: (Creative Commons Zero, CC0) http://creativecommons.org/publicdomain/zero/1.0/ - You can use this content for personal, educational, and commercial purposes.' (checked 2026-12-22).",
+   "pack": "Kenney Survival Kit",
+   "originalFile": "Models/GLB format/fence-doorway.glb",
+   "sizeBytes": 20704,
+   "animations": [],
+   "triangles": 108,
+   "bbox": {
+    "min": [
+     -0.25,
+     0.0,
+     -0.253
+    ],
+    "max": [
+     0.25,
+     0.517,
+     -0.205
+    ],
+    "size": [
+     0.5,
+     0.517,
+     0.048
+    ]
+   },
+   "images": [
+    {
+     "mimeType": "image/png",
+     "uri": null
+    }
+   ]
+  },
+  {
+   "id": "env-workbench",
+   "file": "env/workbench.glb",
+   "category": "environment",
+   "title": "Workbench (crafting)",
+   "author": "Kenney",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://kenney.nl/assets/survival-kit",
+   "licenseEvidence": "Kenney 'Survival Kit' page states 'CC0 License'; License.txt inside the downloaded zip: 'License: (Creative Commons Zero, CC0) http://creativecommons.org/publicdomain/zero/1.0/ - You can use this content for personal, educational, and commercial purposes.' (checked 2026-12-22).",
+   "pack": "Kenney Survival Kit",
+   "originalFile": "Models/GLB format/workbench.glb",
+   "sizeBytes": 26832,
+   "animations": [],
+   "triangles": 236,
+   "bbox": {
+    "min": [
+     -0.148,
+     0.0,
+     -0.148
+    ],
+    "max": [
+     0.178,
+     0.287,
+     0.148
+    ],
+    "size": [
+     0.326,
+     0.287,
+     0.296
+    ]
+   },
+   "images": [
+    {
+     "mimeType": "image/png",
+     "uri": null
+    }
+   ]
+  },
+  {
+   "id": "env-workbench-anvil",
+   "file": "env/workbench-anvil.glb",
+   "category": "environment",
+   "title": "Workbench with anvil (crafting)",
+   "author": "Kenney",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://kenney.nl/assets/survival-kit",
+   "licenseEvidence": "Kenney 'Survival Kit' page states 'CC0 License'; License.txt inside the downloaded zip: 'License: (Creative Commons Zero, CC0) http://creativecommons.org/publicdomain/zero/1.0/ - You can use this content for personal, educational, and commercial purposes.' (checked 2026-12-22).",
+   "pack": "Kenney Survival Kit",
+   "originalFile": "Models/GLB format/workbench-anvil.glb",
+   "sizeBytes": 30124,
+   "animations": [],
+   "triangles": 298,
+   "bbox": {
+    "min": [
+     -0.148,
+     0.0,
+     -0.148
+    ],
+    "max": [
+     0.175,
+     0.336,
+     0.148
+    ],
+    "size": [
+     0.323,
+     0.336,
+     0.296
+    ]
+   },
+   "images": [
+    {
+     "mimeType": "image/png",
+     "uri": null
+    }
+   ]
+  },
+  {
+   "id": "env-tent",
+   "file": "env/tent.glb",
+   "category": "environment",
+   "title": "Tent",
+   "author": "Kenney",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://kenney.nl/assets/survival-kit",
+   "licenseEvidence": "Kenney 'Survival Kit' page states 'CC0 License'; License.txt inside the downloaded zip: 'License: (Creative Commons Zero, CC0) http://creativecommons.org/publicdomain/zero/1.0/ - You can use this content for personal, educational, and commercial purposes.' (checked 2026-12-22).",
+   "pack": "Kenney Survival Kit",
+   "originalFile": "Models/GLB format/tent.glb",
+   "sizeBytes": 20108,
+   "animations": [],
+   "triangles": 124,
+   "bbox": {
+    "min": [
+     -0.28,
+     -0.0,
+     -0.275
+    ],
+    "max": [
+     0.28,
+     0.491,
+     0.286
+    ],
+    "size": [
+     0.561,
+     0.491,
+     0.561
+    ]
+   },
+   "images": [
+    {
+     "mimeType": "image/png",
+     "uri": null
+    }
+   ]
+  },
+  {
+   "id": "env-barrel",
+   "file": "env/barrel.glb",
+   "category": "environment",
+   "title": "Barrel",
+   "author": "Kenney",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://kenney.nl/assets/survival-kit",
+   "licenseEvidence": "Kenney 'Survival Kit' page states 'CC0 License'; License.txt inside the downloaded zip: 'License: (Creative Commons Zero, CC0) http://creativecommons.org/publicdomain/zero/1.0/ - You can use this content for personal, educational, and commercial purposes.' (checked 2026-12-22).",
+   "pack": "Kenney Survival Kit",
+   "originalFile": "Models/GLB format/barrel.glb",
+   "sizeBytes": 32708,
+   "animations": [],
+   "triangles": 412,
+   "bbox": {
+    "min": [
+     -0.118,
+     0.0,
+     -0.118
+    ],
+    "max": [
+     0.118,
+     0.344,
+     0.118
+    ],
+    "size": [
+     0.236,
+     0.344,
+     0.236
+    ]
+   },
+   "images": [
+    {
+     "mimeType": "image/png",
+     "uri": null
+    }
+   ]
+  },
+  {
+   "id": "env-crate",
+   "file": "env/crate.glb",
+   "category": "environment",
+   "title": "Crate (box)",
+   "author": "Kenney",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://kenney.nl/assets/survival-kit",
+   "licenseEvidence": "Kenney 'Survival Kit' page states 'CC0 License'; License.txt inside the downloaded zip: 'License: (Creative Commons Zero, CC0) http://creativecommons.org/publicdomain/zero/1.0/ - You can use this content for personal, educational, and commercial purposes.' (checked 2026-12-22).",
+   "pack": "Kenney Survival Kit",
+   "originalFile": "Models/GLB format/box.glb",
+   "sizeBytes": 20528,
+   "animations": [],
+   "triangles": 124,
+   "bbox": {
+    "min": [
+     -0.125,
+     0.0,
+     -0.125
+    ],
+    "max": [
+     0.125,
+     0.25,
+     0.125
+    ],
+    "size": [
+     0.25,
+     0.25,
+     0.25
+    ]
+   },
+   "images": [
+    {
+     "mimeType": "image/png",
+     "uri": null
+    }
+   ]
+  },
+  {
+   "id": "env-resource-wood",
+   "file": "env/resource-wood.glb",
+   "category": "environment",
+   "title": "Wood resource pile",
+   "author": "Kenney",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://kenney.nl/assets/survival-kit",
+   "licenseEvidence": "Kenney 'Survival Kit' page states 'CC0 License'; License.txt inside the downloaded zip: 'License: (Creative Commons Zero, CC0) http://creativecommons.org/publicdomain/zero/1.0/ - You can use this content for personal, educational, and commercial purposes.' (checked 2026-12-22).",
+   "pack": "Kenney Survival Kit",
+   "originalFile": "Models/GLB format/resource-wood.glb",
+   "sizeBytes": 16048,
+   "animations": [],
+   "triangles": 64,
+   "bbox": {
+    "min": [
+     -0.103,
+     0.0,
+     -0.044
+    ],
+    "max": [
+     0.103,
+     0.062,
+     0.044
+    ],
+    "size": [
+     0.205,
+     0.062,
+     0.087
+    ]
+   },
+   "images": [
+    {
+     "mimeType": "image/png",
+     "uri": null
+    }
+   ]
+  },
+  {
+   "id": "env-resource-stone",
+   "file": "env/resource-stone.glb",
+   "category": "environment",
+   "title": "Stone resource (large)",
+   "author": "Kenney",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://kenney.nl/assets/survival-kit",
+   "licenseEvidence": "Kenney 'Survival Kit' page states 'CC0 License'; License.txt inside the downloaded zip: 'License: (Creative Commons Zero, CC0) http://creativecommons.org/publicdomain/zero/1.0/ - You can use this content for personal, educational, and commercial purposes.' (checked 2026-12-22).",
+   "pack": "Kenney Survival Kit",
+   "originalFile": "Models/GLB format/resource-stone-large.glb",
+   "sizeBytes": 20184,
+   "animations": [],
+   "triangles": 132,
+   "bbox": {
+    "min": [
+     -0.188,
+     0.0,
+     -0.168
+    ],
+    "max": [
+     0.188,
+     0.16,
+     0.168
+    ],
+    "size": [
+     0.376,
+     0.16,
+     0.337
+    ]
+   },
+   "images": [
+    {
+     "mimeType": "image/png",
+     "uri": null
+    }
+   ]
+  },
+  {
+   "id": "env-signpost",
+   "file": "env/signpost.glb",
+   "category": "environment",
+   "title": "Signpost",
+   "author": "Kenney",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://kenney.nl/assets/survival-kit",
+   "licenseEvidence": "Kenney 'Survival Kit' page states 'CC0 License'; License.txt inside the downloaded zip: 'License: (Creative Commons Zero, CC0) http://creativecommons.org/publicdomain/zero/1.0/ - You can use this content for personal, educational, and commercial purposes.' (checked 2026-12-22).",
+   "pack": "Kenney Survival Kit",
+   "originalFile": "Models/GLB format/signpost.glb",
+   "sizeBytes": 15396,
+   "animations": [],
+   "triangles": 44,
+   "bbox": {
+    "min": [
+     -0.112,
+     0.0,
+     -0.018
+    ],
+    "max": [
+     0.102,
+     0.46,
+     0.025
+    ],
+    "size": [
+     0.214,
+     0.46,
+     0.043
+    ]
+   },
+   "images": [
+    {
+     "mimeType": "image/png",
+     "uri": null
+    }
+   ]
+  },
+  {
+   "id": "env-house-wall-door",
+   "file": "env/house-wall-door.glb",
+   "category": "environment",
+   "title": "House wall with door",
+   "author": "Kenney",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://kenney.nl/assets/fantasy-town-kit",
+   "licenseEvidence": "Kenney 'Fantasy Town Kit' page states 'CC0 License'; License.txt inside the downloaded zip: 'License: (Creative Commons Zero, CC0) http://creativecommons.org/publicdomain/zero/1.0/ - You can use this content for personal, educational, and commercial purposes.' (checked 2026-12-22).",
+   "pack": "Kenney Fantasy Town Kit",
+   "originalFile": "Models/GLB format/wall-door.glb",
+   "sizeBytes": 34608,
+   "animations": [],
+   "triangles": 376,
+   "bbox": {
+    "min": [
+     0.4,
+     0.0,
+     -0.5
+    ],
+    "max": [
+     0.5,
+     1.0,
+     0.5
+    ],
+    "size": [
+     0.1,
+     1.0,
+     1.0
+    ]
+   },
+   "images": [
+    {
+     "mimeType": "image/png",
+     "uri": null
+    }
+   ]
+  },
+  {
+   "id": "env-house-wall-window",
+   "file": "env/house-wall-window.glb",
+   "category": "environment",
+   "title": "House wall with shutter window",
+   "author": "Kenney",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://kenney.nl/assets/fantasy-town-kit",
+   "licenseEvidence": "Kenney 'Fantasy Town Kit' page states 'CC0 License'; License.txt inside the downloaded zip: 'License: (Creative Commons Zero, CC0) http://creativecommons.org/publicdomain/zero/1.0/ - You can use this content for personal, educational, and commercial purposes.' (checked 2026-12-22).",
+   "pack": "Kenney Fantasy Town Kit",
+   "originalFile": "Models/GLB format/wall-window-shutters.glb",
+   "sizeBytes": 32592,
+   "animations": [],
+   "triangles": 286,
+   "bbox": {
+    "min": [
+     0.325,
+     0.0,
+     -0.5
+    ],
+    "max": [
+     0.5,
+     1.0,
+     0.5
+    ],
+    "size": [
+     0.175,
+     1.0,
+     1.0
+    ]
+   },
+   "images": [
+    {
+     "mimeType": "image/png",
+     "uri": null
+    }
+   ]
+  },
+  {
+   "id": "env-house-wall-wood",
+   "file": "env/house-wall-wood.glb",
+   "category": "environment",
+   "title": "House wooden wall block",
+   "author": "Kenney",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://kenney.nl/assets/fantasy-town-kit",
+   "licenseEvidence": "Kenney 'Fantasy Town Kit' page states 'CC0 License'; License.txt inside the downloaded zip: 'License: (Creative Commons Zero, CC0) http://creativecommons.org/publicdomain/zero/1.0/ - You can use this content for personal, educational, and commercial purposes.' (checked 2026-12-22).",
+   "pack": "Kenney Fantasy Town Kit",
+   "originalFile": "Models/GLB format/wall-wood-block.glb",
+   "sizeBytes": 22256,
+   "animations": [],
+   "triangles": 76,
+   "bbox": {
+    "min": [
+     -0.5,
+     0.0,
+     -0.5
+    ],
+    "max": [
+     0.5,
+     1.0,
+     0.5
+    ],
+    "size": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "images": [
+    {
+     "mimeType": "image/png",
+     "uri": null
+    }
+   ]
+  },
+  {
+   "id": "env-roof-gable",
+   "file": "env/roof-gable.glb",
+   "category": "environment",
+   "title": "Roof gable",
+   "author": "Kenney",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://kenney.nl/assets/fantasy-town-kit",
+   "licenseEvidence": "Kenney 'Fantasy Town Kit' page states 'CC0 License'; License.txt inside the downloaded zip: 'License: (Creative Commons Zero, CC0) http://creativecommons.org/publicdomain/zero/1.0/ - You can use this content for personal, educational, and commercial purposes.' (checked 2026-12-22).",
+   "pack": "Kenney Fantasy Town Kit",
+   "originalFile": "Models/GLB format/roof-gable.glb",
+   "sizeBytes": 21720,
+   "animations": [],
+   "triangles": 72,
+   "bbox": {
+    "min": [
+     -0.55,
+     -0.0,
+     -0.535
+    ],
+    "max": [
+     0.55,
+     0.571,
+     0.535
+    ],
+    "size": [
+     1.1,
+     0.571,
+     1.071
+    ]
+   },
+   "images": [
+    {
+     "mimeType": "image/png",
+     "uri": null
+    }
+   ]
+  },
+  {
+   "id": "env-roof",
+   "file": "env/roof.glb",
+   "category": "environment",
+   "title": "Roof",
+   "author": "Kenney",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://kenney.nl/assets/fantasy-town-kit",
+   "licenseEvidence": "Kenney 'Fantasy Town Kit' page states 'CC0 License'; License.txt inside the downloaded zip: 'License: (Creative Commons Zero, CC0) http://creativecommons.org/publicdomain/zero/1.0/ - You can use this content for personal, educational, and commercial purposes.' (checked 2026-12-22).",
+   "pack": "Kenney Fantasy Town Kit",
+   "originalFile": "Models/GLB format/roof.glb",
+   "sizeBytes": 20968,
+   "animations": [],
+   "triangles": 64,
+   "bbox": {
+    "min": [
+     -0.567,
+     -0.022,
+     -0.5
+    ],
+    "max": [
+     0.5,
+     0.626,
+     0.5
+    ],
+    "size": [
+     1.067,
+     0.648,
+     1.0
+    ]
+   },
+   "images": [
+    {
+     "mimeType": "image/png",
+     "uri": null
+    }
+   ]
+  },
+  {
+   "id": "env-fence-gate",
+   "file": "env/fence-gate.glb",
+   "category": "environment",
+   "title": "Fence gate",
+   "author": "Kenney",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://kenney.nl/assets/fantasy-town-kit",
+   "licenseEvidence": "Kenney 'Fantasy Town Kit' page states 'CC0 License'; License.txt inside the downloaded zip: 'License: (Creative Commons Zero, CC0) http://creativecommons.org/publicdomain/zero/1.0/ - You can use this content for personal, educational, and commercial purposes.' (checked 2026-12-22).",
+   "pack": "Kenney Fantasy Town Kit",
+   "originalFile": "Models/GLB format/fence-gate.glb",
+   "sizeBytes": 44808,
+   "animations": [],
+   "triangles": 560,
+   "bbox": {
+    "min": [
+     0.425,
+     -0.0,
+     -0.5
+    ],
+    "max": [
+     0.5,
+     0.38,
+     0.5
+    ],
+    "size": [
+     0.075,
+     0.38,
+     1.0
+    ]
+   },
+   "images": [
+    {
+     "mimeType": "image/png",
+     "uri": null
+    }
+   ]
+  },
+  {
+   "id": "env-market-stall",
+   "file": "env/market-stall.glb",
+   "category": "environment",
+   "title": "Market stall (green)",
+   "author": "Kenney",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://kenney.nl/assets/fantasy-town-kit",
+   "licenseEvidence": "Kenney 'Fantasy Town Kit' page states 'CC0 License'; License.txt inside the downloaded zip: 'License: (Creative Commons Zero, CC0) http://creativecommons.org/publicdomain/zero/1.0/ - You can use this content for personal, educational, and commercial purposes.' (checked 2026-12-22).",
+   "pack": "Kenney Fantasy Town Kit",
+   "originalFile": "Models/GLB format/stall-green.glb",
+   "sizeBytes": 34160,
+   "animations": [],
+   "triangles": 322,
+   "bbox": {
+    "min": [
+     -0.5,
+     0.0,
+     -0.5
+    ],
+    "max": [
+     0.5,
+     1.237,
+     0.5
+    ],
+    "size": [
+     1.0,
+     1.237,
+     1.0
+    ]
+   },
+   "images": [
+    {
+     "mimeType": "image/png",
+     "uri": null
+    }
+   ]
+  },
+  {
+   "id": "env-lantern",
+   "file": "env/lantern.glb",
+   "category": "environment",
+   "title": "Lantern",
+   "author": "Kenney",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://kenney.nl/assets/fantasy-town-kit",
+   "licenseEvidence": "Kenney 'Fantasy Town Kit' page states 'CC0 License'; License.txt inside the downloaded zip: 'License: (Creative Commons Zero, CC0) http://creativecommons.org/publicdomain/zero/1.0/ - You can use this content for personal, educational, and commercial purposes.' (checked 2026-12-22).",
+   "pack": "Kenney Fantasy Town Kit",
+   "originalFile": "Models/GLB format/lantern.glb",
+   "sizeBytes": 25928,
+   "animations": [],
+   "triangles": 158,
+   "bbox": {
+    "min": [
+     -0.108,
+     0.0,
+     -0.112
+    ],
+    "max": [
+     0.108,
+     1.556,
+     0.112
+    ],
+    "size": [
+     0.216,
+     1.556,
+     0.224
+    ]
+   },
+   "images": [
+    {
+     "mimeType": "image/png",
+     "uri": null
+    }
+   ]
+  },
+  {
+   "id": "env-cart",
+   "file": "env/cart.glb",
+   "category": "environment",
+   "title": "Cart",
+   "author": "Kenney",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://kenney.nl/assets/fantasy-town-kit",
+   "licenseEvidence": "Kenney 'Fantasy Town Kit' page states 'CC0 License'; License.txt inside the downloaded zip: 'License: (Creative Commons Zero, CC0) http://creativecommons.org/publicdomain/zero/1.0/ - You can use this content for personal, educational, and commercial purposes.' (checked 2026-12-22).",
+   "pack": "Kenney Fantasy Town Kit",
+   "originalFile": "Models/GLB format/cart.glb",
+   "sizeBytes": 40016,
+   "animations": [],
+   "triangles": 416,
+   "bbox": {
+    "min": [
+     -0.447,
+     -0.0,
+     -0.645
+    ],
+    "max": [
+     0.447,
+     0.536,
+     0.695
+    ],
+    "size": [
+     0.893,
+     0.536,
+     1.34
+    ]
+   },
+   "images": [
+    {
+     "mimeType": "image/png",
+     "uri": null
+    }
+   ]
+  },
+  {
+   "id": "enemy-zombie",
+   "file": "enemies/zombie.glb",
+   "category": "enemy",
+   "title": "Zombie",
+   "author": "Quaternius",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://poly.pizza/m/VlXjG0N8Eg",
+   "licenseEvidence": "Poly Pizza model page for 'Zombie' by Quaternius states licence 'CC0 1.0' / 'Public Domain (CC0)' (checked 2026-12-22).",
+   "pack": "Quaternius Zombie Apocalypse Kit (author Poly Pizza upload)",
+   "sizeBytes": 457044,
+   "animations": [
+    "CharacterArmature|Death",
+    "CharacterArmature|HitReact",
+    "CharacterArmature|Idle",
+    "CharacterArmature|Idle_Attack",
+    "CharacterArmature|Punch",
+    "CharacterArmature|Run",
+    "CharacterArmature|Walk"
+   ],
+   "triangles": 7822,
+   "bbox": {
+    "min": [
+     -0.944,
+     -0.005,
+     -0.303
+    ],
+    "max": [
+     0.944,
+     1.356,
+     0.38
+    ],
+    "size": [
+     1.888,
+     1.362,
+     0.683
+    ]
+   },
+   "images": [
+    {
+     "mimeType": "image/png",
+     "uri": null
+    }
+   ]
+  },
+  {
+   "id": "enemy-predator",
+   "file": "enemies/predator-wolf.glb",
+   "category": "enemy",
+   "title": "Wolf",
+   "author": "Quaternius",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://poly.pizza/m/P1gU3Qkr9r",
+   "licenseEvidence": "Poly Pizza model page for 'Wolf' by Quaternius states licence 'CC0 1.0' / 'Public Domain (CC0)' (checked 2026-12-22).",
+   "pack": "Quaternius Ultimate Animated Animals (author Poly Pizza upload)",
+   "sizeBytes": 327748,
+   "animations": [
+    "AnimalArmature|Attack",
+    "AnimalArmature|Death",
+    "AnimalArmature|Gallop",
+    "AnimalArmature|Idle",
+    "AnimalArmature|Walk"
+   ],
+   "triangles": 1962,
+   "bbox": {
+    "min": [
+     -0.533,
+     -0.01,
+     -2.992
+    ],
+    "max": [
+     0.533,
+     2.671,
+     2.561
+    ],
+    "size": [
+     1.065,
+     2.681,
+     5.553
+    ]
+   },
+   "images": []
+  },
+  {
+   "id": "enemy-monster",
+   "file": "enemies/monster-demon.glb",
+   "category": "enemy",
+   "title": "Demon",
+   "author": "Quaternius",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://poly.pizza/m/LnfIziKv4o",
+   "licenseEvidence": "Poly Pizza model page for 'Demon' by Quaternius states licence 'CC0 1.0' / 'Public Domain (CC0)' (checked 2026-12-22).",
+   "pack": "Quaternius Ultimate Monsters (author Poly Pizza upload)",
+   "sizeBytes": 358204,
+   "animations": [
+    "CharacterArmature|Death",
+    "CharacterArmature|HitReact",
+    "CharacterArmature|Idle",
+    "CharacterArmature|Punch",
+    "CharacterArmature|Run",
+    "CharacterArmature|Walk"
+   ],
+   "triangles": 6712,
+   "bbox": {
+    "min": [
+     -2.328,
+     -0.015,
+     -1.33
+    ],
+    "max": [
+     2.328,
+     3.105,
+     0.99
+    ],
+    "size": [
+     4.656,
+     3.12,
+     2.32
+    ]
+   },
+   "images": []
+  },
+  {
+   "id": "enemy-giant",
+   "file": "enemies/giant.glb",
+   "category": "enemy",
+   "title": "Giant",
+   "author": "Quaternius",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://poly.pizza/m/BldaiPtyJa",
+   "licenseEvidence": "Poly Pizza model page for 'Giant' by Quaternius states licence 'CC0 1.0' / 'Public Domain (CC0)' (checked 2026-12-22).",
+   "pack": "Quaternius Animated Enemies (author Poly Pizza upload)",
+   "sizeBytes": 233080,
+   "animations": [
+    "EnemyArmature|EnemyArmature|EnemyArmature|Attack",
+    "EnemyArmature|EnemyArmature|EnemyArmature|Death",
+    "EnemyArmature|EnemyArmature|EnemyArmature|HitRecieve",
+    "EnemyArmature|EnemyArmature|EnemyArmature|Idle",
+    "EnemyArmature|EnemyArmature|EnemyArmature|Run",
+    "EnemyArmature|EnemyArmature|EnemyArmature|Walk"
+   ],
+   "triangles": 3812,
+   "bbox": {
+    "min": [
+     -2.802,
+     0.026,
+     -0.633
+    ],
+    "max": [
+     2.802,
+     3.946,
+     1.392
+    ],
+    "size": [
+     5.605,
+     3.92,
+     2.025
+    ]
+   },
+   "images": [
+    {
+     "mimeType": "image/png",
+     "uri": null
+    }
+   ]
+  },
+  {
+   "id": "enemy-elf",
+   "file": "enemies/elf.glb",
+   "category": "enemy",
+   "title": "Elf",
+   "author": "Quaternius",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://quaternius.com/packs/ultimatedanimatedcharacter.html",
+   "licenseEvidence": "Quaternius pack page for 'Ultimate Animated Character Pack' states License CC0 (checked 2026-12-22); official Google Drive download was quota-blocked, so the GLB was taken from the converted mirror https://models.codelove.in/models/q-animated-characters/elf/ whose page states CC0 1.0 and whose GLB embeds asset.copyright 'CC0 1.0 (public domain). By Quaternius (quaternius.com).' Meshopt/quantization decoded and unused clips stripped so plain GLTFLoader loads it.",
+   "pack": "Quaternius Ultimate Animated Character Pack",
+   "sizeBytes": 307744,
+   "animations": [
+    "CharacterArmature|Defeat",
+    "CharacterArmature|Idle",
+    "CharacterArmature|Punch",
+    "CharacterArmature|RecieveHit",
+    "CharacterArmature|Shoot_OneHanded",
+    "CharacterArmature|Walk"
+   ],
+   "triangles": 2594,
+   "bbox": {
+    "min": [
+     -79.089,
+     -100.0,
+     -42.228
+    ],
+    "max": [
+     79.089,
+     100.0,
+     42.228
+    ],
+    "size": [
+     158.177,
+     200.0,
+     84.457
+    ]
+   },
+   "images": []
+  },
+  {
+   "id": "mount-horse",
+   "file": "mounts/horse.glb",
+   "category": "mount",
+   "title": "Horse",
+   "author": "Quaternius",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://poly.pizza/m/qvTrSG9pZF",
+   "licenseEvidence": "Poly Pizza model page for 'Horse' by Quaternius states licence 'CC0 1.0' / 'Public Domain (CC0)' (checked 2026-12-22).",
+   "pack": "Quaternius Ultimate Animated Animals (author Poly Pizza upload)",
+   "sizeBytes": 365852,
+   "animations": [
+    "AnimalArmature|Death",
+    "AnimalArmature|Eating",
+    "AnimalArmature|Gallop",
+    "AnimalArmature|Idle",
+    "AnimalArmature|Walk"
+   ],
+   "triangles": 2182,
+   "bbox": {
+    "min": [
+     -0.703,
+     -0.011,
+     -2.223
+    ],
+    "max": [
+     0.703,
+     4.813,
+     3.453
+    ],
+    "size": [
+     1.407,
+     4.824,
+     5.676
+    ]
+   },
+   "images": []
+  },
+  {
+   "id": "vehicle-glider",
+   "file": "vehicles/glider.glb",
+   "category": "vehicle",
+   "title": "Hang glider",
+   "author": "Poly by Google",
+   "license": "CC-BY 3.0",
+   "sourceUrl": "https://poly.pizza/m/4WmEAyjrvW5",
+   "licenseEvidence": "Poly Pizza model page for 'Hang glider' by Poly by Google states licence 'CC-BY 3.0' (checked 2026-12-22); attribution recorded here and in THIRD_PARTY_NOTICES.md (required by CC-BY).",
+   "pack": "Poly by Google (Poly Pizza upload)",
+   "sizeBytes": 14512,
+   "animations": [],
+   "triangles": 384,
+   "bbox": {
+    "min": [
+     -4.0,
+     -1.532,
+     -2.097
+    ],
+    "max": [
+     4.0,
+     0.021,
+     1.274
+    ],
+    "size": [
+     7.999,
+     1.553,
+     3.371
+    ]
+   },
+   "images": []
+  },
+  {
+   "id": "vehicle-raft",
+   "file": "vehicles/raft-boat.glb",
+   "category": "vehicle",
+   "title": "Boat",
+   "author": "Quaternius",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://poly.pizza/m/5UEl54KsuC",
+   "licenseEvidence": "Poly Pizza model page for 'Boat' by Quaternius states licence 'CC0 1.0' / 'Public Domain (CC0)' (checked 2026-12-22).",
+   "pack": "Quaternius Pirate Kit (author Poly Pizza upload)",
+   "sizeBytes": 13060,
+   "animations": [],
+   "triangles": 224,
+   "bbox": {
+    "min": [
+     -2.334,
+     -0.028,
+     -4.822
+    ],
+    "max": [
+     2.334,
+     1.981,
+     4.189
+    ],
+    "size": [
+     4.669,
+     2.01,
+     9.011
+    ]
+   },
+   "images": []
+  },
+  {
+   "id": "vehicle-sailboat",
+   "file": "vehicles/sailboat.glb",
+   "category": "vehicle",
+   "title": "Sail Boat",
+   "author": "Quaternius",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://poly.pizza/m/BgSZXwmm7k",
+   "licenseEvidence": "Poly Pizza model page for 'Sail Boat' by Quaternius states licence 'CC0 1.0' / 'Public Domain (CC0)' (checked 2026-12-22).",
+   "pack": "Quaternius Pirate Kit (author Poly Pizza upload)",
+   "sizeBytes": 56776,
+   "animations": [],
+   "triangles": 1020,
+   "bbox": {
+    "min": [
+     -0.212,
+     -0.005,
+     -0.428
+    ],
+    "max": [
+     0.191,
+     0.85,
+     0.561
+    ],
+    "size": [
+     0.403,
+     0.855,
+     0.989
+    ]
+   },
+   "images": []
+  },
+  {
+   "id": "vehicle-ship",
+   "file": "vehicles/ship.glb",
+   "category": "vehicle",
+   "title": "Sail Ship",
+   "author": "Quaternius",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://poly.pizza/m/cIzO4MBPqI",
+   "licenseEvidence": "Poly Pizza model page for 'Sail Ship' by Quaternius states licence 'CC0 1.0' / 'Public Domain (CC0)' (checked 2026-12-22).",
+   "pack": "Quaternius Pirate Kit (author Poly Pizza upload)",
+   "sizeBytes": 211548,
+   "animations": [],
+   "triangles": 3938,
+   "bbox": {
+    "min": [
+     -0.848,
+     -0.112,
+     -2.604
+    ],
+    "max": [
+     0.848,
+     3.738,
+     3.771
+    ],
+    "size": [
+     1.695,
+     3.85,
+     6.375
+    ]
+   },
+   "images": []
+  },
+  {
+   "id": "cosmetic-wizard-hat",
+   "file": "cosmetics/wizard-hat.glb",
+   "category": "cosmetic",
+   "title": "Wizard hat",
+   "author": "Poly by Google",
+   "license": "CC-BY 3.0",
+   "sourceUrl": "https://poly.pizza/m/7VVumyY7L_u",
+   "licenseEvidence": "Poly Pizza model page for 'Wizard hat' by Poly by Google states licence 'CC-BY 3.0' (checked 2026-12-22); attribution recorded here and in THIRD_PARTY_NOTICES.md (required by CC-BY).",
+   "pack": "Poly by Google (Poly Pizza upload)",
+   "sizeBytes": 17360,
+   "animations": [],
+   "triangles": 768,
+   "bbox": {
+    "min": [
+     -2.553,
+     0.653,
+     -2.578
+    ],
+    "max": [
+     2.553,
+     4.008,
+     2.553
+    ],
+    "size": [
+     5.106,
+     3.355,
+     5.131
+    ]
+   },
+   "images": []
+  },
+  {
+   "id": "env-hut",
+   "file": "env/hut.glb",
+   "category": "environment",
+   "title": "Hut",
+   "author": "Quaternius",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://poly.pizza/m/wxi3kAu5ey",
+   "licenseEvidence": "Poly Pizza model page for 'Hut' by Quaternius states licence 'CC0 1.0' / 'Public Domain (CC0)' (checked 2026-12-22).",
+   "pack": "Quaternius Medieval Village Pack (author Poly Pizza upload)",
+   "sizeBytes": 94476,
+   "animations": [],
+   "triangles": 1724,
+   "bbox": {
+    "min": [
+     -0.435,
+     -0.002,
+     -0.587
+    ],
+    "max": [
+     1.029,
+     0.766,
+     0.587
+    ],
+    "size": [
+     1.464,
+     0.768,
+     1.175
+    ]
+   },
+   "images": []
+  },
+  {
+   "id": "env-ruin-column",
+   "file": "env/ruin-column.glb",
+   "category": "environment",
+   "title": "Column",
+   "author": "Quaternius",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://poly.pizza/m/wLubNpOTX4",
+   "licenseEvidence": "Poly Pizza model page for 'Column' by Quaternius states licence 'CC0 1.0' / 'Public Domain (CC0)' (checked 2026-12-22).",
+   "pack": "Quaternius Ultimate Modular Ruins (author Poly Pizza upload)",
+   "sizeBytes": 29668,
+   "animations": [],
+   "triangles": 548,
+   "bbox": {
+    "min": [
+     -0.652,
+     0.008,
+     -0.652
+    ],
+    "max": [
+     0.652,
+     4.081,
+     0.652
+    ],
+    "size": [
+     1.304,
+     4.072,
+     1.304
+    ]
+   },
+   "images": []
+  },
+  {
+   "id": "env-ruin-arch",
+   "file": "env/ruin-arch.glb",
+   "category": "environment",
+   "title": "Arch Round",
+   "author": "Quaternius",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://poly.pizza/m/B9QABewqLv",
+   "licenseEvidence": "Poly Pizza model page for 'Arch Round' by Quaternius states licence 'CC0 1.0' / 'Public Domain (CC0)' (checked 2026-12-22).",
+   "pack": "Quaternius Ultimate Modular Ruins (author Poly Pizza upload)",
+   "sizeBytes": 102524,
+   "animations": [],
+   "triangles": 2950,
+   "bbox": {
+    "min": [
+     -1.546,
+     -0.0,
+     -0.36
+    ],
+    "max": [
+     1.546,
+     3.533,
+     0.131
+    ],
+    "size": [
+     3.092,
+     3.533,
+     0.491
+    ]
+   },
+   "images": []
+  },
+  {
+   "id": "env-shrine",
+   "file": "env/shrine.glb",
+   "category": "environment",
+   "title": "Shrine",
+   "author": "Kay Lousberg",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://poly.pizza/m/Qq8M5LSXQ2",
+   "licenseEvidence": "Poly Pizza model page for 'Shrine' by Kay Lousberg states licence 'CC0 1.0' / 'Public Domain (CC0)' (checked 2026-12-22).",
+   "pack": "KayKit (author Poly Pizza upload)",
+   "sizeBytes": 36140,
+   "animations": [],
+   "triangles": 360,
+   "bbox": {
+    "min": [
+     -0.55,
+     -0.0,
+     -0.55
+    ],
+    "max": [
+     0.55,
+     1.789,
+     0.55
+    ],
+    "size": [
+     1.099,
+     1.789,
+     1.099
+    ]
+   },
+   "images": [
+    {
+     "mimeType": "image/png",
+     "uri": null
+    }
+   ]
+  },
+  {
+   "id": "env-tower-guard",
+   "file": "env/tower-guard.glb",
+   "category": "environment",
+   "title": "Guard Tower",
+   "author": "Quaternius",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://poly.pizza/m/sbaM8I229r",
+   "licenseEvidence": "Poly Pizza model page for 'Guard Tower' by Quaternius states licence 'CC0 1.0' / 'Public Domain (CC0)' (checked 2026-12-22).",
+   "pack": "Quaternius Ultimate Fantasy RTS (author Poly Pizza upload)",
+   "sizeBytes": 23216,
+   "animations": [],
+   "triangles": 416,
+   "bbox": {
+    "min": [
+     -0.747,
+     -0.023,
+     -0.747
+    ],
+    "max": [
+     0.747,
+     3.814,
+     0.747
+    ],
+    "size": [
+     1.494,
+     3.837,
+     1.494
+    ]
+   },
+   "images": []
+  },
+  {
+   "id": "env-castle-gate",
+   "file": "env/castle-gate.glb",
+   "category": "environment",
+   "title": "Castle Gate",
+   "author": "Quaternius",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://poly.pizza/m/tKTchdiQzV",
+   "licenseEvidence": "Poly Pizza model page for 'Castle Gate' by Quaternius states licence 'CC0 1.0' / 'Public Domain (CC0)' (checked 2026-12-22).",
+   "pack": "Quaternius Ultimate Fantasy RTS (author Poly Pizza upload)",
+   "sizeBytes": 145800,
+   "animations": [],
+   "triangles": 2064,
+   "bbox": {
+    "min": [
+     -0.98,
+     -0.008,
+     -0.181
+    ],
+    "max": [
+     0.996,
+     0.729,
+     0.153
+    ],
+    "size": [
+     1.976,
+     0.737,
+     0.333
+    ]
+   },
+   "images": []
+  },
+  {
+   "id": "env-crystal",
+   "file": "env/crystal.glb",
+   "category": "environment",
+   "title": "Big Crystal",
+   "author": "Quaternius",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://poly.pizza/m/pf5lzmgr2J",
+   "licenseEvidence": "Poly Pizza model page for 'Big Crystal' by Quaternius states licence 'CC0 1.0' / 'Public Domain (CC0)' (checked 2026-12-22).",
+   "pack": "Quaternius (author Poly Pizza upload)",
+   "sizeBytes": 32944,
+   "animations": [],
+   "triangles": 590,
+   "bbox": {
+    "min": [
+     -0.78,
+     -0.002,
+     -0.771
+    ],
+    "max": [
+     0.696,
+     1.652,
+     0.711
+    ],
+    "size": [
+     1.476,
+     1.655,
+     1.482
+    ]
+   },
+   "images": [
+    {
+     "mimeType": "image/png",
+     "uri": null
+    }
+   ]
+  },
+  {
+   "id": "env-cloud",
+   "file": "env/cloud.glb",
+   "category": "environment",
+   "title": "Cloud",
+   "author": "Quaternius",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://poly.pizza/m/KdFNOVn1Gf",
+   "licenseEvidence": "Poly Pizza model page for 'Cloud' by Quaternius states licence 'CC0 1.0' / 'Public Domain (CC0)' (checked 2026-12-22).",
+   "pack": "Quaternius (author Poly Pizza upload)",
+   "sizeBytes": 27188,
+   "animations": [],
+   "triangles": 480,
+   "bbox": {
+    "min": [
+     -1.499,
+     -0.828,
+     -0.922
+    ],
+    "max": [
+     1.473,
+     0.804,
+     0.928
+    ],
+    "size": [
+     2.972,
+     1.632,
+     1.85
+    ]
+   },
+   "images": []
+  },
+  {
+   "id": "env-dock",
+   "file": "env/dock-long.glb",
+   "category": "environment",
+   "title": "Dock Long",
+   "author": "Quaternius",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://poly.pizza/m/bN9Oz3niNm",
+   "licenseEvidence": "Poly Pizza model page for 'Dock Long' by Quaternius states licence 'CC0 1.0' / 'Public Domain (CC0)' (checked 2026-12-22).",
+   "pack": "Quaternius Pirate Kit (author Poly Pizza upload)",
+   "sizeBytes": 92096,
+   "animations": [],
+   "triangles": 1688,
+   "bbox": {
+    "min": [
+     -4.628,
+     -0.214,
+     -10.751
+    ],
+    "max": [
+     4.585,
+     7.589,
+     10.937
+    ],
+    "size": [
+     9.213,
+     7.803,
+     21.688
+    ]
+   },
+   "images": []
+  },
+  {
+   "id": "env-bridge",
+   "file": "env/bridge.glb",
+   "category": "environment",
+   "title": "Small Bridge",
+   "author": "Quaternius",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://poly.pizza/m/j4KsIuJYnq",
+   "licenseEvidence": "Poly Pizza model page for 'Small Bridge' by Quaternius states licence 'CC0 1.0' / 'Public Domain (CC0)' (checked 2026-12-22).",
+   "pack": "Quaternius (author Poly Pizza upload)",
+   "sizeBytes": 72376,
+   "animations": [],
+   "triangles": 2880,
+   "bbox": {
+    "min": [
+     -3.469,
+     -0.276,
+     -1.249
+    ],
+    "max": [
+     3.469,
+     2.342,
+     1.388
+    ],
+    "size": [
+     6.938,
+     2.617,
+     2.638
+    ]
+   },
+   "images": []
+  },
+  {
+   "id": "env-cactus",
+   "file": "env/cactus.glb",
+   "category": "environment",
+   "title": "Cactus",
+   "author": "Quaternius",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://poly.pizza/m/HsEJgRLQWX",
+   "licenseEvidence": "Poly Pizza model page for 'Cactus' by Quaternius states licence 'CC0 1.0' / 'Public Domain (CC0)' (checked 2026-12-22).",
+   "pack": "Quaternius (author Poly Pizza upload)",
+   "sizeBytes": 23744,
+   "animations": [],
+   "triangles": 416,
+   "bbox": {
+    "min": [
+     -0.171,
+     -0.011,
+     -0.48
+    ],
+    "max": [
+     0.171,
+     1.4,
+     0.522
+    ],
+    "size": [
+     0.342,
+     1.411,
+     1.002
+    ]
+   },
+   "images": []
+  },
+  {
+   "id": "env-tree-dead",
+   "file": "env/tree-dead.glb",
+   "category": "environment",
+   "title": "Tree Dead Large Deco",
+   "author": "Kay Lousberg",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://poly.pizza/m/ZuvSMavX9P",
+   "licenseEvidence": "Poly Pizza model page for 'Tree Dead Large Deco' by Kay Lousberg states licence 'CC0 1.0' / 'Public Domain (CC0)' (checked 2026-12-22).",
+   "pack": "KayKit (author Poly Pizza upload)",
+   "sizeBytes": 66240,
+   "animations": [],
+   "triangles": 1496,
+   "bbox": {
+    "min": [
+     -1.322,
+     -0.272,
+     -0.855
+    ],
+    "max": [
+     0.98,
+     5.145,
+     0.759
+    ],
+    "size": [
+     2.302,
+     5.417,
+     1.614
+    ]
+   },
+   "images": [
+    {
+     "mimeType": "image/png",
+     "uri": null
+    }
+   ]
+  },
+  {
+   "id": "env-tree-pine-snow",
+   "file": "env/tree-pine-snow.glb",
+   "category": "environment",
+   "title": "Pine Tree with Snow",
+   "author": "Quaternius",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://poly.pizza/m/17vQv2X5rh",
+   "licenseEvidence": "Poly Pizza model page for 'Pine Tree with Snow' by Quaternius states licence 'CC0 1.0' / 'Public Domain (CC0)' (checked 2026-12-22).",
+   "pack": "Quaternius (author Poly Pizza upload)",
+   "sizeBytes": 94540,
+   "animations": [],
+   "triangles": 1695,
+   "bbox": {
+    "min": [
+     -0.726,
+     0.001,
+     -0.952
+    ],
+    "max": [
+     0.528,
+     3.343,
+     0.441
+    ],
+    "size": [
+     1.254,
+     3.343,
+     1.393
+    ]
+   },
+   "images": []
+  },
+  {
+   "id": "env-grave",
+   "file": "env/grave.glb",
+   "category": "environment",
+   "title": "Grave",
+   "author": "Kay Lousberg",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://poly.pizza/m/znGrV0V80y",
+   "licenseEvidence": "Poly Pizza model page for 'Grave' by Kay Lousberg states licence 'CC0 1.0' / 'Public Domain (CC0)' (checked 2026-12-22).",
+   "pack": "KayKit (author Poly Pizza upload)",
+   "sizeBytes": 32260,
+   "animations": [],
+   "triangles": 323,
+   "bbox": {
+    "min": [
+     -1.0,
+     -0.0,
+     -0.5
+    ],
+    "max": [
+     1.0,
+     2.129,
+     0.5
+    ],
+    "size": [
+     2.0,
+     2.129,
+     1.0
+    ]
+   },
+   "images": [
+    {
+     "mimeType": "image/png",
+     "uri": null
+    }
+   ]
+  },
+  {
+   "id": "env-banner",
+   "file": "env/banner.glb",
+   "category": "environment",
+   "title": "Banner",
+   "author": "Quaternius",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://poly.pizza/m/svYG8KZxjq",
+   "licenseEvidence": "Poly Pizza model page for 'Banner' by Quaternius states licence 'CC0 1.0' / 'Public Domain (CC0)' (checked 2026-12-22).",
+   "pack": "Quaternius (author Poly Pizza upload)",
+   "sizeBytes": 33724,
+   "animations": [],
+   "triangles": 564,
+   "bbox": {
+    "min": [
+     -1.181,
+     0.004,
+     -0.11
+    ],
+    "max": [
+     1.181,
+     3.802,
+     0.11
+    ],
+    "size": [
+     2.361,
+     3.799,
+     0.219
+    ]
+   },
+   "images": []
+  },
+  {
+   "id": "env-windmill",
+   "file": "env/windmill.glb",
+   "category": "environment",
+   "title": "Windmill",
+   "author": "Quaternius",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://poly.pizza/m/WUbU1Nct2W",
+   "licenseEvidence": "Poly Pizza model page for 'Windmill' by Quaternius states licence 'CC0 1.0' / 'Public Domain (CC0)' (checked 2026-12-22).",
+   "pack": "Quaternius Medieval Village Pack (author Poly Pizza upload)",
+   "sizeBytes": 123588,
+   "animations": [],
+   "triangles": 1714,
+   "bbox": {
+    "min": [
+     -0.668,
+     -0.028,
+     -0.381
+    ],
+    "max": [
+     0.668,
+     1.583,
+     0.562
+    ],
+    "size": [
+     1.336,
+     1.611,
+     0.942
+    ]
+   },
+   "images": []
+  },
+  {
+   "id": "env-temple",
+   "file": "env/temple.glb",
+   "category": "environment",
+   "title": "Temple",
+   "author": "Quaternius",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://poly.pizza/m/CE2Mn7lh6A",
+   "licenseEvidence": "Poly Pizza model page for 'Temple' by Quaternius states licence 'CC0 1.0' / 'Public Domain (CC0)' (checked 2026-12-22).",
+   "pack": "Quaternius Ultimate Fantasy RTS (author Poly Pizza upload)",
+   "sizeBytes": 291092,
+   "animations": [],
+   "triangles": 5412,
+   "bbox": {
+    "min": [
+     -1.096,
+     -0.002,
+     -1.096
+    ],
+    "max": [
+     1.096,
+     4.327,
+     1.096
+    ],
+    "size": [
+     2.191,
+     4.329,
+     2.191
+    ]
+   },
+   "images": []
+  },
+  {
+   "id": "env-mountain",
+   "file": "env/mountain-group.glb",
+   "category": "environment",
+   "title": "Mountain Group",
+   "author": "Quaternius",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://poly.pizza/m/a52gSEEq8X",
+   "licenseEvidence": "Poly Pizza model page for 'Mountain Group' by Quaternius states licence 'CC0 1.0' / 'Public Domain (CC0)' (checked 2026-12-22).",
+   "pack": "Quaternius (author Poly Pizza upload)",
+   "sizeBytes": 57520,
+   "animations": [],
+   "triangles": 717,
+   "bbox": {
+    "min": [
+     -1.868,
+     -0.038,
+     -0.83
+    ],
+    "max": [
+     1.707,
+     2.406,
+     1.633
+    ],
+    "size": [
+     3.575,
+     2.445,
+     2.463
+    ]
+   },
+   "images": []
+  },
+  {
+   "id": "env-torch",
+   "file": "env/torch.glb",
+   "category": "environment",
+   "title": "Torch",
+   "author": "Quaternius",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://poly.pizza/m/Gq38E7hFZw",
+   "licenseEvidence": "Poly Pizza model page for 'Torch' by Quaternius states licence 'CC0 1.0' / 'Public Domain (CC0)' (checked 2026-12-22).",
+   "pack": "Quaternius (author Poly Pizza upload)",
+   "sizeBytes": 22824,
+   "animations": [],
+   "triangles": 386,
+   "bbox": {
+    "min": [
+     -0.139,
+     -0.271,
+     -0.294
+    ],
+    "max": [
+     0.139,
+     0.88,
+     0.144
+    ],
+    "size": [
+     0.278,
+     1.151,
+     0.438
+    ]
+   },
+   "images": []
+  },
+  {
+   "id": "env-bonfire",
+   "file": "env/bonfire.glb",
+   "category": "environment",
+   "title": "Bonfire",
+   "author": "Quaternius",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://poly.pizza/m/Azj9hJwwwG",
+   "licenseEvidence": "Poly Pizza model page for 'Bonfire' by Quaternius states licence 'CC0 1.0' / 'Public Domain (CC0)' (checked 2026-12-22).",
+   "pack": "Quaternius (author Poly Pizza upload)",
+   "sizeBytes": 29448,
+   "animations": [],
+   "triangles": 602,
+   "bbox": {
+    "min": [
+     -0.202,
+     -0.033,
+     -0.18
+    ],
+    "max": [
+     0.204,
+     0.079,
+     0.183
+    ],
+    "size": [
+     0.407,
+     0.112,
+     0.362
+    ]
+   },
+   "images": []
+  },
+  {
+   "id": "env-shipwreck",
+   "file": "env/shipwreck.glb",
+   "category": "environment",
+   "title": "Ship Wreck",
+   "author": "Kenney",
+   "license": "CC0 1.0",
+   "sourceUrl": "https://poly.pizza/m/4qia78IBmZ",
+   "licenseEvidence": "Poly Pizza model page for 'Ship Wreck' by Kenney states licence 'CC0 1.0' / 'Public Domain (CC0)' (checked 2026-12-22).",
+   "pack": "Kenney Pirate Kit (author Poly Pizza upload); kit page https://kenney.nl/assets/pirate-kit",
+   "sizeBytes": 180420,
+   "animations": [],
+   "triangles": 3170,
+   "bbox": {
+    "min": [
+     78.298,
+     0.0,
+     -48.352
+    ],
+    "max": [
+     106.8,
+     59.208,
+     32.14
+    ],
+    "size": [
+     28.502,
+     59.208,
+     80.492
+    ]
+   },
+   "images": []
+  }
+ ]
+}
