@@ -1,11 +1,12 @@
-import { useEffect } from 'react';
+import { Suspense, lazy, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import {
-  ArrowLeft, CalendarCheck, Crown, Flame, Gavel, Ghost, Languages, Shield, Star, Wand2, Zap,
+  ArrowLeft, CalendarCheck, Crown, Flame, Gavel, Ghost, Globe2, Languages, Shield, Star, Wand2, Zap,
 } from 'lucide-react';
 import { App as CapacitorApp } from '@capacitor/app';
 import { TOPICS } from './lib/types';
-import { levelFromXp, topMisconception, useGame, type Screen } from './lib/store';
+import { topMisconception, useGame, type Screen } from './lib/store';
+import { heroXp } from './lib/power';
 import { t, type StringKey } from './lib/i18n';
 import { Storm } from './modes/Storm';
 import { Boss } from './modes/Boss';
@@ -15,7 +16,12 @@ import { Ironman } from './modes/Ironman';
 import { Daily } from './modes/Daily';
 import { ChainReaction } from './modes/ChainReaction';
 
+// Three.js world is code-split: it loads only when the mode opens.
+const World3D = lazy(() =>
+  import('./modes/World3D').then((m) => ({ default: m.World3D })));
+
 const MODES: { screen: Screen; icon: typeof Zap; title: StringKey; desc: StringKey; cls: string }[] = [
+  { screen: 'world', icon: Globe2, title: 'modeWorld', desc: 'modeWorldDesc', cls: 'mode-world' },
   { screen: 'chain', icon: Wand2, title: 'modeChain', desc: 'modeChainDesc', cls: 'mode-chain' },
 ];
 const OTHER_MODES: { screen: Screen; icon: typeof Zap; title: StringKey; desc: StringKey; cls: string }[] = [
@@ -28,7 +34,9 @@ const OTHER_MODES: { screen: Screen; icon: typeof Zap; title: StringKey; desc: S
 ];
 
 function Home() {
-  const { lang, go, xp, elo, bestStreak, mastery, nemesis, bossesDefeated, misconceptions, dailyBest } = useGame();
+  const { lang, go, elo, bestStreak, mastery, nemesis, bossesDefeated, misconceptions, dailyBest, chain, world } = useGame();
+  // XP = POWER: derived from verified mastery, never spent.
+  const power = heroXp(chain.rules, world);
   const topMis = topMisconception(misconceptions);
   const dueCount = Object.keys(nemesis).length;
   return (
@@ -37,7 +45,7 @@ function Home() {
         <h1>{t(lang, 'appName')}</h1>
         <p>{t(lang, 'tagline')}</p>
         <div className="hero-stats">
-          <span><Star size={16} /> {t(lang, 'level')} {levelFromXp(xp)} · {xp} XP</span>
+          <span><Star size={16} /> {t(lang, 'powerXp')} {t(lang, 'level')} {power.level} · {power.xp}/{power.maxXp} XP</span>
           <span><Crown size={16} /> {t(lang, 'elo')} {elo}</span>
           <span><Flame size={16} /> {bestStreak}</span>
           {dueCount > 0 && <span className="nemesis-badge"><Ghost size={16} /> {dueCount}</span>}
@@ -140,6 +148,11 @@ export default function App() {
         {screen === 'ironman' && <Ironman />}
         {screen === 'daily' && <Daily />}
         {screen === 'chain' && <ChainReaction />}
+        {screen === 'world' && (
+          <Suspense fallback={<p className="world-loading">🌍 …</p>}>
+            <World3D />
+          </Suspense>
+        )}
       </main>
       {saveFailed && (
         <button type="button" className="save-toast" role="alert"
