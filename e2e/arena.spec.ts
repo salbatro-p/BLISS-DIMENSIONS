@@ -72,6 +72,18 @@ test('grader: all-steps-valid option exists', async ({ page }) => {
   await page.screenshot({ path: 'qa-screenshots/e2e-grader.png' });
 });
 
+/**
+ * Click that tolerates the element unmounting mid-click (phase transitions
+ * replace the whole game screen, e.g. orbit -> draft; in slower CI the node
+ * detaches between the loop's existence check and the click, and a default
+ * click then retries until the 90s test timeout). Short timeout + swallow:
+ * the caller's loop re-checks state and retries or moves on. Assertions
+ * after the loop still prove the flow completed.
+ */
+async function safeClick(locator: import('@playwright/test').Locator) {
+  await locator.click({ force: true, timeout: 1500 }).catch(() => undefined);
+}
+
 test('chain reaction: map → orbit chain → draft → arena (no MCQ)', async ({ page }) => {
   await page.goto('/');
   await page.locator('.mode-chain').click();
@@ -89,9 +101,9 @@ test('chain reaction: map → orbit chain → draft → arena (no MCQ)', async (
     if (await page.getByTestId('gate-panel').count()) {
       const tiles = page.getByTestId('cast-tile');
       const n = await tiles.count();
-      if (n) await tiles.nth(step % n).click();
+      if (n) await safeClick(tiles.nth(step % n));
     } else {
-      await page.getByTestId('chain-orbit').click({ force: true });
+      await safeClick(page.getByTestId('chain-orbit'));
     }
     await page.waitForTimeout(240);
   }
@@ -106,7 +118,7 @@ test('chain reaction: map → orbit chain → draft → arena (no MCQ)', async (
   // Arena cast: worked-example demo first (zero-knowledge path), then tiles.
   const enemy = page.getByTestId('chain-enemy').first();
   await expect(enemy).toBeVisible({ timeout: 15000 });
-  await enemy.click({ force: true });
+  await safeClick(enemy);
   await expect(page.getByTestId('cast-panel')).toBeVisible();
   if (await page.getByTestId('worked-demo').count()) {
     await page.getByTestId('demo-done').click();
@@ -116,7 +128,7 @@ test('chain reaction: map → orbit chain → draft → arena (no MCQ)', async (
     const tiles = page.getByTestId('cast-tile');
     const n = await tiles.count();
     if (!n) break;
-    await tiles.nth(tap % n).click();
+    await safeClick(tiles.nth(tap % n));
     await page.waitForTimeout(110);
   }
   await expect(page.getByTestId('cast-panel')).toHaveCount(0, { timeout: 5000 });
