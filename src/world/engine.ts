@@ -22,7 +22,14 @@
  */
 import * as THREE from 'three';
 import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
-import { WorldPhysics, type ColliderSpec } from './physics';
+import {
+  WorldPhysics, pushOutOfCircles, segmentCircleHit,
+  type CapsuleProfile, type ColliderSpec,
+} from './physics';
+import {
+  canTravelTo, commitTerritory, legaliseSpawn, territoryVerdict,
+  type TerritoryCtx,
+} from '../lib/rings';
 import {
   BIOME_COLORS, CLIMB_GRADIENT, TerrainField, WATER_LEVEL, WORLD_HALF,
   WORLD_SEED, classifyBiome, type PoiSite,
@@ -121,6 +128,8 @@ export class WorldEngine {
   // following. Only the summoned one is out; work-state companions
   // are out at base. Throw/release drama reuses one sphere+ring.
   private summonedId: string | null = null;
+  /** Companion combat HP (v2.6); faint -> capsule, rests, no loss. */
+  private companionHp = 60;
   private throwFx: {
     mesh: THREE.Mesh; ring: THREE.Mesh; t: number;
     from: THREE.Vector3; to: THREE.Vector3;
@@ -128,6 +137,43 @@ export class WorldEngine {
   private partnerFxKind = '';
   private ringGroup: THREE.Group | null = null;
   private ringPassed = -1;
+  // Territory law (v2.6 ring seal): verdict ctx set at construction
+  // (before frame 1, never gated on heroReady) + on change. Every
+  // heroPos writer commits through commitHeroPos().
+  private territory: TerritoryCtx = {
+    passed: 0, hasShip: false, seaGateOpen: false, gateEarned: false,
+  };
+  private territoryBypass = false;
+  private lastTerritoryDeniedAt = -99;
+  /** Splash input freeze: keyboard/joystick/actions dead until the
+   *  hero settles (audit S0-3 — law off + keys live was the escape). */
+  private inputLocked = true;
+  // Swim look (v2.6): smoothed body pitch/roll, stroke phase, tread,
+  // pooled wake foam + splash/bubble particles, wet sheen/drips.
+  private heroPitchSmooth = 0;
+  private heroRollSmooth = 0;
+  private swimPhase = 0;
+  private treadTimer = 0;
+  private treading = false;
+  private wasSwimming = false;
+  private wasDiving = false;
+  private wetUntil = -1;
+  private dripUntil = -1;
+  private underwaterK = 0;
+  private heroArmL: THREE.Object3D | null = null;
+  private heroArmR: THREE.Object3D | null = null;
+  private wakeMesh: THREE.InstancedMesh | null = null;
+  private wakePool: { x: number; z: number; life: number; max: number }[] = [];
+  private wakeCursor = 0;
+  private wakeAcc = 0;
+  private splashPoints: THREE.Points | null = null;
+  private splashPos = new Float32Array(256 * 3);
+  private splashCol = new Float32Array(256 * 3);
+  private splashVel = new Float32Array(256 * 3);
+  private splashLife = new Float32Array(256);
+  private splashCursor = 0;
+  private bubbleAcc = 0;
+  private wadeRippleAcc = 0;
   // Locomotion / physics state (v2.2)
   private readonly physics = new WorldPhysics();
   private vy = 0;
@@ -287,14 +333,24 @@ export class WorldEngine {
         if (stole) this.opts.onHeroHit?.(this.heroHp, 'thief');
       },
     });
+    this.agents.setObstacleQuery(
+      (x, z, r) => this.physics.queryCircles(x, z, r));
     this.timeOfDay = opts.timeOfDay ?? 0.55; // bright late-afternoon vista
     this.dayLengthSec = opts.dayLengthSec ?? 480;
     this.weather = opts.weather ?? 'clear';
     this.locked = new Set(opts.lockedDistricts ?? []);
+    // Territory ctx BEFORE spawn/frame 1: spawn is legalised
+    // against the law (denied -> radial clamp, unearned exempt
+    // zone -> base), so a laundered save cannot start outside.
+    if (opts.territory) this.territory = { ...opts.territory };
+    this.territoryBypass = opts.territoryBypass ?? false;
     if (opts.spawn) {
-      this.heroPos.set(opts.spawn.x, 0, opts.spawn.z);
+      const legal = this.territoryBypass
+        ? { x: opts.spawn.x, z: opts.spawn.z }
+        : legaliseSpawn(opts.spawn.x, opts.spawn.z, this.territory);
+      this.heroPos.set(legal.x, 0, legal.z);
       this.heading = opts.spawn.heading;
-      this.camTargetSmooth.set(opts.spawn.x, 2, opts.spawn.z);
+      this.camTargetSmooth.set(legal.x, 2, legal.z);
     }
     this.sensitivity = opts.sensitivity ?? 1;
     this.qualityTier = opts.quality ?? 'auto';
@@ -365,8 +421,12 @@ export class WorldEngine {
     this.updateCamera(1);
     void this.loadAssets();
     void this.loadEnvironment();
-    void this.physics.init().then(() => this.buildColliders());
+    // Obstacle circles + queued Rapier colliders exist from frame 1
+    // (analytic agents/companion push-out must not wait for WASM).
+    this.buildColliders();
+    void this.physics.init();
     this.buildGrassCards();
+    this.buildSwimFx();
 
     this.lastTs = performance.now();
     const loop = (ts: number) => {
@@ -383,7 +443,74 @@ export class WorldEngine {
 
   // ---------------------------------------------------------- public API
   setMoveInput(x: number, y: number): void {
+    if (this.inputLocked) { this.moveInput = { x: 0, y: 0 }; return; }
     this.moveInput = { x: clamp(x, -1, 1), y: clamp(y, -1, 1) };
+  }
+  /** Territory law context (sync, before frame 1 + on change). If a
+   *  predicate is lost while the hero stands in that zone, the
+   *  commit rule lets him retreat — never a yank across the map. */
+  setTerritory(ctx: TerritoryCtx): void {
+    this.territory = { ...ctx };
+  }
+  get territoryCtx(): TerritoryCtx { return { ...this.territory }; }
+  /** Splash freeze release (hero settled / safety reveal). */
+  setInputLocked(locked: boolean): void {
+    this.inputLocked = locked;
+    if (locked) { this.moveInput = { x: 0, y: 0 }; this.keys.clear(); }
+  }
+  get isInputLocked(): boolean { return this.inputLocked; }
+  /** Verdict at a point under current law (UI/defence checks). */
+  verdictAt(x: number, z: number): 'legal' | 'exempt' | 'denied' {
+    return this.territoryBypass ? 'legal'
+      : territoryVerdict(x, z, this.territory);
+  }
+  private notifyTerritoryDenied(): void {
+    if (this.elapsed - this.lastTerritoryDeniedAt < 2.5) return;
+    this.lastTerritoryDeniedAt = this.elapsed;
+    this.opts.onTerritoryDenied?.();
+  }
+  /** Clear transient motion a wall/teleport must not carry over. */
+  private clearTransientMotion(): void {
+    this.mantleT = 0;
+    this.dodgeTimer = 0;
+    this.knockback.set(0, 0, 0);
+    this.jumpBufferTimer = 0;
+    this.coyoteTimer = 0;
+  }
+  /**
+   * THE heroPos writer gate (v2.6): every spawn/teleport/mantle/
+   * climb/movement commit routes here. Denial projects radially
+   * (slide along the ring wall) or axis-slides at an exempt-zone
+   * edge, strips outward knockback, and notifies (throttled).
+   * Returns true when the proposal was accepted untouched.
+   */
+  private commitHeroPos(
+    nextX: number, nextZ: number, notify = true,
+  ): boolean {
+    const cx = clamp(nextX, -WORLD_HALF, WORLD_HALF);
+    const cz = clamp(nextZ, -WORLD_HALF, WORLD_HALF);
+    if (this.territoryBypass) {
+      this.heroPos.x = cx; this.heroPos.z = cz;
+      return true;
+    }
+    const r = commitTerritory(
+      this.heroPos.x, this.heroPos.z, cx, cz, this.territory);
+    this.heroPos.x = r.x;
+    this.heroPos.z = r.z;
+    if (r.denied) {
+      // Strip radial-outward knockback so a shove cannot re-cross.
+      const d = Math.hypot(r.x, r.z);
+      if (d > 1e-4) {
+        const rx = r.x / d; const rz = r.z / d;
+        const outward = this.knockback.x * rx + this.knockback.z * rz;
+        if (outward > 0) {
+          this.knockback.x -= rx * outward;
+          this.knockback.z -= rz * outward;
+        }
+      }
+      if (notify) this.notifyTerritoryDenied();
+    }
+    return !r.denied;
   }
   /** Sprint hold (joystick rim / UI button); Shift key also works. */
   setSprint(on: boolean): void { this.sprintHeld = on; }
@@ -406,7 +533,7 @@ export class WorldEngine {
    * a leap away from the face.
    */
   jump(): void {
-    if (this.frozen || this.sailing || this.swimming || this.deathTimer > 0) return;
+    if (this.inputLocked || this.frozen || this.sailing || this.swimming || this.deathTimer > 0) return;
     if (this.climbing) {
       const g = this.terrain.gradientAt(this.heroPos.x, this.heroPos.z);
       const m = Math.max(g.magnitude, 1e-4);
@@ -434,7 +561,7 @@ export class WorldEngine {
   }
   /** Dodge roll: burst in input/heading direction, i-frames, cooldown. */
   dodge(): void {
-    if (this.frozen || this.deathTimer > 0 || this.dodgeCooldown > 0
+    if (this.inputLocked || this.frozen || this.deathTimer > 0 || this.dodgeCooldown > 0
       || this.swimming || this.climbing || this.sailing || this.mountKind
       || this.mantleT > 0 || this.stamina < 0.12) return;
     const hasInput = Math.hypot(this.inputDirX, this.inputDirZ) > 0.1;
@@ -449,6 +576,7 @@ export class WorldEngine {
   }
   /** Crouch/sneak hold: slow, shrinks enemy vision; sprint+downhill = slide. */
   setCrouch(on: boolean): void {
+    if (this.inputLocked) return;
     this.crouchHeld = on;
     if (!on && this.slideTime > 0.45) this.sliding = false;
   }
@@ -459,7 +587,7 @@ export class WorldEngine {
    * grounded, toggle glide while airborne.
    */
   contextAction(): void {
-    if (this.frozen || this.deathTimer > 0 || this.mantleT > 0) return;
+    if (this.inputLocked || this.frozen || this.deathTimer > 0 || this.mantleT > 0) return;
     if (this.swimming) {
       if (this.diving) { this.diving = false; return; }
       const ground = this.terrain.heightAt(this.heroPos.x, this.heroPos.z);
@@ -503,7 +631,7 @@ export class WorldEngine {
   }
   /** Melee swing: hits living agents in a frontal arc, staggers them. */
   attack(): void {
-    if (this.frozen || this.deathTimer > 0 || this.attackCooldown > 0
+    if (this.inputLocked || this.frozen || this.deathTimer > 0 || this.attackCooldown > 0
       || this.climbing || this.sailing || this.mantleT > 0) return;
     this.attackCooldown = 0.45;
     this.attackTimer = 0.3;
@@ -513,7 +641,7 @@ export class WorldEngine {
         Math.sin(this.heading) * 2.4, 0, Math.cos(this.heading) * 2.4);
     }
     this.agents.hitArc(
-      this.heroPos.x, this.heroPos.z, this.heading, 2.7, 1.9, 26,
+      this.heroPos.x, this.heroPos.z, this.heading, 2.7, 1.9, 4,
       { dodgeThrough: this.elapsed - this.lastDodgeThroughAt < 1.4 });
   }
   /** Current locomotion state (also in WorldStats.heroState). */
@@ -541,6 +669,19 @@ export class WorldEngine {
     return false;
   }
   private startMantle(x: number, y: number, z: number, dur: number): void {
+    // Territory law: a mantle whose target is denied never starts
+    // (shore-exit onto unearned dry land was a window amplifier).
+    if (!this.territoryBypass
+      && !canTravelTo(x, z, this.territory)) {
+      this.notifyTerritoryDenied();
+      return;
+    }
+    if (this.swimming) {
+      // Shore exit polish: splash + drips + wet sheen.
+      this.spawnSplash(this.heroPos.x, WATER_LEVEL, this.heroPos.z, 14, 1);
+      this.dripUntil = this.elapsed + 1.5;
+      this.wetUntil = this.elapsed + 4;
+    }
     this.mantleFrom.copy(this.heroPos);
     this.mantleTo.set(
       clamp(x, -WORLD_HALF, WORLD_HALF), y, clamp(z, -WORLD_HALF, WORLD_HALF));
@@ -565,6 +706,16 @@ export class WorldEngine {
     if (this.frozen || this.deathTimer > 0 || amount <= 0) return false;
     if (this.dodgeTimer > 0) return false; // i-frames
     this.heroHp = clamp(this.heroHp - amount, 0, 100);
+    // Summoned companion shares the fight: splash damage can faint
+    // it to its capsule (ethical failure: rests, no bond loss).
+    if (this.summonedId && kind !== 'fall' && kind !== 'drown') {
+      this.companionHp -= amount * 0.6;
+      if (this.companionHp <= 0) {
+        this.companionHp = 60;
+        this.setSummoned(null);
+        this.opts.onCompanionFaint?.();
+      }
+    }
     this.lastDamageAt = this.elapsed;
     const len = Math.hypot(dirX, dirZ);
     if (len > 0.01) {
@@ -780,6 +931,7 @@ export class WorldEngine {
     };
   }
   interact(): void {
+    if (this.inputLocked || this.frozen) return;
     if (this.nearPoi) {
       this.opts.onInteractPOI?.(
         this.nearPoi.id, this.nearPoi.kind, this.nearPoi.districtId);
@@ -804,18 +956,27 @@ export class WorldEngine {
     // the hero's shoulder, each companion in its own lane; the
     // follow movement lags (deadzone + capped speed) so they trail
     // like animals instead of riding a rigid anchor.
+    let ax: number; let az: number;
     if (this.companionGuard && i === 0) {
       const fx = Math.sin(this.heading); const fz = Math.cos(this.heading);
-      return new THREE.Vector3(
-        this.heroPos.x + fx * 3.1, 0, this.heroPos.z + fz * 3.1);
+      ax = this.heroPos.x + fx * 3.1;
+      az = this.heroPos.z + fz * 3.1;
+    } else {
+      const side = (i % 2 === 0 ? 1 : -1) * Math.ceil((i + 1) / 2);
+      const fx = Math.sin(this.heading); const fz = Math.cos(this.heading);
+      const rx = -Math.cos(this.heading); const rz = Math.sin(this.heading);
+      const lat = side * 2.2;
+      ax = this.heroPos.x + rx * lat - fx * 0.7;
+      az = this.heroPos.z + rz * lat - fz * 0.7;
     }
-    const side = (i % 2 === 0 ? 1 : -1) * Math.ceil((i + 1) / 2);
-    const fx = Math.sin(this.heading); const fz = Math.cos(this.heading);
-    const rx = -Math.cos(this.heading); const rz = Math.sin(this.heading);
-    const lat = side * 2.2;
-    return new THREE.Vector3(
-      this.heroPos.x + rx * lat - fx * 0.7, 0,
-      this.heroPos.z + rz * lat - fz * 0.7);
+    // Anchors never stand beyond the wall (guard step included):
+    // commit-rule projection from the hero's own position.
+    if (!this.territoryBypass) {
+      const r = commitTerritory(
+        this.heroPos.x, this.heroPos.z, ax, az, this.territory);
+      ax = r.x; az = r.z;
+    }
+    return new THREE.Vector3(ax, 0, az);
   }
   /** Companion reaction beat (celebrate/encourage/warn hop). */
   companionReact(kind: 'celebrate' | 'encourage' | 'warn'): void {
@@ -826,6 +987,7 @@ export class WorldEngine {
   setCompanionGuard(on: boolean): void { this.companionGuard = on; }
   /** Summon/recall: only the summoned companion is out of capsule. */
   setSummoned(id: string | null): void {
+    if (id && id !== this.summonedId) this.companionHp = 60;
     this.summonedId = id;
     for (const c of this.companions) {
       c.group.visible = c.spec.id === id || c.spec.state === 'work';
@@ -853,12 +1015,18 @@ export class WorldEngine {
       }));
     ring.rotation.x = -Math.PI / 2;
     this.scene.add(mesh, ring);
+    const to = target.clone();
+    if (!this.territoryBypass) {
+      const r = commitTerritory(
+        this.heroPos.x, this.heroPos.z, to.x, to.z, this.territory);
+      to.x = r.x; to.z = r.z;
+    }
     this.throwFx = {
       mesh, ring, t: 0,
       from: new THREE.Vector3(this.heroPos.x,
         this.terrain.heightAt(this.heroPos.x, this.heroPos.z) + 1.7,
         this.heroPos.z),
-      to: target.clone(),
+      to,
     };
     this.companionReact('celebrate');
   }
@@ -922,6 +1090,24 @@ export class WorldEngine {
     this.throwRelease(colors[job] ?? '#2ee6a8');
     return this.agents.partnerSkillFx(job, this.heroPos.x, this.heroPos.z);
   }
+  /** Companion production strike: decisive damage (v2.6). */
+  companionStrike(dmg: number): {
+    hit: boolean; killed: boolean; kind: string | null;
+    shieldBroke: boolean;
+  } {
+    this.companionReact('celebrate');
+    return this.agents.companionStrike(
+      dmg, this.heroPos.x, this.heroPos.z);
+  }
+  nearestEnemyInfo(): ReturnType<EnemyAgents['nearestEnemy']> {
+    return this.agents.nearestEnemy(this.heroPos.x, this.heroPos.z);
+  }
+  /** Cook finisher heal (hero + companion). */
+  healFromCompanion(amount: number): void {
+    this.heroHp = clamp(this.heroHp + amount, 0, 100);
+    this.companionHp = clamp(this.companionHp + amount, 0, 60);
+  }
+  get companionHealth(): number { return this.companionHp; }
   /** Forgetting field staging: fog thickens, never extra punishment. */
   setForgetting(intensity: number): void {
     this.forgettingIntensity = clamp(intensity, 0, 1);
@@ -941,6 +1127,8 @@ export class WorldEngine {
    */
   setSiteMarkers(sites: readonly {
     x: number; z: number; color: string; icon: string;
+    /** Beyond the ring wall: dimmed, never triggers (v2.6). */
+    locked?: boolean;
   }[]): void {
     for (const child of [...this.siteGroup.children]) {
       this.siteGroup.remove(child);
@@ -969,11 +1157,13 @@ export class WorldEngine {
       dummy.scale.setScalar(1);
       dummy.updateMatrix();
       rings.setMatrixAt(i, dummy.matrix);
-      rings.setColorAt(i, color.set(site.color));
+      rings.setColorAt(i, color.set(site.color)
+        .multiplyScalar(site.locked ? 0.25 : 1));
       dummy.position.y = y + 3;
       dummy.updateMatrix();
       pillars.setMatrixAt(i, dummy.matrix);
-      pillars.setColorAt(i, color.set(site.color));
+      pillars.setColorAt(i, color.set(site.color)
+        .multiplyScalar(site.locked ? 0.25 : 1));
       const icon = textSprite(site.icon, 1.5);
       icon.position.set(site.x, y + 3.9, site.z);
       icon.name = 'site-icon';
@@ -1042,11 +1232,22 @@ export class WorldEngine {
       });
     }
   }
-  /** Fast travel (district gates / companion): jump, keep heading. */
-  teleport(x: number, z: number): void {
-    this.heroPos.set(
-      clamp(x, -WORLD_HALF, WORLD_HALF), 0,
-      clamp(z, -WORLD_HALF, WORLD_HALF));
+  /**
+   * Fast travel: validated against territory law regardless of
+   * caller (single canTravelTo in UI + re-validation here).
+   * Refused teleports return false and notify; accepted ones clear
+   * mantle/dodge/knockback/buffer/coyote so no in-flight motion
+   * can override the landing point next frame.
+   */
+  teleport(x: number, z: number): boolean {
+    const tx = clamp(x, -WORLD_HALF, WORLD_HALF);
+    const tz = clamp(z, -WORLD_HALF, WORLD_HALF);
+    if (!this.territoryBypass && !canTravelTo(tx, tz, this.territory)) {
+      this.notifyTerritoryDenied();
+      return false;
+    }
+    this.clearTransientMotion();
+    this.heroPos.set(tx, 0, tz);
     this.heroPos.y = this.terrain.heightAt(this.heroPos.x, this.heroPos.z);
     this.trail.length = 0;
     this.speed = 0;
@@ -1066,6 +1267,7 @@ export class WorldEngine {
     this.vy = 0;
     this.agents.clearAll();
     this.updateCamera(1);
+    return true;
   }
   /**
    * Sea gate: while closed, sailing east across the channel (x beyond
@@ -1493,7 +1695,6 @@ export class WorldEngine {
 
   /** Static obstacle colliders from scatter/POI/district positions. */
   private buildColliders(): void {
-    if (!this.physics.ready) return;
     const specs: ColliderSpec[] = [];
     const pos = new THREE.Vector3(); const scl = new THREE.Vector3();
     const quat = new THREE.Quaternion();
@@ -1505,9 +1706,18 @@ export class WorldEngine {
     };
     addFrom('tree', 0.42, 2.2);
     addFrom('megatree', 0.55, 2.6);
-    addFrom('rock', 0.85, 0.8);
+    // Rock collider top = visual rock height (~1.0m at scale 1):
+    // a jump (apex ~1.17m) can clear/land on it (plan §4.2.4).
+    addFrom('rock', 0.85, 0.5);
     for (const poi of this.terrain.layout.pois) {
-      if (poi.kind === 'chest') continue;
+      if (poi.kind === 'chest') {
+        // Chest was walk-through; small collider, mantle-height top.
+        specs.push({
+          x: poi.x, y: this.terrain.heightAt(poi.x, poi.z) + 0.45,
+          z: poi.z, r: 0.7, halfHeight: 0.45,
+        });
+        continue;
+      }
       specs.push({
         x: poi.x, y: this.terrain.heightAt(poi.x, poi.z) + 1.4, z: poi.z,
         r: poi.kind === 'tower' ? 2.0 : 1.5, halfHeight: 1.6,
@@ -2364,6 +2574,7 @@ export class WorldEngine {
     this.heroSettled = true;
     this.heroRig.group.visible = true;
     this.opts.onLoadProgress?.(1);
+    this.setInputLocked(false);
     this.opts.onHeroReady?.('primitive');
   }
 
@@ -2419,6 +2630,9 @@ export class WorldEngine {
           }
         });
         this.heroGroup.add(clone);
+        // Procedural swim arm-swing bones (KayKit Rig_Medium names).
+        this.heroArmL = clone.getObjectByName('upperarm.l') ?? null;
+        this.heroArmR = clone.getObjectByName('upperarm.r') ?? null;
         this.heroRig.group.visible = false;
         this.heroGlbActive = true;
         this.glbModels++;
@@ -2427,7 +2641,7 @@ export class WorldEngine {
           for (const name of ['idle', 'walk', 'run', 'jump', 'fall',
             'land', 'hit', 'death', 'interact', 'pickup', 'throw',
             // v2.4 whitelist: used automatically if a pack ships them.
-            'roll', 'crouch', 'climb', 'swim', 'glide', 'slide',
+            'roll', 'crouch', 'climb', 'swim', 'tread', 'glide', 'slide',
             'mantle', 'attack', 'crawl', 'sneak', 'dodge']) {
             const clip = pickClip(model.animations, [name]);
             if (clip) this.heroActions[name] = this.heroMixer.clipAction(clip);
@@ -2440,6 +2654,7 @@ export class WorldEngine {
         }
         this.heroSettled = true;
         this.opts.onLoadProgress?.(1);
+        this.setInputLocked(false);
         this.opts.onHeroReady?.('glb');
       } else if (!model) {
         this.revealPrimitiveHero();
@@ -3007,7 +3222,10 @@ export class WorldEngine {
         else if (k === 'v') this.contextAction();
         else if (k === 'c') this.setCrouch(!this.crouchHeld);
       }
-      if (down) this.keys.add(k); else this.keys.delete(k);
+      // Splash freeze: movement keys never accumulate behind the
+      // loading screen (audit S0-3 keyboard dash).
+      if (down && !this.inputLocked) this.keys.add(k);
+      else this.keys.delete(k);
     };
     const kd = onKey(true);
     const ku = onKey(false);
@@ -3048,17 +3266,40 @@ export class WorldEngine {
 
   // -------------------------------------------------------------- frame
   private frame(dt: number): void {
-    this.elapsed += dt;
-    if (this.throwFx) {
+    // Real pause (v2.6 UI grammar): any open sheet/map/encounter
+    // freezes the SIMULATION — clock, agents, companions, ambient,
+    // throw FX — not just hero input. Rendering + camera continue so
+    // the paused world stays visible behind the sheet; hero idle
+    // breathing continues inside updateHero's frozen branch.
+    const simDt = this.frozen || this.inputLocked ? 0 : dt;
+    this.elapsed += simDt;
+    if (this.throwFx && simDt > 0) {
       const fx = this.throwFx;
       fx.t += dt / 0.85;
       if (fx.t >= 1.6) {
         this.scene.remove(fx.mesh, fx.ring);
         this.throwFx = null;
       } else if (fx.t < 1) {
+        const prevX = fx.mesh.position.x;
+        const prevZ = fx.mesh.position.z;
         fx.mesh.position.lerpVectors(fx.from, fx.to, fx.t);
         fx.mesh.position.y += Math.sin(fx.t * Math.PI) * 3.2 + 0.4;
         fx.mesh.rotation.x += dt * 9;
+        // Analytic CCD: the scripted sphere cannot pass through a
+        // trunk/roof — earliest segment-vs-circle contact bursts it
+        // there (no dynamic body; capture flow is a later slice).
+        const hitT = segmentCircleHit(
+          prevX, prevZ, fx.mesh.position.x, fx.mesh.position.z, 0.28,
+          () => fx.mesh.position.y,
+          this.physics.queryCircles(
+            fx.mesh.position.x, fx.mesh.position.z, 3));
+        if (hitT !== null && fx.t > 0.08) {
+          fx.to.set(
+            prevX + (fx.mesh.position.x - prevX) * hitT,
+            fx.to.y,
+            prevZ + (fx.mesh.position.z - prevZ) * hitT);
+          fx.t = 1;
+        }
       } else {
         const k = (fx.t - 1) / 0.6;
         fx.mesh.visible = false;
@@ -3069,23 +3310,26 @@ export class WorldEngine {
         (fx.ring.material as THREE.MeshBasicMaterial).opacity = 0.9 * (1 - k);
       }
     }
-    if (this.dayLengthSec > 0) {
-      this.timeOfDay = (this.timeOfDay + dt / this.dayLengthSec) % 1;
+    if (this.dayLengthSec > 0 && simDt > 0) {
+      this.timeOfDay = (this.timeOfDay + simDt / this.dayLengthSec) % 1;
     }
     this.applyPalette();
     this.updateHero(dt);
-    this.agents.update(dt, {
+    this.agents.update(simDt, {
       x: this.heroPos.x, y: this.heroPos.y, z: this.heroPos.z,
       heading: this.heading, speed: this.speed,
       crouching: this.heroStateStr === 'crouch',
-      state: this.heroStateStr, frozen: this.frozen,
+      state: this.heroStateStr, frozen: this.frozen || this.inputLocked,
       iframes: this.dodgeTimer > 0,
     }, this.timeOfDay);
-    for (const mixer of this.figureMixers) mixer.update(dt);
-    for (const mixer of this.decorMixers) mixer.update(dt);
-    this.updateCompanions(dt);
+    this.agents.companionAutoTick(
+      simDt, this.summonedId !== null, this.heroPos.x, this.heroPos.z);
+    for (const mixer of this.figureMixers) mixer.update(simDt);
+    for (const mixer of this.decorMixers) mixer.update(simDt);
+    this.updateCompanions(simDt);
+    if (!this.frozen && !this.inputLocked) this.updateSwimFx(dt);
     this.updateCamera(dt);
-    this.updateAmbient(dt);
+    this.updateAmbient(simDt);
     this.updateProximity();
     this.updatePerf(dt);
     this.renderer.render(this.scene, this.camera);
@@ -3134,6 +3378,23 @@ export class WorldEngine {
       const k = this.forgettingIntensity;
       fog.near = 72 - k * 34;
       fog.far = Math.max(120, 235 - k * 95);
+    }
+    // Underwater grade (v2.6): fog closes to deep teal, water disc
+    // opacity rises — no post chain, palette lerp only.
+    {
+      const wantUnder = (this.diving
+        || this.camera.position.y < WATER_LEVEL) ? 1 : 0;
+      this.underwaterK += (wantUnder - this.underwaterK)
+        * Math.min(1, this.lastRealDt * 3.5);
+      const k = this.underwaterK;
+      if (k > 0.01) {
+        fog.color.lerp(this.tmpColorA.set('#0b3d54'), k * 0.85);
+        fog.near = lerp(fog.near, 2, k);
+        fog.far = lerp(fog.far, 42, k);
+        this.hemi.intensity *= 1 - k * 0.3;
+      }
+      const waterMat = this.water.material as THREE.MeshStandardMaterial;
+      waterMat.opacity = 0.8 + k * 0.14;
     }
     const ang = (t - 0.25) * Math.PI * 2;
     const sunDir = this.tmpSunDir
@@ -3193,7 +3454,7 @@ export class WorldEngine {
     // the nearest shipped clip + body pitch/scale in presentHero;
     // the real names are whitelisted at load if a pack adds them.
     const clipFor: Record<string, string> = {
-      swim: 'walk', ride: 'idle', land: 'land',
+      swim: 'walk', tread: 'idle', ride: 'idle', land: 'land',
       climb: 'walk', roll: 'fall', crouch: 'idle', glide: 'fall',
       slide: 'land', mantle: 'jump', attack: 'throw',
     };
@@ -3228,7 +3489,8 @@ export class WorldEngine {
         this.heroHp = 60;
         this.stamina = 1;
         this.exhausted = false;
-        this.heroPos.set(0, this.terrain.heightAt(0, 9), 9);
+        this.commitHeroPos(0, 9, false);
+        this.heroPos.y = this.terrain.heightAt(0, 9);
         this.heading = Math.PI;
         this.camTargetSmooth.set(0, 2, 9);
         this.agents.clearAll();
@@ -3237,7 +3499,9 @@ export class WorldEngine {
       }
       return;
     }
-    if (this.frozen) {
+    if (this.frozen || this.inputLocked) {
+      // Splash freeze (S0-3): no movement, no timers, no side
+      // effects behind the loading screen — keyboard included.
       this.speed = 0;
       this.heroGroup.position.copy(this.heroPos);
       this.heroGroup.rotation.y = this.heading;
@@ -3304,12 +3568,46 @@ export class WorldEngine {
     // Mount auto-dismounts in deep water (it swims off; ship wins).
     if (this.mountKind && !this.sailing && groundHere < WATER_LEVEL - 0.9) {
       void this.setMount(null);
+      this.spawnSplash(this.heroPos.x, WATER_LEVEL, this.heroPos.z, 16, 1.2);
     }
     if (this.swimming) {
       this.airborne = false;
       this.vy = 0;
       this.gliding = false;
     }
+    // Swim transitions: splash beats + companion auto-recall in
+    // water (owner-decided: recall to capsule, never seabed-walk).
+    if (this.swimming && !this.wasSwimming) {
+      this.spawnSplash(this.heroPos.x, WATER_LEVEL, this.heroPos.z,
+        18, 1 + Math.min(1.5, this.speed * 0.25));
+      this.wetUntil = this.elapsed + 4;
+      if (this.summonedId) this.opts.onCompanionAutoRecall?.();
+    }
+    if (!this.swimming && this.wasSwimming && this.mantleT <= 0
+      && !this.sailing) {
+      this.dripUntil = this.elapsed + 1.5;
+      this.wetUntil = this.elapsed + 4;
+    }
+    if (this.diving && !this.wasDiving) {
+      this.spawnSplash(this.heroPos.x, WATER_LEVEL, this.heroPos.z, 12, 0.9);
+    }
+    if (!this.diving && this.wasDiving && this.swimming) {
+      // Breach: head/shoulders burst + drips.
+      this.spawnSplash(this.heroPos.x, WATER_LEVEL, this.heroPos.z, 20, 1.3);
+      this.dripUntil = this.elapsed + 1.5;
+    }
+    this.wasSwimming = this.swimming;
+    this.wasDiving = this.diving;
+    // Capsule profile by state (v2.6): swim/sail collide too — no
+    // ghosting through trees/docks; mount/boat get real radii.
+    const profile: CapsuleProfile = this.sailing
+      ? (this.shipSpeedMul >= 1.9 ? 'boat-galleon'
+        : this.shipSpeedMul >= 1.5 ? 'boat-sailboat' : 'boat-raft')
+      : this.swimming ? 'swim'
+        : this.mountKind
+          ? (this.mountSpeedMul >= 2 ? 'mount-dragon' : 'mount')
+          : 'foot';
+    this.physics.setCapsuleProfile(profile);
 
     const sprintWanted = (this.sprintHeld || this.keys.has('shift'))
       && !this.crouchHeld && !this.exhausted && this.stamina > 0.02;
@@ -3321,8 +3619,16 @@ export class WorldEngine {
       this.mantleT -= dt;
       const t = clamp(1 - this.mantleT / this.mantleDur, 0, 1);
       const ease = t * t * (3 - 2 * t);
-      this.heroPos.lerpVectors(this.mantleFrom, this.mantleTo, ease);
-      this.heroPos.y += Math.sin(t * Math.PI) * 0.32;
+      const mx = this.mantleFrom.x
+        + (this.mantleTo.x - this.mantleFrom.x) * ease;
+      const mz = this.mantleFrom.z
+        + (this.mantleTo.z - this.mantleFrom.z) * ease;
+      // Mantle lerp commits through the wall like every writer;
+      // denial (ctx changed mid-mantle) cancels the mantle.
+      if (!this.commitHeroPos(mx, mz)) this.mantleT = 0;
+      this.heroPos.y = this.mantleFrom.y
+        + (this.mantleTo.y - this.mantleFrom.y) * ease
+        + Math.sin(t * Math.PI) * 0.32;
       this.heroStateStr = 'mantle';
       this.presentHero(dt, this.mantleTo.y);
       return;
@@ -3389,8 +3695,19 @@ export class WorldEngine {
       : this.crouchHeld && !this.mountKind && !this.sailing
         ? 2.25
         : 5.1 + this.sprintBlend * 3.3;
-    const maxSpeed = baseSpeed * slopeFactor
-      * (this.sailing ? this.shipSpeedMul * 1.6 : mountBoost);
+    // Wading slowdown: knee-deep water drags (plan §3.4).
+    const wadeFrac = !this.swimming && !this.sailing && !this.airborne
+      && groundHere < WATER_LEVEL && groundHere > WATER_LEVEL - 0.4
+      ? (WATER_LEVEL - groundHere) / 0.4 : 0;
+    const wadeMul = 1 - 0.45 * wadeFrac;
+    // Sailing speed caps per tier (plan §4.2.7): the old formula
+    // made a galleon ~27 m/s, a formula accident, not a boat.
+    const sailCap = this.shipSpeedMul >= 1.9 ? 8.5
+      : this.shipSpeedMul >= 1.5 ? 6.5 : 4.5;
+    const maxSpeed = this.sailing
+      ? Math.min(baseSpeed * slopeFactor * this.shipSpeedMul * 1.6,
+        sailCap)
+      : baseSpeed * slopeFactor * mountBoost * wadeMul;
 
     let moveX = 0; let moveZ = 0;
     if (this.dodgeTimer > 0) {
@@ -3471,11 +3788,25 @@ export class WorldEngine {
       moveZ += this.knockback.z * dt;
       this.knockback.multiplyScalar(Math.max(0, 1 - dt * 7));
     }
-    if (moveX !== 0 || moveZ !== 0) {
+    // Vertical displacement fed through the controller (jump/glide
+    // landing on low rocks/placements resolves; terrain is floor).
+    const dy = this.airborne
+      ? (this.gliding
+        ? Math.max(this.vy - 7 * dt, -1.7)
+        : this.vy - 17.5 * dt) * dt
+      : 0;
+    let yFed = false;
+    if (moveX !== 0 || moveZ !== 0 || dy !== 0) {
+      // Collision in EVERY medium (v2.6): swimming/sailing no
+      // longer ghost through trees, rocks, docks, placements.
       const resolved = this.physics.move(
-        this.heroPos, moveX, moveZ, !this.sailing && !this.swimming);
+        this.heroPos, moveX, moveZ, true, dy, dt);
       this.collisionHit = resolved.hit;
       if (resolved.hit) this.speed *= 0.72;
+      if (this.airborne) {
+        this.heroPos.y += resolved.y;
+        yFed = true;
+      }
       let nextX = clamp(this.heroPos.x + resolved.x, -WORLD_HALF, WORLD_HALF);
       let nextZ = clamp(this.heroPos.z + resolved.z, -WORLD_HALF, WORLD_HALF);
       // Steep-face block: momentum/knockback cannot walk up cliffs.
@@ -3495,23 +3826,50 @@ export class WorldEngine {
           }
         }
       }
-      const { seaChannel } = this.terrain.layout;
-      if (!this.seaGateOpen && nextX > seaChannel.x0
-        && this.heroPos.x < seaChannel.x1) {
-        this.heroPos.x = seaChannel.x0 - 6;
-        this.heroPos.z = nextZ;
-        this.heading = -Math.PI / 2;
-        this.speed = 0;
-        if (this.elapsed - this.lastSeaGateDeniedAt > 2.5) {
+      // Deep-water block without ship/swim (unchanged law).
+      if (this.shipSpeedMul <= 0 && !this.swimming
+        && this.terrain.heightAt(nextX, nextZ) <= WATER_LEVEL - 0.85) {
+        nextX = this.heroPos.x;
+        nextZ = this.heroPos.z;
+        this.speed *= 0.4;
+      }
+      // Territory wall (v2.6): per-frame commit, radial slide.
+      // Sea-channel denial keeps its specific toast; the old
+      // bounce teleported x=199 westbound for free — deleted.
+      const channelDenied = !this.territory.seaGateOpen
+        && nextX >= 205
+        && !canTravelTo(nextX, nextZ, this.territory);
+      const accepted = this.commitHeroPos(
+        nextX, nextZ, !(channelDenied && !this.territoryBypass));
+      // QA sea fixture bypasses the wall but must still surface
+      // the denial cue the fixture exists to verify.
+      if (channelDenied && this.territoryBypass
+        && this.elapsed - this.lastSeaGateDeniedAt > 2.5) {
+        this.lastSeaGateDeniedAt = this.elapsed;
+        this.opts.onSeaGateDenied?.();
+      }
+      if (!accepted) {
+        if (channelDenied
+          && this.elapsed - this.lastSeaGateDeniedAt > 2.5) {
           this.lastSeaGateDeniedAt = this.elapsed;
           this.opts.onSeaGateDenied?.();
         }
-      } else if (this.shipSpeedMul > 0 || this.swimming
-        || this.terrain.heightAt(nextX, nextZ) > WATER_LEVEL - 0.85) {
-        this.heroPos.x = nextX;
-        this.heroPos.z = nextZ;
-      } else {
-        this.speed *= 0.4;
+        // Head-on into the wall cancels dodge/slide/glide;
+        // tangential motion slides along it (feel preserved).
+        const d = Math.max(Math.hypot(this.heroPos.x, this.heroPos.z), 1e-4);
+        const radial = (moveX * this.heroPos.x
+          + moveZ * this.heroPos.z) / d;
+        const tangential = Math.abs(moveX * -this.heroPos.z
+          + moveZ * this.heroPos.x) / d;
+        if (radial > tangential) {
+          this.dodgeTimer = 0;
+          this.sliding = false;
+          if (this.gliding) {
+            this.gliding = false;
+            this.vy = Math.min(this.vy, 0);
+          }
+          this.speed *= 0.55;
+        }
       }
       const last = this.trail[this.trail.length - 1];
       if (!last || Math.hypot(this.heroPos.x - last.x, this.heroPos.z - last.z) > 0.4) {
@@ -3521,7 +3879,8 @@ export class WorldEngine {
     }
 
     const groundY = this.terrain.heightAt(this.heroPos.x, this.heroPos.z);
-    const wading = groundY < WATER_LEVEL && !this.swimming ? 0.3 : 0;
+    const wading = groundY < WATER_LEVEL && !this.swimming
+      ? 0.3 * clamp((WATER_LEVEL - groundY) / 0.4, 0, 1) : 0;
     const rideLift = this.sailing ? 0.85 : this.mountKind ? 1.05 : 0;
     const surfaceY = this.sailing
       ? WATER_LEVEL + Math.sin(this.elapsed * 1.6) * 0.08
@@ -3551,7 +3910,7 @@ export class WorldEngine {
       } else {
         this.vy -= 17.5 * dt;
       }
-      if (this.airborne) this.heroPos.y += this.vy * dt;
+      if (this.airborne && !yFed) this.heroPos.y += this.vy * dt;
       if (this.airborne && this.heroPos.y <= surfaceY + rideLift) {
         const drop = this.fallPeakY - (surfaceY + rideLift);
         const wasGliding = this.gliding;
@@ -3612,10 +3971,18 @@ export class WorldEngine {
       this.stamina = Math.min(1, this.stamina + dt * regen);
     }
 
+    // Tread water: idle swim is sculling/bobbing, never walk clip.
+    if (this.swimming && !this.diving && this.speed < 0.35) {
+      this.treadTimer += dt;
+    } else {
+      this.treadTimer = 0;
+    }
+    this.treading = this.treadTimer > 0.25;
     // Locomotion state (contract string).
     this.heroStateStr = this.dodgeTimer > 0 ? 'roll'
       : this.sliding ? 'slide'
-      : this.swimming ? (this.diving ? 'dive' : 'swim')
+      : this.swimming
+        ? (this.diving ? 'dive' : this.treading ? 'tread' : 'swim')
       : this.sailing ? 'sail'
       : this.gliding ? 'glide'
       : this.airborne ? (this.vy > 1.2 ? 'jump' : 'fall')
@@ -3654,8 +4021,17 @@ export class WorldEngine {
         this.drainStamina(0.05);
       }
     }
-    this.heroPos.x = nx;
-    this.heroPos.z = nz;
+    // Climb commits through the wall: contour strafe slides along
+    // it; climbing head-on out of territory detaches (audit S2).
+    const climbAccepted = this.commitHeroPos(nx, nz);
+    nx = this.heroPos.x;
+    nz = this.heroPos.z;
+    if (!climbAccepted && moveUp > 0.2) {
+      this.climbing = false;
+      this.airborne = true;
+      this.vy = 0;
+      this.fallPeakY = this.heroPos.y;
+    }
     const groundY = this.terrain.heightAt(nx, nz);
     this.heroPos.y = groundY + 0.12;
     this.speed = Math.hypot(moveUp, moveSide);
@@ -3722,19 +4098,40 @@ export class WorldEngine {
       + Math.sin(this.elapsed * 2) * 0.015;
     this.heroGroup.position.copy(this.heroPos);
     this.heroGroup.rotation.y = this.heading;
-    // Body pitch/scale sells states without dedicated clips (clip gap:
-    // KayKit hero ships no climb/roll/crouch/swim/glide clip; those
-    // names are whitelisted in loadAssets if a pack ever adds them).
+    // Swim look (v2.6): no CC0 human swim clip exists in-repo
+    // (KayKit hero ships none; Quaternius UAL is a different rig),
+    // so the stroke is procedural and honest: smoothed pitch/roll
+    // (critically damped, never assigned), stroke-cycle roll+bob,
+    // tread state, arm-swing overlay on the real upperarm bones.
+    // A retargeted clip, if a pack ever ships one, is whitelisted
+    // at load and replaces the fallback automatically.
     const state = this.heroStateStr;
-    this.heroGroup.rotation.x = state === 'roll'
-      ? (1 - this.dodgeTimer / 0.42) * Math.PI * 2
-      : state === 'climb' ? 0.62
+    if (this.swimming) {
+      const freq = this.treading ? 0.9
+        : 0.85 + Math.min(1.5, this.speed) * 0.28;
+      this.swimPhase += dt * Math.PI * 2 * freq;
+      const bobAmp = this.treading ? 0.06 : 0.04;
+      this.heroGroup.position.y += Math.sin(this.swimPhase) * bobAmp;
+    }
+    const pitchTarget = state === 'climb' ? 0.62
       : state === 'dive' ? 0.95
-      : state === 'swim' ? 0.5
+      : state === 'swim' ? 0.45 + Math.sin(this.swimPhase) * 0.06
+      : state === 'tread' ? 0.15
       : state === 'glide' ? 0.38
       : state === 'slide' ? -0.34
       : state === 'mantle' ? 0.3
       : this.airborne ? clamp(-this.vy * 0.012, -0.14, 0.2) : 0;
+    const rollTarget = state === 'swim'
+      ? Math.sin(this.swimPhase) * 0.08
+      : state === 'tread' ? Math.sin(this.swimPhase) * 0.03
+      : state === 'dive' ? Math.sin(this.swimPhase * 0.5) * 0.04
+      : 0;
+    const dampK = 1 - Math.exp(-dt * 6);
+    this.heroPitchSmooth += (pitchTarget - this.heroPitchSmooth) * dampK;
+    this.heroRollSmooth += (rollTarget - this.heroRollSmooth) * dampK;
+    this.heroGroup.rotation.x = state === 'roll'
+      ? (1 - this.dodgeTimer / 0.42) * Math.PI * 2
+      : this.heroPitchSmooth;
     const targetScaleY = state === 'crouch' ? 0.76
       : state === 'slide' ? 0.82 : state === 'climb' ? 0.95 : 1;
     this.heroScaleYSmooth += (targetScaleY - this.heroScaleYSmooth)
@@ -3746,19 +4143,21 @@ export class WorldEngine {
     const breath = this.speed < 0.4
       ? 1 + Math.sin(this.heroBreathPhase) * 0.012 : 1;
     this.heroGroup.scale.set(1, this.heroScaleYSmooth * breath, 1);
-    if (state === 'idle' || this.speed < 0.4) {
-      this.heroGroup.rotation.z =
-        Math.sin(this.heroBreathPhase * 0.5) * 0.008;
-    } else {
-      this.heroGroup.rotation.z = 0;
-    }
+    this.heroGroup.rotation.z = this.swimming
+      ? this.heroRollSmooth
+      : state === 'idle' || this.speed < 0.4
+        ? Math.sin(this.heroBreathPhase * 0.5) * 0.008
+        : 0;
     if (this.heroBlob) {
-      this.heroBlob.position.set(
-        this.heroPos.x, groundY + 0.05, this.heroPos.z);
+      // Swimming: soft ellipse ON the surface, not seabed shadow.
+      const blobY = this.swimming || this.sailing
+        ? WATER_LEVEL + 0.04 : groundY + 0.05;
+      this.heroBlob.position.set(this.heroPos.x, blobY, this.heroPos.z);
       const airH = clamp(this.heroPos.y - groundY, 0, 3);
-      this.heroBlob.scale.setScalar(1 - airH * 0.16);
+      this.heroBlob.scale.setScalar(this.swimming
+        ? 1.25 : 1 - airH * 0.16);
       (this.heroBlob.material as THREE.MeshBasicMaterial).opacity =
-        0.3 - airH * 0.07;
+        this.diving ? 0.12 : 0.3 - airH * 0.07;
     }
     if (this.heroGlbActive) {
       this.heroMixer?.update(dt);
@@ -3776,12 +4175,40 @@ export class WorldEngine {
         this.heroActions.run.timeScale = clamp(this.speed / 6.4, 0.75, 1.45);
       }
       if (this.heroActions.idle) this.heroActions.idle.timeScale = 1;
+      // Real swim/tread clips (if a pack ships them) stride-match.
+      if (this.heroActions.swim) {
+        this.heroActions.swim.timeScale =
+          clamp(this.speed / 2.7, 0.7, 1.5);
+      }
+      if (this.heroActions.tread) this.heroActions.tread.timeScale = 1;
+      // Procedural arm stroke overlay (only when no real swim
+      // clip): alternating upperarm swing synced to body roll,
+      // applied AFTER the mixer so it rides the walk/idle base.
+      if (this.swimming && !this.heroActions.swim
+        && this.heroArmL && this.heroArmR) {
+        const swing = this.treading ? 0.35 : 0.85;
+        this.heroArmL.rotation.x += Math.sin(this.swimPhase) * swing;
+        this.heroArmR.rotation.x += Math.sin(this.swimPhase + Math.PI)
+          * swing;
+        this.heroArmL.rotation.z += 0.25;
+        this.heroArmR.rotation.z -= 0.25;
+      }
+      // Wet sheen for a few seconds after leaving the water.
+      if (this.heroCapeMat) {
+        this.heroCapeMat.emissiveIntensity =
+          this.elapsed < this.wetUntil ? 0.85 : 0.5;
+      }
     } else {
       this.heroRig.animate(this.walkPhase, amp, bob);
     }
     if (this.ghost) {
-      const gx = this.heroPos.x + Math.sin(this.heading) * 3.4;
-      const gz = this.heroPos.z + Math.cos(this.heading) * 3.4;
+      let gx = this.heroPos.x + Math.sin(this.heading) * 3.4;
+      let gz = this.heroPos.z + Math.cos(this.heading) * 3.4;
+      if (!this.territoryBypass) {
+        const r = commitTerritory(
+          this.heroPos.x, this.heroPos.z, gx, gz, this.territory);
+        gx = r.x; gz = r.z;
+      }
       this.ghost.position.set(gx, this.terrain.heightAt(gx, gz), gz);
       this.ghost.rotation.y = this.heading;
     }
@@ -3791,8 +4218,10 @@ export class WorldEngine {
     const { base } = this.terrain.layout;
     const night = this.timeOfDay >= 0.8 || this.timeOfDay < 0.2;
     this.companions.forEach((c, i) => {
-      c.group.visible = c.spec.id === this.summonedId
-        || c.spec.state === 'work';
+      // Auto-recall in water: follow companion is in its capsule
+      // while the hero swims (React clears summonedId; belt here).
+      c.group.visible = (c.spec.id === this.summonedId
+        && !this.swimming) || c.spec.state === 'work';
       c.phase += dt * 3.2;
       // Companion brain v1: utility intent at 5Hz staggered.
       c.intentTimer -= dt;
@@ -3903,6 +4332,24 @@ export class WorldEngine {
             this.heroPos.z - c.group.position.z);
         }
       }
+      // Analytic obstacle circles + territory clamp (v2.6):
+      // companions slide around buildings/props and never stand
+      // beyond the ring wall.
+      {
+        const fixed = pushOutOfCircles(
+          c.group.position.x, c.group.position.z, 0.4,
+          this.physics.queryCircles(
+            c.group.position.x, c.group.position.z, 1.4));
+        c.group.position.x = fixed.x;
+        c.group.position.z = fixed.z;
+        if (!this.territoryBypass && c.spec.state === 'follow') {
+          const r = commitTerritory(
+            this.heroPos.x, this.heroPos.z,
+            c.group.position.x, c.group.position.z, this.territory);
+          c.group.position.x = r.x;
+          c.group.position.z = r.z;
+        }
+      }
       let diff = face - c.group.rotation.y;
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;
@@ -3961,6 +4408,7 @@ export class WorldEngine {
     // in glide/slide. User pitch/dist stay the base values.
     const stateCam: Record<string, [number, number]> = {
       climb: [0.76, 0.13], crouch: [0.88, 0.05], swim: [0.86, 0.04],
+      tread: [0.86, 0.04],
       dive: [0.8, 0.1], glide: [1.2, -0.05], slide: [1.08, 0.02],
       roll: [1.05, 0], mantle: [0.85, 0.06], sail: [1.15, 0],
     };
@@ -3980,7 +4428,11 @@ export class WorldEngine {
       this.heroPos.z + Math.cos(this.camYaw) * horiz + rightZ * 0.7,
     );
     const groundMin = this.terrain.heightAt(target.x, target.z) + 0.85;
-    target.y = Math.max(target.y, groundMin, WATER_LEVEL + 0.8);
+    // Camera commits underwater while diving (floor WATER-1.2,
+    // terrain clamp retained); surface swim keeps it above water.
+    const waterFloor = this.diving
+      ? WATER_LEVEL - 1.2 : WATER_LEVEL + 0.8;
+    target.y = Math.max(target.y, groundMin, waterFloor);
     // Basic camera collision: pull the camera in along the
     // hero->camera ray wherever terrain rises into the ray, so it
     // never buries itself in a hillside behind the hero.
@@ -4065,19 +4517,191 @@ export class WorldEngine {
     }
   }
 
+
+  // ---- Swim FX pools (v2.6): one InstancedMesh wake (<=64) + one
+  // Points pool (<=256) for splash/bubbles/drips. Code-driven
+  // radial foam rings; no new assets, two draw calls total.
+  private buildSwimFx(): void {
+    const ringGeo = new THREE.RingGeometry(0.72, 1, 24);
+    ringGeo.rotateX(-Math.PI / 2);
+    this.wakeMesh = new THREE.InstancedMesh(ringGeo,
+      new THREE.MeshBasicMaterial({
+        transparent: true, opacity: 0.55, depthWrite: false,
+        side: THREE.DoubleSide,
+      }), 64);
+    this.wakeMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.wakeMesh.frustumCulled = false;
+    const dummy = new THREE.Object3D();
+    dummy.scale.setScalar(0);
+    dummy.updateMatrix();
+    for (let i = 0; i < 64; i++) {
+      this.wakePool.push({ x: 0, z: 0, life: 0, max: 1 });
+      this.wakeMesh.setMatrixAt(i, dummy.matrix);
+      this.wakeMesh.setColorAt(i, new THREE.Color('#ffffff'));
+    }
+    this.scene.add(this.wakeMesh);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position',
+      new THREE.BufferAttribute(this.splashPos, 3));
+    geo.setAttribute('color',
+      new THREE.BufferAttribute(this.splashCol, 3));
+    this.splashPoints = new THREE.Points(geo,
+      new THREE.PointsMaterial({
+        size: 0.15, vertexColors: true, transparent: true,
+        opacity: 0.9, depthWrite: false, sizeAttenuation: true,
+      }));
+    this.splashPoints.frustumCulled = false;
+    this.scene.add(this.splashPoints);
+  }
+  private spawnSplash(
+    x: number, y: number, z: number, count: number, power: number,
+  ): void {
+    for (let n = 0; n < count; n++) {
+      const i = this.splashCursor;
+      this.splashCursor = (this.splashCursor + 1) % 256;
+      const a = Math.random() * Math.PI * 2;
+      const r = Math.random() * 0.45;
+      this.splashPos[i * 3] = x + Math.cos(a) * r;
+      this.splashPos[i * 3 + 1] = y + 0.05;
+      this.splashPos[i * 3 + 2] = z + Math.sin(a) * r;
+      this.splashVel[i * 3] = Math.cos(a) * (0.6 + Math.random()) * power;
+      this.splashVel[i * 3 + 1] = (1.4 + Math.random() * 1.8) * power;
+      this.splashVel[i * 3 + 2] = Math.sin(a) * (0.6 + Math.random()) * power;
+      this.splashLife[i] = 0.55 + Math.random() * 0.4;
+      this.splashCol[i * 3] = 0.92;
+      this.splashCol[i * 3 + 1] = 0.98;
+      this.splashCol[i * 3 + 2] = 1;
+    }
+  }
+  private spawnBubble(x: number, y: number, z: number): void {
+    const i = this.splashCursor;
+    this.splashCursor = (this.splashCursor + 1) % 256;
+    this.splashPos[i * 3] = x + (Math.random() - 0.5) * 0.5;
+    this.splashPos[i * 3 + 1] = y;
+    this.splashPos[i * 3 + 2] = z + (Math.random() - 0.5) * 0.5;
+    this.splashVel[i * 3] = 0;
+    this.splashVel[i * 3 + 1] = 0.75;
+    this.splashVel[i * 3 + 2] = 0;
+    this.splashLife[i] = 1.1;
+    this.splashCol[i * 3] = 0.65;
+    this.splashCol[i * 3 + 1] = 0.9;
+    this.splashCol[i * 3 + 2] = 1;
+  }
+  private updateSwimFx(dt: number): void {
+    // Wake foam spawn: swimming/sailing speed, wading ripples.
+    const ground = this.terrain.heightAt(this.heroPos.x, this.heroPos.z);
+    const wading = !this.swimming && !this.sailing && !this.airborne
+      && ground < WATER_LEVEL && ground > WATER_LEVEL - 0.4;
+    if (((this.swimming && !this.diving) || this.sailing)
+      && this.speed > 1) {
+      this.wakeAcc += dt * 8;
+    } else if (wading && this.speed > 1.2) {
+      this.wadeRippleAcc += dt;
+      if (this.wadeRippleAcc > 0.35) {
+        this.wadeRippleAcc = 0;
+        this.wakeAcc += 1;
+        this.spawnSplash(
+          this.heroPos.x, WATER_LEVEL, this.heroPos.z, 3, 0.45);
+      }
+    } else if (this.treading) {
+      this.wakeAcc += dt * 1.6;
+    }
+    while (this.wakeAcc >= 1) {
+      this.wakeAcc -= 1;
+      const w = this.wakePool[this.wakeCursor] as
+        { x: number; z: number; life: number; max: number };
+      this.wakeCursor = (this.wakeCursor + 1) % 64;
+      w.x = this.heroPos.x - Math.sin(this.heading) * 0.7;
+      w.z = this.heroPos.z - Math.cos(this.heading) * 0.7;
+      w.max = 1.2;
+      w.life = w.max;
+    }
+    if (this.wakeMesh) {
+      const dummy = new THREE.Object3D();
+      const col = new THREE.Color();
+      this.wakePool.forEach((w, i) => {
+        if (w.life > 0) w.life -= dt;
+        const k = w.life > 0 ? 1 - w.life / w.max : 1;
+        dummy.position.set(w.x, WATER_LEVEL + 0.04, w.z);
+        dummy.scale.setScalar(w.life > 0 ? 0.6 + k * 1.6 : 0);
+        dummy.rotation.set(0, 0, 0);
+        dummy.updateMatrix();
+        (this.wakeMesh as THREE.InstancedMesh)
+          .setMatrixAt(i, dummy.matrix);
+        // Foam white fading into water teal (per-instance colour).
+        col.set('#ffffff').lerp(
+          new THREE.Color('#1f7fa8'), k);
+        (this.wakeMesh as THREE.InstancedMesh).setColorAt(i, col);
+      });
+      this.wakeMesh.instanceMatrix.needsUpdate = true;
+      if (this.wakeMesh.instanceColor) {
+        this.wakeMesh.instanceColor.needsUpdate = true;
+      }
+    }
+    // Bubbles underwater, drips after exit.
+    if (this.diving) {
+      this.bubbleAcc += dt * 6;
+      while (this.bubbleAcc >= 1) {
+        this.bubbleAcc -= 1;
+        this.spawnBubble(
+          this.heroPos.x, this.heroPos.y + 0.9, this.heroPos.z);
+      }
+    }
+    if (this.elapsed < this.dripUntil && Math.random() < dt * 14) {
+      this.spawnSplash(
+        this.heroPos.x, this.heroPos.y + 0.7, this.heroPos.z, 1, 0.18);
+    }
+    // Integrate particle pool (gravity, surface kill for bubbles).
+    for (let i = 0; i < 256; i++) {
+      if ((this.splashLife[i] as number) <= 0) {
+        this.splashPos[i * 3 + 1] = -50;
+        continue;
+      }
+      this.splashLife[i] = (this.splashLife[i] as number) - dt;
+      const vy = this.splashVel[i * 3 + 1] as number;
+      if (vy < 1.2) this.splashVel[i * 3 + 1] = vy - 6.5 * dt;
+      this.splashPos[i * 3] = (this.splashPos[i * 3] as number)
+        + (this.splashVel[i * 3] as number) * dt;
+      this.splashPos[i * 3 + 1] = (this.splashPos[i * 3 + 1] as number)
+        + (this.splashVel[i * 3 + 1] as number) * dt;
+      this.splashPos[i * 3 + 2] = (this.splashPos[i * 3 + 2] as number)
+        + (this.splashVel[i * 3 + 2] as number) * dt;
+      if ((this.splashPos[i * 3 + 1] as number) > WATER_LEVEL + 0.02
+        && vy > 0 && vy < 1.2) {
+        this.splashLife[i] = 0; // bubble burst at surface
+      }
+    }
+    if (this.splashPoints) {
+      const geo = this.splashPoints.geometry;
+      (geo.attributes.position as THREE.BufferAttribute).needsUpdate = true;
+      (geo.attributes.color as THREE.BufferAttribute).needsUpdate = true;
+    }
+  }
+
   private updateProximity(): void {
+    // Defence in depth (v2.6): interact/enter only when hero AND
+    // the POI/district centre are occupiable under territory law,
+    // and never behind the splash.
+    const heroOk = !this.inputLocked
+      && this.verdictAt(this.heroPos.x, this.heroPos.z) !== 'denied';
     let district: string | null = null;
     let bestD = DISTRICT_ENTER_R;
-    for (const d of this.terrain.layout.districts) {
-      const dist = Math.hypot(this.heroPos.x - d.x, this.heroPos.z - d.z);
-      if (dist < bestD) { bestD = dist; district = d.id; }
+    if (heroOk) {
+      for (const d of this.terrain.layout.districts) {
+        if (this.verdictAt(d.x, d.z) === 'denied') continue;
+        const dist = Math.hypot(this.heroPos.x - d.x, this.heroPos.z - d.z);
+        if (dist < bestD) { bestD = dist; district = d.id; }
+      }
     }
     let poi: PoiSite | null = null;
     let bestP = Number.POSITIVE_INFINITY;
-    for (const p of this.terrain.layout.pois) {
-      const dist = Math.hypot(this.heroPos.x - p.x, this.heroPos.z - p.z);
-      if (dist < POI_STYLE[p.kind].interactR && dist < bestP) {
-        bestP = dist; poi = p;
+    if (heroOk) {
+      for (const p of this.terrain.layout.pois) {
+        if (this.verdictAt(p.x, p.z) === 'denied') continue;
+        const dist = Math.hypot(this.heroPos.x - p.x, this.heroPos.z - p.z);
+        if (dist < POI_STYLE[p.kind].interactR && dist < bestP) {
+          bestP = dist; poi = p;
+        }
       }
     }
     if (district !== this.nearDistrict) {
@@ -4151,6 +4775,7 @@ export class WorldEngine {
       ds.forgetting = this.forgettingIntensity.toFixed(2);
       ds.companionIntents = this.companionIntents();
       ds.summoned = this.summonedId ?? '';
+      ds.companionHp = String(Math.round(this.companionHp));
       ds.partnerFx = this.partnerFxKind;
       ds.ringsPassed = String(this.ringPassed);
       ds.pixelRatio = this.renderer.getPixelRatio().toFixed(2);
@@ -4159,6 +4784,11 @@ export class WorldEngine {
       ds.agents = String(this.agents.count);
       ds.physics = this.physics.ready ? 'rapier'
         : this.physics.failed ? 'fallback' : 'loading';
+      ds.territory = this.verdictAt(this.heroPos.x, this.heroPos.z);
+      ds.capsule = this.physics.capsuleProfile;
+      ds.physicsSubsteps = String(this.physics.lastSubsteps);
+      ds.obstacles = String(this.physics.obstacleCount);
+      ds.inputLocked = this.inputLocked ? '1' : '0';
       ds.airborne = this.airborne ? '1' : '0';
       ds.collisionHit = this.collisionHit ? '1' : '0';
       ds.speed = this.speed.toFixed(2);
@@ -4286,6 +4916,7 @@ export class WorldEngine {
         nearestEnemyDist: this.agents.nearestDist(
           this.heroPos.x, this.heroPos.z),
         enemies: this.agents.pings(),
+        territory: this.verdictAt(this.heroPos.x, this.heroPos.z),
       });
     }
   }

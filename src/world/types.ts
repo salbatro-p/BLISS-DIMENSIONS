@@ -114,9 +114,20 @@ export interface WorldStats {
   /** Distance (m) to nearest living enemy agent, -1 when none active. */
   nearestEnemyDist: number;
   enemies: { x: number; z: number; alert: number }[];
+  /** Territory verdict at hero position (v2.6 ring seal). */
+  territory?: 'legal' | 'exempt' | 'denied';
 }
 
+import type { TerritoryCtx } from '../lib/rings';
+export type { TerritoryCtx };
+
 export interface WorldCallbacks {
+  /** Territory wall denied a move/teleport (throttled by caller). */
+  onTerritoryDenied?: () => void;
+  /** Hero entered swim water: summoned companion auto-recalls. */
+  onCompanionAutoRecall?: () => void;
+  /** Companion fainted to capsule (v2.6 ethical failure). */
+  onCompanionFaint?: () => void;
   onEnterDistrict?: (districtId: string) => void;
   onExitDistrict?: (districtId: string) => void;
   /** Fired by interact() / E key while near a POI. */
@@ -180,6 +191,11 @@ export interface WorldOptions extends WorldCallbacks {
   manifestUrl?: string;
   /** Continue spawn (persisted player position/heading). */
   spawn?: { x: number; z: number; heading: number };
+  /** Territory law context, set BEFORE the first frame (v2.6). */
+  territory?: TerritoryCtx;
+  /** QA fixture only (worldtest sea/gate): bypass territory law.
+   *  Never set in production builds (testMode is compiled out). */
+  territoryBypass?: boolean;
   /** Settings: render quality tier + camera sensitivity multiplier. */
   quality?: 'auto' | 'performance' | 'quality';
   sensitivity?: number;

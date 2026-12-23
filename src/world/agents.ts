@@ -24,10 +24,18 @@ import { buildCreature, textSprite } from './primitives';
 import { cloneModel, loadModel, pickClip } from './assets';
 import type { AssetManifest } from './types';
 import {
+  pushOutOfCircles, type ObstacleCircle,
+} from './physics';
+import {
   chooseEnemyIntent, combineSteering, leashTarget, memoryStrength,
   steerArrive, steerFlee, steerPursuit, steerSeek, steerSeparation,
   steerWander, type EnemyIntent,
 } from '../lib/brain';
+import {
+  COMPANION_AUTO_COOLDOWN, HERO_MELEE_DMG, SHIELD_FAMILY,
+  companionAutoResult, finisherDamage, heroMeleeResult,
+} from '../lib/summonCombat';
+import type { CreatureJob } from '../lib/world';
 
 export type AgentKind =
   | 'brute' | 'stalker' | 'thief' | 'splitter' | 'shielded'
@@ -276,6 +284,8 @@ interface Agent {
   attackT: number; attackCooldown: number;
   knockX: number; knockZ: number;
   shieldBroken: boolean; hasSplit: boolean; stoleTile: boolean;
+  /** v2.6 summon combat: hero melee mark + shield pool/break window. */
+  markedUntil: number; shieldHp: number; breakWindowUntil: number;
   hidden: boolean; orbitDir: number; orbitT: number; lunging: number;
   bt: BehaviourTree; btTimer: number; lastTickAt: number;
   alertIcon: THREE.Sprite; iconKind: string;
@@ -331,6 +341,15 @@ export class EnemyAgents {
   private disposed = false;
   /** Hero velocity estimate for predictive pursuit (hound). */
   private heroVelX = 0; private heroVelZ = 0;
+  /** Analytic obstacle circles (v2.6): agents slide around trees/
+   *  buildings/props instead of walking through them. Queried via
+   *  callback so the spatial hash stays owned by WorldPhysics. */
+  private obstacleQuery: ((x: number, z: number, r: number)
+    => ObstacleCircle[]) | null = null;
+  setObstacleQuery(fn: (x: number, z: number, r: number)
+    => ObstacleCircle[]): void {
+    this.obstacleQuery = fn;
+  }
   private prevHeroX = 0; private prevHeroZ = 0;
 
   constructor(terrain: TerrainField, hooks: AgentHooks) {
@@ -404,6 +423,8 @@ export class EnemyAgents {
       staggerT: 0, attackPhase: 'none', attackT: 0, attackCooldown: 0,
       knockX: 0, knockZ: 0,
       shieldBroken: false, hasSplit: false, stoleTile: false,
+      markedUntil: 0, shieldHp: Math.round(maxHp * 0.4),
+      breakWindowUntil: 0,
       hidden: opts.role === 'ambush',
       orbitDir: this.nextId % 2 === 0 ? 1 : -1, orbitT: 0, lunging: 0,
       bt: null as unknown as BehaviourTree,
@@ -967,6 +988,17 @@ export class EnemyAgents {
       a.x = clamp(nx, -338, 338);
       a.z = clamp(nz, -338, 338);
     }
+    // Analytic circle collision vs buildings/props/trees (only
+    // near the hero — far agents are unobserved, skip the cost).
+    // Knockback is corrected by the same push-out: no shoving an
+    // enemy through a trunk.
+    if (this.obstacleQuery && distHero < 34) {
+      const agentR = a.kind === 'brute' || a.kind === 'horror'
+        ? 0.7 : 0.45;
+      const fixed = pushOutOfCircles(a.x, a.z, agentR,
+        this.obstacleQuery(a.x, a.z, agentR + 1));
+      a.x = fixed.x; a.z = fixed.z;
+    }
     a.vx = vx; a.vz = vz;
     const moveSpeed = Math.hypot(vx, vz);
     if (moveSpeed > 0.3 && a.mode !== 'attack' && a.kind !== 'mirror') {
@@ -1088,6 +1120,98 @@ export class EnemyAgents {
    * sing = slow field, scout/gather = mark (investigate the hero's
    * decoy point away from him). Returns affected count.
    */
+  /** Nearest living enemy info for scout report / strike targeting. */
+  nearestEnemy(x: number, z: number): {
+    kind: AgentKind; shield: string; hp: number; maxHp: number;
+    dist: number; marked: boolean; shieldBroken: boolean;
+    breakWindow: boolean;
+  } | null {
+    let best: Agent | null = null; let bestD = Infinity;
+    for (const a of this.agents) {
+      if (a.mode === 'dead') continue;
+      const d = Math.hypot(a.x - x, a.z - z);
+      if (d < bestD) { bestD = d; best = a; }
+    }
+    if (!best) return null;
+    return {
+      kind: best.kind, shield: SHIELD_FAMILY[best.kind],
+      hp: best.hp, maxHp: best.maxHp, dist: bestD,
+      marked: best.markedUntil > this.elapsed,
+      shieldBroken: best.shieldBroken,
+      breakWindow: best.breakWindowUntil > this.elapsed,
+    };
+  }
+
+  private killIfDead(a: Agent): boolean {
+    if (a.hp > 0) return false;
+    a.mode = 'dead'; a.deadT = 0;
+    a.alertIcon.visible = false;
+    a.hpBg.visible = false; a.hpFg.visible = false;
+    this.setAnim(a, 'death');
+    return true;
+  }
+
+  /**
+   * Companion production strike (v2.6): the decisive damage. Targets
+   * the marked enemy first, else nearest within 32. Can finish
+   * shielded enemies; breaks the shield pool -> free-switch window.
+   */
+  companionStrike(dmg: number, x: number, z: number): {
+    hit: boolean; killed: boolean; kind: AgentKind | null;
+    shieldBroke: boolean;
+  } {
+    let target: Agent | null = null; let bestD = 32;
+    for (const a of this.agents) {
+      if (a.mode === 'dead') continue;
+      const d = Math.hypot(a.x - x, a.z - z)
+        - (a.markedUntil > this.elapsed ? 100 : 0);
+      if (d < bestD) { bestD = d; target = a; }
+    }
+    if (!target) return { hit: false, killed: false, kind: null,
+      shieldBroke: false };
+    const a = target;
+    a.hp -= dmg;
+    a.flashT = 0.3;
+    a.staggerT = Math.max(a.staggerT, 0.8);
+    a.attackPhase = 'none';
+    let shieldBroke = false;
+    if (!a.shieldBroken) {
+      a.shieldHp -= dmg;
+      if (a.shieldHp <= 0) {
+        a.shieldBroken = true;
+        a.breakWindowUntil = this.elapsed + 6;
+        shieldBroke = true;
+      }
+    }
+    if (a.meter < 1) this.enterCombat(a);
+    a.lastKnownX = x; a.lastKnownZ = z; a.lastSeenAt = this.elapsed;
+    this.hooks.onEvent('stagger', a.x, a.z);
+    return { hit: true, killed: this.killIfDead(a), kind: a.kind,
+      shieldBroke };
+  }
+
+  private autoTimer = 0;
+  /** Companion auto-attack chip (never finishes shielded). */
+  companionAutoTick(dt: number, summoned: boolean,
+    x: number, z: number): boolean {
+    if (!summoned) { this.autoTimer = 0; return false; }
+    this.autoTimer -= dt;
+    if (this.autoTimer > 0) return false;
+    this.autoTimer = COMPANION_AUTO_COOLDOWN;
+    let target: Agent | null = null; let bestD = 18;
+    for (const a of this.agents) {
+      if (a.mode === 'dead' || a.meter < 1) continue;
+      const d = Math.hypot(a.x - x, a.z - z);
+      if (d < bestD) { bestD = d; target = a; }
+    }
+    if (!target) return false;
+    target.hp = companionAutoResult(target.hp, target.kind).hp;
+    target.flashT = 0.2;
+    target.staggerT = Math.max(target.staggerT, 0.35);
+    this.killIfDead(target);
+    return true;
+  }
+
   partnerSkillFx(
     job: string, x: number, z: number, radius = 16,
   ): number {
@@ -1097,6 +1221,16 @@ export class EnemyAgents {
       const d = Math.hypot(a.x - x, a.z - z);
       if (d > radius) continue;
       affected++;
+      // v2.6 finisher damage per job (decisive, counter-scaled).
+      a.hp -= finisherDamage(job as CreatureJob, a.kind);
+      a.flashT = 0.3;
+      a.staggerT = Math.max(a.staggerT, 0.7);
+      if (job === 'craft' && !a.shieldBroken) {
+        a.shieldBroken = true;
+        a.breakWindowUntil = this.elapsed + 6;
+      }
+      if (job === 'scout') a.markedUntil = this.elapsed + 8;
+      this.killIfDead(a);
       if (job === 'guard') {
         const inv = 1 / Math.max(d, 0.5);
         a.knockX += (a.x - x) * inv * 14;
@@ -1118,7 +1252,7 @@ export class EnemyAgents {
 
   hitArc(
     x: number, z: number, heading: number,
-    range = 2.7, arcRad = 1.9, dmg = 26,
+    range = 2.7, arcRad = 1.9, dmg = HERO_MELEE_DMG,
     opts: { dodgeThrough?: boolean } = {},
   ): number {
     let hits = 0;
@@ -1140,7 +1274,10 @@ export class EnemyAgents {
       }
       if (a.kind === 'shielded' && !a.shieldBroken) a.shieldBroken = true;
       hits++;
-      a.hp -= dmg;
+      // Hero melee = chip/stagger/mark; shielded floor at 1 HP —
+      // only a companion production strike finishes them (v2.6).
+      a.hp = heroMeleeResult(a.hp, a.kind, dmg).hp;
+      a.markedUntil = this.elapsed + 6;
       a.flashT = 0.22;
       a.knockX += Math.sin(heading) * 5.5;
       a.knockZ += Math.cos(heading) * 5.5;
