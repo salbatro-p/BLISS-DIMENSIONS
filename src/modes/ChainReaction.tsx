@@ -780,7 +780,7 @@ export function ChainReaction() {
             {' — '}{t(lang, 'chainTeachQ')}
           </p>
           <p className="input-hint">{lang === 'tr' ? rule?.whyTr : rule?.whyAr}</p>
-          <div className="prompt-tex"><Tex tex={rule?.instances[0]?.promptTex ?? ''} block /></div>
+          <div className="prompt-tex" dir="ltr"><Tex tex={rule?.instances[0]?.promptTex ?? ''} block /></div>
           <div className="cast-built" dir="ltr">
             {built.map((tile, i) => (
               <span key={i} className="cast-tile built"><Tex tex={tile} /></span>
@@ -884,7 +884,7 @@ export function ChainReaction() {
           <p className="prompt-text">
             {bossRule ? (lang === 'tr' ? bossRule.nameTr : bossRule.nameAr) : ''}
           </p>
-          <div className="prompt-tex"><Tex tex={bossInst?.promptTex ?? ''} block /></div>
+          <div className="prompt-tex" dir="ltr"><Tex tex={bossInst?.promptTex ?? ''} block /></div>
           <div className="cast-built" dir="ltr">
             {built.length
               ? built.map((tile, i) => <span key={i} className="cast-tile built"><Tex tex={tile} /></span>)
@@ -986,7 +986,7 @@ export function ChainReaction() {
         ) : (
           <div className="cast-panel" data-testid="rhythm-trap">
             <p className="prompt-text">{t(lang, 'chainRhythmTrap')}</p>
-            <div className="prompt-tex"><Tex tex={RHYTHM_TRAP.promptTex} block /></div>
+            <div className="prompt-tex" dir="ltr"><Tex tex={RHYTHM_TRAP.promptTex} block /></div>
             <div className="cast-built" dir="ltr">
               {built.map((tile, i) => (
                 <span key={i} className="cast-tile built"><Tex tex={tile} /></span>
@@ -1175,7 +1175,7 @@ export function ChainReaction() {
         {node.gate && !gateCleared ? (
           <div className="cast-panel" data-testid="gate-panel">
             <p className="prompt-text">{t(lang, 'chainGate')}</p>
-            <div className="prompt-tex"><Tex tex={nodeInst.promptTex} block /></div>
+            <div className="prompt-tex" dir="ltr"><Tex tex={nodeInst.promptTex} block /></div>
             <div className="cast-built" dir="ltr">
               {built.length
                 ? built.map((tile, i) => (

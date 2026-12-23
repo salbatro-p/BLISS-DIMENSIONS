@@ -18,17 +18,23 @@ import type { Rule } from '../lib/rules';
 export interface EncounterResult {
   success: boolean;
   ruleIds: string[];
+  /** Rules whose authored condition tile was actually produced. */
+  conditionRuleIds: string[];
 }
 
 type Phase = 'flash' | 'produce' | 'done';
 
 export function EncounterOverlay({ type, rules, progress, lang, firstEver,
-  onFinish }: {
+  extraFlashRounds = 0, flashRoundsOverride, onFinish }: {
   type: EncounterType;
   rules: Rule[];
   progress: Record<string, RuleProgress>;
   lang: Lang;
   firstEver: boolean;
+  /** Partner-skill (sing) bonus flash rounds; never the answer. */
+  extraFlashRounds?: number;
+  /** Tutorial guided production: exactly this many flash rounds. */
+  flashRoundsOverride?: number;
   onFinish: (result: EncounterResult) => void;
 }) {
   const tr = lang === 'tr';
@@ -37,7 +43,9 @@ export function EncounterOverlay({ type, rules, progress, lang, firstEver,
   const plan: FlashPlan = useMemo(
     () => buildFlashPlan(rule, ruleIndex, type, `${type.id}|${ruleIndex}`),
     [rule, ruleIndex, type]);
-  const rounds = flashRoundsFor(type, progress, rule.id, firstEver);
+  const rounds = flashRoundsOverride
+    ?? flashRoundsFor(type, progress, rule.id, firstEver)
+    + extraFlashRounds;
   const [phase, setPhase] = useState<Phase>('flash');
   const [flashStep, setFlashStep] = useState(0);
   const [assembled, setAssembled] = useState<string[]>(() =>
@@ -46,6 +54,7 @@ export function EncounterOverlay({ type, rules, progress, lang, firstEver,
   const [timeLeft, setTimeLeft] = useState(type.timerSec);
   const [won, setWon] = useState<boolean | null>(null);
   const finished = useRef(false);
+  const conditionMet = useRef<string[]>([]);
 
   // Reset per rule (storm shelter produces two in a row).
   useEffect(() => {
@@ -99,6 +108,10 @@ export function EncounterOverlay({ type, rules, progress, lang, firstEver,
 
   const finish = (success: boolean) => {
     if (finished.current) return;
+    if (success && plan.conditionTile
+      && !conditionMet.current.includes(rule.id)) {
+      conditionMet.current.push(rule.id);
+    }
     if (success && ruleIndex + 1 < rules.length) {
       setRuleIndex(ruleIndex + 1);
       setTimeLeft((s) => s + 25); // correct production feeds the fire
@@ -108,7 +121,10 @@ export function EncounterOverlay({ type, rules, progress, lang, firstEver,
     setWon(success);
     setPhase('done');
     window.setTimeout(() => {
-      onFinish({ success, ruleIds: rules.map((r) => r.id) });
+      onFinish({
+        success, ruleIds: rules.map((r) => r.id),
+        conditionRuleIds: conditionMet.current,
+      });
     }, 1600);
   };
 
@@ -129,7 +145,7 @@ export function EncounterOverlay({ type, rules, progress, lang, firstEver,
             💬 {tr ? type.demandTr : type.demandAr}
           </p>
         </div>
-        <span className="world-pill">{stakeText}</span>
+        <span className="world-pill"><bdi>{stakeText}</bdi></span>
       </header>
       <p className="encounter-rule">
         {tr ? rule.nameTr : rule.nameAr}
@@ -144,22 +160,24 @@ export function EncounterOverlay({ type, rules, progress, lang, firstEver,
       {phase === 'flash' && (
         <div className="encounter-flash" data-testid="encounter-flash">
           <p>{t(lang, 'encWatch')}</p>
-          {current && (
-            <div key={flashStep} className="encounter-flash-part"
-              data-testid="encounter-flash-part"
-              data-part-value={current.value}
-              data-part-index={current.partIndex}>
-              <Tex tex={current.value} block />
-              {current.kind === 'part' && (
-                <small>{current.partIndex + 1}/{plan.parts.length}</small>
-              )}
+          <div dir="ltr">
+            {current && (
+              <div key={flashStep} className="encounter-flash-part"
+                data-testid="encounter-flash-part"
+                data-part-value={current.value}
+                data-part-index={current.partIndex}>
+                <Tex tex={current.value} block />
+                {current.kind === 'part' && (
+                  <small>{current.partIndex + 1}/{plan.parts.length}</small>
+                )}
+              </div>
+            )}
+            <div className="encounter-dots">
+              {plan.parts.map((_, i) => (
+                <span key={i} className={
+                  current?.partIndex === i ? 'dot active' : 'dot'} />
+              ))}
             </div>
-          )}
-          <div className="encounter-dots">
-            {plan.parts.map((_, i) => (
-              <span key={i} className={
-                current?.partIndex === i ? 'dot active' : 'dot'} />
-            ))}
           </div>
         </div>
       )}

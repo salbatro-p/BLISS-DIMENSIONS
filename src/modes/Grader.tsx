@@ -92,8 +92,8 @@ export function Grader() {
         <span className="hud-score" data-testid="score">{score}</span>
       </div>
       <div className="problem-card" data-testid="problem-card">
-        <p className="prompt-text">{lang === 'tr' ? problem.promptTr : problem.promptAr}</p>
-        <div className="prompt-tex"><Tex tex={problem.promptTex} block /></div>
+        <p className="prompt-text"><MixedText text={lang === 'tr' ? problem.promptTr : problem.promptAr} /></p>
+        <div className="prompt-tex" dir="ltr"><Tex tex={problem.promptTex} block /></div>
         <p className="grader-instruction">{t(lang, 'findBugLine')}</p>
         <div className="trap-lines">
           {lines.map((line, i) => {

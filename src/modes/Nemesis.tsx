@@ -87,7 +87,7 @@ export function Nemesis() {
       {isReverse && correctChoice ? (
         <div className="problem-card">
           <p className="prompt-text">{t(lang, 'reverseCheck')}</p>
-          <div className="prompt-tex"><Tex tex={correctChoice.tex} block /></div>
+          <div className="prompt-tex" dir="ltr"><Tex tex={correctChoice.tex} block /></div>
           <div className="choices">
             {reverseOptions.map((p) => {
               const state =

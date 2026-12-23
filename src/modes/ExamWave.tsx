@@ -162,9 +162,11 @@ export function ExamWaveOverlay({ wave, lang, alreadyClaimed, onFinish }: {
           <p className="encounter-rule">
             {enemy.icon} {tr ? ENEMY_KINDS[enemy.kind].nameTr
               : ENEMY_KINDS[enemy.kind].nameAr}
-            {' · '}{t(lang, 'examEnemy')} {index + 1}/{wave.enemies.length}
-            {' · '}⭐×{enemy.difficulty}
-            {' · '}⏱️ {t(lang, 'examTimeLeft')} {timeLeft}s
+            {' · '}{t(lang, 'examEnemy')}{' '}
+            <bdi dir="ltr">{index + 1}/{wave.enemies.length}</bdi>
+            {' · '}<bdi dir="ltr">⭐×{enemy.difficulty}</bdi>
+            {' · '}⏱️ {t(lang, 'examTimeLeft')}{' '}
+            <bdi dir="ltr">{timeLeft}s</bdi>
           </p>
           <div className="world-progress">
             <div style={{

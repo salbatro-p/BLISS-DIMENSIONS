@@ -19,11 +19,13 @@ interface RadarProps {
   caption: string;
   zoom: number; onToggleZoom: () => void; onOpenMap: () => void;
   lang: 'tr' | 'ar';
+  /** Visible encounter sites (ring markers in world + dots here). */
+  sites?: { x: number; z: number; icon: string }[];
 }
 
 export function Radar(props: RadarProps): React.JSX.Element {
   const ref = useRef<HTMLCanvasElement>(null);
-  const { heroX, heroZ, heading, visited, waypoint, objective, zoom } = props;
+  const { heroX, heroZ, heading, visited, waypoint, objective, zoom, sites } = props;
   useEffect(() => {
     const canvas = ref.current;
     const ctx = canvas?.getContext('2d');
@@ -75,6 +77,19 @@ export function Radar(props: RadarProps): React.JSX.Element {
       ctx.fillStyle = '#fff';
       ctx.font = 'bold 11px sans-serif';
       ctx.fillText(seen ? String(r.n) : '?', x, y);
+    }
+    // Encounter sites: small icon dots, chosen not stumbled into.
+    if (sites) {
+      ctx.font = '11px sans-serif';
+      for (const site of sites) {
+        const [x, y] = rot(site.x, site.z);
+        if (x < 4 || y < 4 || x > S - 4 || y > S - 4) continue;
+        ctx.beginPath();
+        ctx.arc(x, y, 7, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(10,15,32,0.72)';
+        ctx.fill();
+        ctx.fillText(site.icon, x, y + 0.5);
+      }
     }
     // Main isle + Gate.
     const [mx, my] = rot(MAIN_ISLE.x, MAIN_ISLE.z);
@@ -132,7 +147,7 @@ export function Radar(props: RadarProps): React.JSX.Element {
     ctx.lineWidth = 1.5;
     ctx.stroke();
     ctx.restore();
-  }, [heroX, heroZ, heading, visited, waypoint, objective, zoom]);
+  }, [heroX, heroZ, heading, visited, waypoint, objective, zoom, sites]);
   return (
     <div className="world-radar" data-testid="world-radar">
       <button type="button" className="world-radar-btn"
@@ -204,6 +219,7 @@ interface FullMapProps {
   onWaypoint: (p: MapPoint | null) => void;
   onTravelRegion: (n: number) => void;
   onClose: () => void;
+  sites?: { x: number; z: number; icon: string }[];
 }
 
 /** Pause-style full map: tap = waypoint, unlocked regions travel. */
@@ -212,7 +228,8 @@ export function FullMap(props: FullMapProps): React.JSX.Element {
   const [view, setView] = useState({ scale: 1, ox: 0, oy: 0 });
   const dragRef = useRef<{ x: number; y: number; moved: number } | null>(null);
   const tr = props.lang === 'tr';
-  const maxUnlocked = Math.max(1, ...props.visited.map((n) => n + 1));
+  // Fast travel only to regions actually visited (v2.3 farm closure).
+  const visitedSet = new Set(props.visited);
   useEffect(() => {
     const canvas = ref.current;
     const ctx = canvas?.getContext('2d');
@@ -244,6 +261,12 @@ export function FullMap(props: FullMapProps): React.JSX.Element {
       ctx.font = `bold ${Math.max(11, S / 28)}px sans-serif`;
       ctx.fillText(seen ? String(r.n) : '?', px(r.x), pz(r.z));
     }
+    if (props.sites) {
+      ctx.font = `${S / 34}px sans-serif`;
+      for (const site of props.sites) {
+        ctx.fillText(site.icon, px(site.x), pz(site.z));
+      }
+    }
     ctx.font = `${S / 22}px sans-serif`;
     ctx.fillText('🏠', px(MAIN_ISLE.x), pz(MAIN_ISLE.z));
     ctx.fillText('⛩️', px(GATE_SITE.x), pz(GATE_SITE.z));
@@ -272,7 +295,7 @@ export function FullMap(props: FullMapProps): React.JSX.Element {
     ctx.closePath(); ctx.fill();
     ctx.restore();
   }, [props.heroX, props.heroZ, props.heading, props.visited,
-    props.waypoint, tr, view]);
+    props.waypoint, props.sites, tr, view]);
   const onTap = (e: React.MouseEvent<HTMLCanvasElement>) => {
     if ((dragRef.current?.moved ?? 0) > 6) return; // was a pan
     const rect = e.currentTarget.getBoundingClientRect();
@@ -321,6 +344,7 @@ export function FullMap(props: FullMapProps): React.JSX.Element {
         <span>⛩️ GATE</span>
         <span>📍 {tr ? 'İşaret' : 'العلامة'}</span>
         <span>❓ {tr ? 'Keşfedilmedi' : 'غير مكتشفة'}</span>
+        <span>🏴‍☠️ {tr ? 'Olay yerleri' : 'أماكن الأحداث'}</span>
         <span data-testid="fullmap-surveyed">
           🧭 {tr ? 'Keşfedilen' : 'المكتشفة'}: {props.visited.length}/15
         </span>
@@ -338,10 +362,10 @@ export function FullMap(props: FullMapProps): React.JSX.Element {
         {REGIONS.map((r) => (
           <button key={r.id} type="button"
             data-testid={`fullmap-travel-${r.n}`}
-            disabled={r.n > maxUnlocked}
+            disabled={!visitedSet.has(r.n)}
             title={tr ? r.nameTr : r.nameAr}
             onClick={() => props.onTravelRegion(r.n)}>
-            {r.n <= maxUnlocked ? r.n : '🔒'}
+            {visitedSet.has(r.n) ? r.n : '🔒'}
           </button>
         ))}
         <button type="button" data-testid="fullmap-clear-waypoint"
