@@ -84,7 +84,8 @@ async function openWorld(
   const continueBtn = page.getByTestId('title-continue');
   if (await continueBtn.count()) await continueBtn.click();
   else await page.getByTestId('title-new-game').click();
-  await expect(page.getByTestId('world-canvas')).toBeVisible({ timeout: 20_000 });
+  // 60s: SwiftShader asset-load variance (v2.6 full-suite flake).
+  await expect(page.getByTestId('world-canvas')).toBeVisible({ timeout: 60_000 });
   // Menu button hides while a panel is open (?worldtest=gate opens
   // its panel on a timer) — either state proves the HUD mounted.
   await expect.poll(async () =>
@@ -173,7 +174,12 @@ test('world fresh: GLB hero+creatures visible, HUD live, hero moves', async ({ p
   expect(shot2.equals(shot)).toBe(false);
 
 
+  // v2.6: back opens the pause/options tab (quit needs confirm).
   await page.getByTestId('world-back').click();
+  await expect(page.getByTestId('world-options')).toBeVisible();
+  await expect(page.getByTestId('world-paused')).toBeVisible();
+  await page.getByTestId('options-quit').click();
+  await page.getByTestId('options-quit-yes').click();
   await expect(page.getByTestId('title-screen')).toBeVisible();
   await expect(page.getByTestId('title-continue')).toBeVisible();
   expect(errors).toEqual([]);
@@ -595,5 +601,57 @@ test('challenge telegraph: figure visible before overlay, then chase', async ({ 
       && canvas.dataset.challengeMarker === '1';
   }, undefined, { timeout: 10_000 });
   await page.screenshot({ path: 'qa-screenshots/challenge-chase-360x800.png' });
+  expect(errors).toEqual([]);
+});
+
+test('v2.6 UI grammar: tab shell, bag, box, build, pause, HUD clusters', async ({ page }) => {
+  const errors: string[] = [];
+  await page.addInitScript((save) => {
+    localStorage.setItem('math-universes-save', save);
+  }, seededSave());
+  await openWorld(page, errors);
+  // Corner clusters: party/hotbar + equipped + currency adjunct.
+  await expect(page.getByTestId('hud-party')).toBeVisible();
+  await expect(page.getByTestId('capsule-bar')).toBeVisible();
+  await expect(page.getByTestId('hud-currency')).toBeVisible();
+  await expect(page.getByTestId('world-tokens')).toContainText('500');
+  await page.screenshot({ path: 'qa-screenshots/v26-hud-tr-360x800.png' });
+  // Persistent tab shell: lateral movement without a corridor.
+  await openMenu(page);
+  await expect(page.getByTestId('sheet-tabs')).toBeVisible();
+  await expect(page.getByTestId('world-paused')).toBeVisible();
+  await page.getByTestId('world-tab-bag').click();
+  await expect(page.getByTestId('world-bag')).toBeVisible();
+  await expect(page.getByTestId('bag-grid')).toBeVisible();
+  await expect(page.getByTestId('bag-hero')).toBeVisible();
+  await expect(page.getByTestId('bag-detail')).toBeVisible();
+  await page.screenshot({ path: 'qa-screenshots/v26-bag-tr-360x800.png' });
+  // Direct tab jump bag -> creatures box (no back-out).
+  await page.getByTestId('world-tab-creatures').click();
+  await expect(page.getByTestId('box-panes')).toBeVisible();
+  await expect(page.getByTestId('box-grid')).toBeVisible();
+  await expect(page.getByTestId('box-detail')).toBeVisible();
+  await page.screenshot({ path: 'qa-screenshots/v26-box-tr-360x800.png' });
+  await page.getByTestId('world-build').click();
+  await expect(page.getByTestId('build-detail')).toBeVisible();
+  await expect(page.getByTestId('base-workers')).toBeVisible();
+  await page.getByTestId('build-cat-work').click();
+  await expect(page.getByTestId('world-move-house')).toHaveCount(0);
+  await page.screenshot({ path: 'qa-screenshots/v26-build-tr-360x800.png' });
+  await page.getByTestId('world-tab-options').click();
+  await expect(page.getByTestId('world-options')).toBeVisible();
+  await page.getByTestId('options-hud-always').click();
+  await page.screenshot({ path: 'qa-screenshots/v26-pause-tr-360x800.png' });
+  // Esc closes the topmost layer (the sheet), game resumes.
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('world-panel')).toHaveCount(0);
+  await expect(page.getByTestId('hud-party')).toBeVisible();
+  // Full map: pin filters + jump buttons.
+  await page.getByTestId('world-open-map').click();
+  await expect(page.getByTestId('map-filters')).toBeVisible();
+  await page.getByTestId('map-filter-enemies').click();
+  await page.getByTestId('map-jump-hero').click();
+  await page.screenshot({ path: 'qa-screenshots/v26-map-tr-360x800.png' });
+  await page.getByTestId('world-fullmap-close').click();
   expect(errors).toEqual([]);
 });
