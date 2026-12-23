@@ -87,7 +87,7 @@ describe('save safety: backup + quarantine (REVIEW §16)', () => {
     const migrated = migratePersisted(JSON.parse(saveJson()).state);
     expect(migrated?.settings).toEqual({
       quality: 'auto', soundOn: true, volume: 0.8, sensitivity: 1,
-      minimapHeadingUp: true,
+      minimapHeadingUp: true, hudMode: 'auto',
     });
     expect(migrated?.player.started).toBe(false);
     expect(migrated?.player.x).toBe(0);
@@ -115,7 +115,7 @@ describe('settings / player / new game in store', () => {
   it('newGame/resetSave keep language+settings, clear progress', () => {
     useGame.setState({
       lang: 'ar', answered: 99,
-      settings: { quality: 'performance', soundOn: false, volume: 0.3, sensitivity: 1.6, minimapHeadingUp: false },
+      settings: { quality: 'performance', soundOn: false, volume: 0.3, sensitivity: 1.6, minimapHeadingUp: false, hudMode: 'always' },
     });
     useGame.getState().newGame();
     let s = useGame.getState();
@@ -184,5 +184,78 @@ describe('save safety v2.5: staged + checksum + mirror', () => {
     });
     clearSaveSlots(storage, NAME);
     expect(storage.data.size).toBe(0);
+  });
+});
+
+describe('ring seal save law v2.6 (grandfather once + bounds)', () => {
+  function preSeal(patch: Record<string, unknown>) {
+    const world = { ...freshWorld(), ...patch } as
+      Record<string, unknown>;
+    delete world.ringsMigrated;
+    return migratePersisted({
+      version: 4, lang: 'ar', xp: 0, elo: 1000, bestStreak: 0,
+      answered: 0, correctCount: 0, nemesis: {}, mastery: {},
+      bossesDefeated: [], misconceptions: {}, dailyBest: 0,
+      dailyLastDate: '', dailyLastScore: 0,
+      chain: FRESH_CHAIN, world,
+    })!;
+  }
+  it('grandfathers visited floor once, then marks migrated', () => {
+    const w = freshWorld();
+    const migrated = preSeal({
+      ringsPassed: 0,
+      continent: {
+        ...w.continent, visitedRegions: [8, 7],
+      },
+    });
+    expect(migrated.world.ringsPassed).toBe(6);
+    expect(migrated.world.ringsMigrated).toBe(true);
+    // Second migration never re-derives: visited later = no land.
+    const again = migratePersisted({
+      ...migrated,
+      world: {
+        ...migrated.world,
+        continent: {
+          ...migrated.world.continent,
+          visitedRegions: [8, 7, 9, 10, 11],
+        },
+      },
+    })!;
+    expect(again.world.ringsPassed).toBe(6);
+  });
+  it('duplicate/out-of-range visited never inflate; schema dedupes', () => {
+    const w = freshWorld();
+    const migrated = preSeal({
+      ringsPassed: 0,
+      continent: {
+        ...w.continent,
+        visitedRegions: [8, 8, 99, -1],
+        visitedPlaces: ['island', 'island', 'moon'],
+      },
+    });
+    expect(migrated.world.ringsPassed).toBe(0);
+    expect(migrated.world.continent.visitedRegions).toEqual([8]);
+    expect(migrated.world.continent.visitedPlaces).toEqual(['island']);
+  });
+  it('schema bounds: player/waypoint/ringsPassed clamped', () => {
+    const w = freshWorld();
+    const migrated = migratePersisted({
+      version: 4, lang: 'ar', xp: 0, elo: 1000, bestStreak: 0,
+      answered: 0, correctCount: 0, nemesis: {}, mastery: {},
+      bossesDefeated: [], misconceptions: {}, dailyBest: 0,
+      dailyLastDate: '', dailyLastScore: 0,
+      chain: FRESH_CHAIN,
+      world: {
+        ...w, ringsPassed: 999, ringsMigrated: true,
+        continent: {
+          ...w.continent, waypoint: { x: 9999, z: -9999 },
+        },
+      },
+      player: { x: 9999, z: -9999, heading: 0 },
+    })!;
+    expect(migrated.world.ringsPassed).toBeLessThanOrEqual(112);
+    expect(Math.abs(migrated.world.continent.waypoint!.x)).toBeLessThanOrEqual(340);
+    expect(Math.abs(migrated.player.x)).toBeLessThanOrEqual(340);
+    expect(Math.abs(migrated.player.z)).toBeLessThanOrEqual(340);
   });
 });

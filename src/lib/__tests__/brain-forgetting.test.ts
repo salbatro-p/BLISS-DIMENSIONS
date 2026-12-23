@@ -380,7 +380,7 @@ describe('Palworld-grade companion slice + summon law', () => {
     const base = {
       activeId: 'wild-blob', charge: 0, shieldNext: false,
       extraFlashNext: false, bond: 0, team: ['wild-blob'],
-      summonedId: null, introduced: [],
+      summonedId: null, introduced: [], faintedId: null,
     };
     expect(base.summonedId).toBeNull();
     expect(canSummon(base)).toBe(false);

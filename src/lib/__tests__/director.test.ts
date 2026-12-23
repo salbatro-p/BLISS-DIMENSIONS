@@ -247,3 +247,34 @@ describe('companions', () => {
     expect(companionEncounterHelp(null).intercepts).toBe(false);
   });
 });
+
+describe('territory legality v2.6 (sites + checkpoints)', () => {
+  const ctx0 = {
+    passed: 0, hasShip: false, seaGateOpen: false, gateEarned: false,
+  };
+  it('locked sites never trigger from inside the ring', async () => {
+    const { canTravelTo } = await import('../rings');
+    const sites = encounterSites();
+    const locked = sites.filter(
+      (s) => !canTravelTo(s.x, s.z, ctx0));
+    expect(locked.length).toBeGreaterThan(0);
+    for (const site of locked.slice(0, 6)) {
+      // Stand 8m from centre (inside 11m trigger radius).
+      const r = siteTrigger(freshDirector(1), sites,
+        site.x - 8, site.z, [], freshLedger(), 10_000_000,
+        (s) => canTravelTo(s.x, s.z, ctx0));
+      expect(r.site?.id).not.toBe(site.id);
+    }
+  });
+  it('challenge checkpoints all legal heading out of the ring', async () => {
+    const { canTravelTo } = await import('../rings');
+    for (const kind of ['race-checkpoints', 'bandit-chase',
+      'predator-escape', 'gather-fishing'] as const) {
+      const plan = planChallenge(kind, -28, -28,
+        Math.atan2(-1, -1), 3, 'wall', ctx0);
+      for (const cp of plan.checkpoints) {
+        expect(canTravelTo(cp.x, cp.z, ctx0)).toBe(true);
+      }
+    }
+  });
+});

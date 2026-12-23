@@ -6,7 +6,7 @@ import {
   draftOptions, freshMissions, freshRuleProgress, isMastered,
   masteryFraction, missionProgress, nextChainNode, orbitAngle, orbitBall, orbitComboMult,
   orbitHit, orbitTolerance, planWave, pursuerStep, recordCast, rng,
-  swipeDirection, teachQuestion, unlockedEvolutions, waveType,
+  swipeDirection, campfireRule, unlockedEvolutions, waveType,
   type RuleProgress,
 } from '../chain';
 import { PersistedSchema } from '../store';
@@ -169,11 +169,10 @@ describe('scoring, draft, evolutions, boss, teach, districts', () => {
       expect(['structure', 'integral']).toContain(rule?.family);
     }
   });
-  it('teach question has the correct why among 3 options', () => {
-    const q = teachQuestion({ sin: mastered() }, rng(11));
-    expect(q.optionRuleIds).toHaveLength(3);
-    expect(q.optionRuleIds).toContain(q.ruleId);
-    expect(new Set(q.optionRuleIds).size).toBe(3);
+  it('campfire picks a known rule for why + production (no MCQ)', () => {
+    const q = campfireRule({ sin: mastered() }, rng(11));
+    expect(q.ruleId).toBe('sin');
+    expect(q).not.toHaveProperty('optionRuleIds');
   });
   it('district gate opens after every rule cast correctly once', () => {
     const before = districtMastery('power-plains', {});
