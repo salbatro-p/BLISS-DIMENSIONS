@@ -23,18 +23,23 @@ import {
 } from './economy';
 import { districtStates } from './world';
 import { heroXp } from './power';
+import {
+  advanceTutorial, ensureTutorial, skipTutorial,
+} from './tutorial';
+import { chargePartner, spendPartnerSkill } from './companions';
 
-export type Screen = 'home' | 'storm' | 'boss' | 'grader' | 'nemesis' | 'ironman' | 'daily' | 'chain' | 'world';
+export type Screen = 'title' | 'home' | 'storm' | 'boss' | 'grader' | 'nemesis' | 'ironman' | 'daily' | 'chain' | 'world';
 
-const Sm2Schema = z.strictObject({
+const Sm2Schema = z.object({
   repetitions: z.number().int().nonnegative(),
   easiness: z.number().min(1.3),
   intervalDays: z.number().nonnegative(),
   dueAt: z.number(),
 });
 
-/** Persisted shape, versioned + validated. Corrupt/unknown data resets. */
-const RuleProgressSchema = z.strictObject({
+/** Persisted shape, versioned + validated. Unknown fields are
+ * stripped (tolerant); corrupt known fields fall to backup recovery. */
+const RuleProgressSchema = z.object({
   scaffold: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]),
   correctSessions: z.array(z.string()),
   dueAt: z.number(),
@@ -47,7 +52,7 @@ const RuleProgressSchema = z.strictObject({
   condition: z.boolean().default(false),
   bestMs: z.number().nonnegative().default(0),
 });
-const ChainSchema = z.strictObject({
+const ChainSchema = z.object({
   rules: z.record(z.string(), RuleProgressSchema),
   insight: z.number().int().nonnegative(),
   bestWave: z.number().int().nonnegative(),
@@ -57,7 +62,7 @@ const ChainSchema = z.strictObject({
   chainIndex: z.number().int().nonnegative(),
   decorations: z.array(z.string()).default([]),
   chainBest: z.number().int().nonnegative(),
-  missions: z.strictObject({
+  missions: z.object({
     date: z.string(),
     collected: z.number().int().nonnegative(),
     casts: z.number().int().nonnegative(),
@@ -73,12 +78,12 @@ export const FRESH_CHAIN: ChainState = {
 };
 
 const nnInt = z.number().int().nonnegative();
-const WorldSchema = z.strictObject({
-  materials: z.strictObject({
+const WorldSchema = z.object({
+  materials: z.object({
     ember: nnInt, pearl: nnInt, crystal: nnInt, iron: nnInt,
     rune: nnInt, amber: nnInt, star: nnInt,
   }),
-  creatures: z.record(z.string(), z.strictObject({
+  creatures: z.record(z.string(), z.object({
     speciesId: z.string(),
     capturedAt: z.number(),
     stage: z.union([z.literal(1), z.literal(2), z.literal(3)]),
@@ -88,16 +93,16 @@ const WorldSchema = z.strictObject({
   hybrids: z.array(z.string()),
   buildings: z.partialRecord(
     z.enum(['campfire', 'station', 'house', 'museum', 'gate']),
-    z.strictObject({
+    z.object({
       level: z.number().int().min(1).max(3),
       builtAt: z.number(),
-      placement: z.strictObject({
+      placement: z.object({
         x: z.number().int(), z: z.number().int(),
         rot: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]),
       }).nullable(),
     }),
   ),
-  fsrs: z.record(z.string(), z.strictObject({
+  fsrs: z.record(z.string(), z.object({
     stability: z.number().nonnegative(),
     difficulty: z.number().nonnegative(),
     reps: nnInt, lapses: nnInt,
@@ -106,9 +111,9 @@ const WorldSchema = z.strictObject({
     lastReviewAt: z.number().nullable(),
     dueAt: z.number(),
   })),
-  quests: z.strictObject({
+  quests: z.object({
     date: z.string(),
-    list: z.array(z.strictObject({
+    list: z.array(z.object({
       id: z.string(), date: z.string(),
       kind: z.enum(['produce', 'expedition', 'review-due', 'near-miss', 'condition']),
       family: z.enum(['power', 'trig', 'explog', 'structure', 'limit', 'integral']).nullable(),
@@ -121,10 +126,10 @@ const WorldSchema = z.strictObject({
       claimed: z.boolean(), cliffhanger: z.string().nullable(),
     })),
   }),
-  story: z.strictObject({ unlockedChapters: z.array(z.string()) }),
+  story: z.object({ unlockedChapters: z.array(z.string()) }),
   productionCount: nnInt,
   lastProductionDate: z.string(),
-  encounters: z.strictObject({
+  encounters: z.object({
     stolenInsight: nnInt,
     stolenTokens: nnInt.default(0),
     stolenMaterials: z.partialRecord(
@@ -136,7 +141,7 @@ const WorldSchema = z.strictObject({
     stolenInsight: 0, stolenTokens: 0, stolenMaterials: {},
     completed: {}, lastAt: {},
   }),
-  economy: z.strictObject({
+  economy: z.object({
     tokens: nnInt,
     owned: z.array(z.string()),
     mountId: z.string().nullable(),
@@ -147,25 +152,41 @@ const WorldSchema = z.strictObject({
   }),
   // v2.1 far continent + POI claims. Defaulted so every pre-v2.1 v4
   // save parses unchanged (migration-safe, no version bump needed).
-  continent: z.strictObject({
+  continent: z.object({
     claimedWaves: z.array(z.string()),
     claimedPois: z.array(z.string()),
     blackStones: nnInt.default(0),
     finalWarWon: z.boolean().default(false),
     gateOpen: z.boolean().default(false),
     visitedRegions: z.array(nnInt).default([]),
-    waypoint: z.strictObject({ x: z.number(), z: z.number() })
+    visitedPlaces: z.array(z.string()).default([]),
+    waypoint: z.object({ x: z.number(), z: z.number() })
       .nullable().default(null),
   }).default({
     claimedWaves: [], claimedPois: [],
     blackStones: 0, finalWarWon: false, gateOpen: false,
-    visitedRegions: [], waypoint: null,
+    visitedRegions: [], visitedPlaces: [], waypoint: null,
   }),
+  tutorial: z.object({
+    status: z.enum(['not-started', 'active', 'done', 'skipped']),
+    step: z.enum(['move', 'look-gate', 'companion', 'produce', 'bond',
+      'campfire', 'ambush', 'map', 'wishlist', 'mayor', 'release']),
+    guideId: z.string().nullable(),
+  }).default({ status: 'not-started', step: 'move', guideId: null }),
+  partner: z.object({
+    activeId: z.string().nullable(),
+    charge: nnInt,
+    shieldNext: z.boolean().default(false),
+    extraFlashNext: z.boolean().default(false),
+  }).default({
+    activeId: null, charge: 0, shieldNext: false, extraFlashNext: false,
+  }),
+  wishlist: z.array(z.string()).default([]),
 });
 export type { WorldState };
 
 /** v2 persisted shape (pre-Chain-Reaction), accepted for migration. */
-const PersistedV2Schema = z.strictObject({
+const PersistedV2Schema = z.object({
   version: z.literal(2),
   lang: z.enum(['tr', 'ar']),
   xp: z.number().nonnegative(),
@@ -174,7 +195,7 @@ const PersistedV2Schema = z.strictObject({
   answered: z.number().int().nonnegative(),
   correctCount: z.number().int().nonnegative(),
   nemesis: z.record(z.string(), Sm2Schema),
-  mastery: z.record(z.string(), z.strictObject({
+  mastery: z.record(z.string(), z.object({
     seen: z.number().int().nonnegative(),
     correct: z.number().int().nonnegative(),
   })),
@@ -185,7 +206,7 @@ const PersistedV2Schema = z.strictObject({
   dailyLastScore: z.number().int().nonnegative(),
 });
 
-export const PersistedV3Schema = z.strictObject({
+export const PersistedV3Schema = z.object({
   version: z.literal(3),
   lang: z.enum(['tr', 'ar']),
   xp: z.number().nonnegative(),
@@ -194,7 +215,7 @@ export const PersistedV3Schema = z.strictObject({
   answered: z.number().int().nonnegative(),
   correctCount: z.number().int().nonnegative(),
   nemesis: z.record(z.string(), Sm2Schema),
-  mastery: z.record(z.string(), z.strictObject({
+  mastery: z.record(z.string(), z.object({
     seen: z.number().int().nonnegative(),
     correct: z.number().int().nonnegative(),
   })),
@@ -207,6 +228,36 @@ export const PersistedV3Schema = z.strictObject({
 });
 export type PersistedV3 = z.infer<typeof PersistedV3Schema>;
 
+/** Player settings (v2.3 title screen). Defaulted so pre-v2.3 v4
+ * saves parse unchanged. Language lives in `lang` above. */
+export const SettingsSchema = z.object({
+  quality: z.enum(['auto', 'performance', 'quality']).default('auto'),
+  soundOn: z.boolean().default(true),
+  volume: z.number().min(0).max(1).default(0.8),
+  /** Camera-drag sensitivity multiplier. */
+  sensitivity: z.number().min(0.4).max(2.5).default(1),
+});
+export type Settings = z.infer<typeof SettingsSchema>;
+export const DEFAULT_SETTINGS: Settings = {
+  quality: 'auto', soundOn: true, volume: 0.8, sensitivity: 1,
+};
+
+/** Where Continue resumes: hero position/heading + last screen. */
+export const PlayerSchema = z.object({
+  x: z.number().default(0),
+  z: z.number().default(9),
+  heading: z.number().default(Math.PI),
+  /** A game was started (New Game / Continue) at least once. */
+  started: z.boolean().default(false),
+  lastScreen: z.string().default('title'),
+  updatedAt: z.number().default(0),
+});
+export type PlayerState = z.infer<typeof PlayerSchema>;
+export const SPAWN: PlayerState = {
+  x: 0, z: 9, heading: Math.PI, started: false,
+  lastScreen: 'title', updatedAt: 0,
+};
+
 /** v4: v3 + survival-world state (creatures/base/quests/FSRS).
  * XP audit (v2.1): `xp` below is a LEGACY activity counter. It was
  * never spendable, but it used to drive the displayed level and shop
@@ -214,7 +265,7 @@ export type PersistedV3 = z.infer<typeof PersistedV3Schema>;
  * mastery (power.heroXp) and every display/gate reads that. The field
  * stays in the save (still incremented, never read for power) so old
  * saves migrate losslessly; tokens are the only currency. */
-export const PersistedSchema = z.strictObject({
+export const PersistedSchema = z.object({
   version: z.literal(4),
   lang: z.enum(['tr', 'ar']),
   xp: z.number().nonnegative(),
@@ -223,7 +274,7 @@ export const PersistedSchema = z.strictObject({
   answered: z.number().int().nonnegative(),
   correctCount: z.number().int().nonnegative(),
   nemesis: z.record(z.string(), Sm2Schema),
-  mastery: z.record(z.string(), z.strictObject({
+  mastery: z.record(z.string(), z.object({
     seen: z.number().int().nonnegative(),
     correct: z.number().int().nonnegative(),
   })),
@@ -234,6 +285,8 @@ export const PersistedSchema = z.strictObject({
   dailyLastScore: z.number().int().nonnegative(),
   chain: ChainSchema,
   world: WorldSchema,
+  settings: SettingsSchema.default(DEFAULT_SETTINGS),
+  player: PlayerSchema.default(SPAWN),
 });
 export type Persisted = z.infer<typeof PersistedSchema>;
 
@@ -244,12 +297,14 @@ const FRESH: Persisted = {
   dailyBest: 0, dailyLastDate: '', dailyLastScore: 0,
   chain: FRESH_CHAIN,
   world: freshWorld(),
+  settings: DEFAULT_SETTINGS,
+  player: SPAWN,
 };
 
 /**
  * Migrate any historical save to v4, or return null if corrupt /
- * unknown (caller falls back to a fresh state — same corruption-
- * proof contract as v3). v3 progress seeds FSRS cards and retro-
+ * unknown (caller recovers from the backup slot — never a silent
+ * wipe). v3 progress seeds FSRS cards and retro-
  * captures creatures/story already earned; materials start at 0.
  */
 export function migratePersisted(
@@ -262,23 +317,41 @@ export function migratePersisted(
     return {
       ...v3.data, version: 4,
       world: worldFromProgress(v3.data.chain.rules, now),
+      settings: DEFAULT_SETTINGS, player: SPAWN,
     };
   }
   const v2 = PersistedV2Schema.safeParse(state);
   if (v2.success) {
-    return { ...v2.data, version: 4, chain: FRESH_CHAIN, world: freshWorld() };
+    return {
+      ...v2.data, version: 4, chain: FRESH_CHAIN, world: freshWorld(),
+      settings: DEFAULT_SETTINGS, player: SPAWN,
+    };
   }
   return null;
 }
+
+export type SaveNotice = 'recovered-backup' | 'corrupt-quarantined' | null;
 
 interface GameState extends Omit<Persisted, 'version'> {
   version: 4;
   screen: Screen;
   saveFailed: boolean;
+  /** Set when the main save was corrupt and backup/quarantine ran. */
+  saveNotice: SaveNotice;
   /** Transient world events from the last action (toasts/cinematics). */
   lastWorldEvents: WorldEvent[];
   setLang: (l: Lang) => void;
   go: (s: Screen) => void;
+  setSettings: (patch: Partial<Settings>) => void;
+  /** Persist hero position/heading for Continue (throttled by caller). */
+  setPlayerPosition: (x: number, z: number, heading: number) => void;
+  /** Fresh progress, keep language+settings, enter the world. */
+  newGame: () => void;
+  /** Resume the saved world at the persisted position. */
+  continueGame: () => void;
+  /** Fresh progress, keep language+settings, back to title. */
+  resetSave: () => void;
+  clearSaveNotice: () => void;
   recordAnswer: (problemId: string, topic: string, correct: boolean, xpGain: number) => void;
   recordMisconception: (category: TrapCategory) => void;
   reviewNemesis: (problemId: string, quality: number) => void;
@@ -306,6 +379,7 @@ interface GameState extends Omit<Persisted, 'version'> {
   /** Resolve encounter stakes (insight/materials/stolen pool). */
   recordEncounter: (
     typeId: EncounterTypeId, success: boolean, ruleId: string,
+    opts?: { training?: boolean; gentle?: boolean },
   ) => EncounterOutcome;
   buyShopItem: (itemId: string) => BuyReason;
   equipShopItem: (itemId: string | null) => void;
@@ -318,39 +392,121 @@ interface GameState extends Omit<Persisted, 'version'> {
   /** Socket stones at the Gate (caller checks gateCheck first). */
   socketGate: () => boolean;
   markRegionVisited: (n: number) => void;
+  markPlaceVisited: (place: string) => void;
   setWaypoint: (p: { x: number; z: number } | null) => void;
+  /** Tutorial chain (v2.3): ensure/advance/skip, persisted. */
+  ensureTutorialState: (hasRealProgress: boolean) => void;
+  advanceTutorialState: () => void;
+  skipTutorialState: () => void;
+  /** Active partner + skill charge spend (charged by production). */
+  setActivePartner: (id: string | null) => void;
+  spendPartnerCharge: () => boolean;
+  setPartnerFlags: (patch: {
+    shieldNext?: boolean; extraFlashNext?: boolean;
+  }) => void;
+  toggleWishlist: (itemId: string) => void;
+  addPartnerCharge: (n: number) => void;
+}
+
+/** Minimal storage surface (localStorage in app, fake in tests). */
+export interface StorageLike {
+  getItem: (key: string) => string | null;
+  setItem: (key: string, value: string) => void;
+  removeItem: (key: string) => void;
+}
+
+function parseSaveRaw(raw: string | null): Persisted | null {
+  if (!raw) return null;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return migratePersisted((parsed as { state?: unknown })?.state);
+  } catch {
+    return null;
+  }
 }
 
 /**
- * Storage adapter: validates on read (corrupt => fresh state), and
- * surfaces write failures via saveFailed instead of crashing.
+ * Read the save with recovery (v2.3, REVIEW §16): a corrupt main slot
+ * is quarantined verbatim (never silently wiped), the last-good
+ * backup slot is restored when present, and only when neither parses
+ * does a fresh state start — with a notice the title screen shows.
+ */
+export function readSave(
+  storage: StorageLike, name: string,
+): { state: Persisted; notice: SaveNotice } {
+  let raw: string | null = null;
+  try { raw = storage.getItem(name); } catch { raw = null; }
+  const main = parseSaveRaw(raw);
+  if (main) return { state: main, notice: null };
+  let backupRaw: string | null = null;
+  try { backupRaw = storage.getItem(`${name}-backup`); } catch { /* ignore */ }
+  const backup = parseSaveRaw(backupRaw);
+  if (raw !== null) {
+    // Main slot exists but does not parse: quarantine it for recovery
+    // instead of overwriting the only copy of the player's progress.
+    try { storage.setItem(`${name}-quarantine`, raw); } catch { /* ignore */ }
+    if (backup && backupRaw) {
+      try { storage.setItem(name, backupRaw); } catch { /* ignore */ }
+      return { state: backup, notice: 'recovered-backup' };
+    }
+    return { state: FRESH, notice: 'corrupt-quarantined' };
+  }
+  if (backup) return { state: backup, notice: 'recovered-backup' };
+  return { state: FRESH, notice: null };
+}
+
+/**
+ * Write the save, first copying the previous *valid* main slot to the
+ * backup slot. Returns false when storage is unavailable/full.
+ */
+export function writeSave(
+  storage: StorageLike, name: string, value: string,
+): boolean {
+  try {
+    const prev = storage.getItem(name);
+    if (prev && prev !== value && parseSaveRaw(prev)) {
+      try { storage.setItem(`${name}-backup`, prev); } catch { /* keep going */ }
+    }
+    storage.setItem(name, value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Explicit New Game / reset: old backup+quarantine must not resurrect. */
+export function clearSaveSlots(storage: StorageLike, name: string): void {
+  // Main too: otherwise the next write would back up the pre-reset
+  // save and a later corruption would resurrect it.
+  for (const key of [name, `${name}-backup`, `${name}-quarantine`]) {
+    try { storage.removeItem(key); } catch { /* ignore */ }
+  }
+}
+
+let pendingSaveNotice: SaveNotice = null;
+
+/**
+ * Storage adapter: validated read with backup recovery, backup-slot
+ * write, failures surfaced via saveFailed instead of crashing.
  */
 function validatedStorage() {
   return {
     getItem: (name: string): string | null => {
       try {
-        const raw = localStorage.getItem(name);
-        if (!raw) return null;
-        const parsed: unknown = JSON.parse(raw);
-        const state = (parsed as { state?: unknown })?.state;
-        const migrated = migratePersisted(state);
-        if (migrated) {
-          return JSON.stringify({ state: migrated, version: 4 });
-        }
-        return JSON.stringify({ state: FRESH, version: 4 });
+        const { state, notice } = readSave(localStorage, name);
+        pendingSaveNotice = notice;
+        return JSON.stringify({ state, version: 4 });
       } catch {
         return JSON.stringify({ state: FRESH, version: 4 });
       }
     },
     setItem: (name: string, value: string): void => {
-      try {
-        localStorage.setItem(name, value);
-      } catch {
+      let ok = false;
+      try { ok = writeSave(localStorage, name, value); } catch { ok = false; }
+      if (!ok && !useGame.getState().saveFailed) {
         // Guard: setState re-triggers persist; without this a full /
         // unavailable storage loops forever re-setting the same flag.
-        if (!useGame.getState().saveFailed) {
-          queueMicrotask(() => useGame.setState({ saveFailed: true }));
-        }
+        queueMicrotask(() => useGame.setState({ saveFailed: true }));
       }
     },
     removeItem: (name: string): void => {
@@ -363,11 +519,53 @@ export const useGame = create<GameState>()(
   persist(
     (set, get) => ({
       ...FRESH,
-      screen: 'home',
+      screen: 'title',
       saveFailed: false,
+      saveNotice: null,
       lastWorldEvents: [],
       setLang: (lang) => set({ lang }),
-      go: (screen) => set({ screen }),
+      go: (screen) => set((s) => ({
+        screen,
+        player: { ...s.player, lastScreen: screen },
+      })),
+      setSettings: (patch) =>
+        set((s) => ({ settings: { ...s.settings, ...patch } })),
+      setPlayerPosition: (x, z, heading) =>
+        set((s) => ({
+          player: {
+            ...s.player, x, z, heading,
+            started: true, updatedAt: Date.now(),
+          },
+        })),
+      newGame: () => {
+        const s = get();
+        try { clearSaveSlots(localStorage, 'math-universes-save'); }
+        catch { /* storage unavailable: fresh state still applies */ }
+        set({
+          ...FRESH, lang: s.lang, settings: s.settings,
+          player: {
+            ...SPAWN, started: true, lastScreen: 'world',
+            updatedAt: Date.now(),
+          },
+          screen: 'world', saveNotice: null, lastWorldEvents: [],
+        });
+      },
+      continueGame: () =>
+        set((s) => ({
+          screen: 'world',
+          player: { ...s.player, started: true, lastScreen: 'world' },
+        })),
+      resetSave: () => {
+        const s = get();
+        try { clearSaveSlots(localStorage, 'math-universes-save'); }
+        catch { /* storage unavailable: fresh state still applies */ }
+        set({
+          ...FRESH, lang: s.lang, settings: s.settings,
+          player: { ...SPAWN }, screen: 'title',
+          saveNotice: null, lastWorldEvents: [],
+        });
+      },
+      clearSaveNotice: () => set({ saveNotice: null }),
       recordAnswer: (problemId, topic, correct, xpGain) =>
         set((s) => {
           const m = s.mastery[topic] ?? { seen: 0, correct: 0 };
@@ -457,6 +655,8 @@ export const useGame = create<GameState>()(
               : ev.type === 'evolved' ? TOKEN_REWARDS.evolve : 0), 0);
           world = {
             ...world,
+            partner: chargePartner(world.partner,
+              isProductionEvent(correct, scaffoldBefore, ctx?.mechanic)),
             economy: {
               ...world.economy,
               tokens: world.economy.tokens + producedTokens + masteryTokens,
@@ -577,7 +777,7 @@ export const useGame = create<GameState>()(
       },
       setCreatureJob: (speciesId, job) =>
         set((s) => ({ world: setCreatureJobWorld(s.world, speciesId, job) })),
-      recordEncounter: (typeId, success, ruleId) => {
+      recordEncounter: (typeId, success, ruleId, opts) => {
         const s = get();
         const rule = RULE_BY_ID[ruleId];
         const familyMaterial = rule
@@ -588,7 +788,7 @@ export const useGame = create<GameState>()(
             insight: s.chain.insight, tokens: s.world.economy.tokens,
             materials: s.world.materials,
           },
-          familyMaterial);
+          familyMaterial, Date.now(), opts);
         const materials = { ...s.world.materials };
         for (const [m, n] of Object.entries(outcome.materialsDelta)) {
           const key = m as keyof typeof materials;
@@ -705,12 +905,75 @@ export const useGame = create<GameState>()(
           visitedRegions: [...s.world.continent.visitedRegions, n],
         } } });
       },
+      markPlaceVisited: (place) => {
+        const s = get();
+        if (s.world.continent.visitedPlaces.includes(place)) return;
+        set({ world: { ...s.world, continent: {
+          ...s.world.continent,
+          visitedPlaces: [...s.world.continent.visitedPlaces, place],
+        } } });
+      },
       setWaypoint: (p) => {
         const s = get();
         set({ world: { ...s.world, continent: {
           ...s.world.continent, waypoint: p,
         } } });
       },
+      ensureTutorialState: (hasRealProgress) =>
+        set((s) => {
+          const tutorial = ensureTutorial(s.world.tutorial, hasRealProgress);
+          return tutorial === s.world.tutorial ? s
+            : { world: { ...s.world, tutorial } };
+        }),
+      advanceTutorialState: () =>
+        set((s) => ({
+          world: { ...s.world, tutorial: advanceTutorial(s.world.tutorial) },
+        })),
+      skipTutorialState: () =>
+        set((s) => ({
+          world: { ...s.world, tutorial: skipTutorial(s.world.tutorial) },
+        })),
+      setActivePartner: (id) =>
+        set((s) => ({
+          world: {
+            ...s.world,
+            partner: { ...s.world.partner, activeId: id },
+            tutorial: id
+              ? { ...s.world.tutorial, guideId: id } : s.world.tutorial,
+          },
+        })),
+      spendPartnerCharge: () => {
+        const spent = spendPartnerSkill(get().world.partner);
+        if (!spent) return false;
+        set((s) => ({ world: { ...s.world, partner: spent } }));
+        return true;
+      },
+      setPartnerFlags: (patch) =>
+        set((s) => ({
+          world: {
+            ...s.world,
+            partner: { ...s.world.partner, ...patch },
+          },
+        })),
+      toggleWishlist: (itemId) =>
+        set((s) => ({
+          world: {
+            ...s.world,
+            wishlist: s.world.wishlist.includes(itemId)
+              ? s.world.wishlist.filter((i) => i !== itemId)
+              : [...s.world.wishlist, itemId],
+          },
+        })),
+      addPartnerCharge: (n) =>
+        set((s) => ({
+          world: {
+            ...s.world,
+            partner: {
+              ...s.world.partner,
+              charge: Math.min(9, s.world.partner.charge + n),
+            },
+          },
+        })),
       recordChainRun: (wave, insight, relics) =>
         set((s) => ({
           chain: {
@@ -734,10 +997,30 @@ export const useGame = create<GameState>()(
         misconceptions: s.misconceptions, dailyBest: s.dailyBest,
         dailyLastDate: s.dailyLastDate, dailyLastScore: s.dailyLastScore,
         chain: s.chain, world: s.world,
+        settings: s.settings, player: s.player,
       }),
     },
   ),
 );
+
+// Corruption recovery during rehydration surfaces on the title screen.
+if (pendingSaveNotice) {
+  useGame.setState({ saveNotice: pendingSaveNotice });
+  pendingSaveNotice = null;
+}
+
+/** True when a save worth continuing exists (title Continue gate). */
+export function hasProgress(
+  s: Pick<Persisted, 'answered' | 'bossesDefeated' | 'chain' | 'world' | 'player'>,
+): boolean {
+  return s.player.started
+    || s.answered > 0
+    || s.bossesDefeated.length > 0
+    || s.chain.runs > 0
+    || Object.values(s.chain.rules).some((r) => r.casts > 0)
+    || s.world.economy.tokens > 0
+    || s.world.continent.visitedRegions.length > 0;
+}
 
 /** @deprecated Legacy counter level; power level is heroXp().level. */
 export function levelFromXp(xp: number): number {

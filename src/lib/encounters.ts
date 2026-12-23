@@ -80,7 +80,7 @@ export const ENCOUNTER_TYPES: EncounterType[] = [
     timerSec: 0, stakeInsight: 15, stakeMaterials: 1, rewardInsight: 10,
     recoversStolen: true, prefilled: 0, conditionTile: false,
     nearMissBank: false,
-    figureKeys: ['creature-gate-keeper', 'creature-forge-phoenix', 'creature-mist-lynx'],
+    figureKeys: ['enemy-skeleton-minion', 'enemy-skeleton-mage', 'enemy-skeleton-minion'],
   },
   {
     id: 'merchant-caravan', icon: '🐪',
@@ -141,7 +141,7 @@ export const ENCOUNTER_TYPES: EncounterType[] = [
     flashMode: 'parts', flashRounds: 2, flashMs: 950, ruleCount: 1,
     timerSec: 0, stakeInsight: 12, stakeMaterials: 1, rewardInsight: 20,
     recoversStolen: true, prefilled: 0, conditionTile: true,
-    nearMissBank: false, figureKeys: ['creature-gate-keeper'],
+    nearMissBank: false, figureKeys: ['enemy-skeleton-warrior'],
   },
   {
     id: 'festival-lanterns', icon: '🏮',
@@ -165,7 +165,7 @@ export const ENCOUNTER_TYPES: EncounterType[] = [
     flashMode: 'parts', flashRounds: 1, flashMs: 850, ruleCount: 1,
     timerSec: 30, stakeInsight: 20, stakeMaterials: 0, rewardInsight: 30,
     recoversStolen: true, prefilled: 0, conditionTile: false,
-    nearMissBank: true, figureKeys: ['creature-ember-cub'],
+    nearMissBank: true, figureKeys: ['enemy-skeleton-warrior'],
   },
   {
     id: 'lost-traveler', icon: '🧭',
@@ -189,7 +189,7 @@ export const ENCOUNTER_TYPES: EncounterType[] = [
     flashMode: 'parts', flashRounds: 2, flashMs: 900, ruleCount: 1,
     timerSec: 0, stakeInsight: 15, stakeMaterials: 1, rewardInsight: 22,
     recoversStolen: true, prefilled: 0, conditionTile: false,
-    nearMissBank: true, figureKeys: ['creature-vault-leviathan'],
+    nearMissBank: true, figureKeys: ['enemy-spider'],
   },
   {
     id: 'night-wolves', icon: '🐺',
@@ -202,7 +202,7 @@ export const ENCOUNTER_TYPES: EncounterType[] = [
     timerSec: 40, stakeInsight: 18, stakeMaterials: 1, rewardInsight: 18,
     recoversStolen: true, prefilled: 0, conditionTile: false,
     nearMissBank: false,
-    figureKeys: ['creature-ember-cub', 'creature-mist-lynx'],
+    figureKeys: ['enemy-spider', 'enemy-snake'],
   },
   {
     id: 'wandering-sage', icon: '🧙',
@@ -238,41 +238,135 @@ export interface FlashPlan {
 }
 
 /**
- * Split a single-tile answer into fragments whose concatenation is the
- * tile exactly (split after operators / before ^ _ { } boundaries),
- * so flashing still partitions the full answer with no loss.
+ * Split a single-tile answer into SEMANTIC fragments (v2.3, AUDIT
+ * Bug 3): cuts only at brace-depth-0 boundaries where both sides are
+ * complete TeX on their own — after a leading sign/coefficient,
+ * before a top-level command, after a function atom (`\cos` | ` x`,
+ * `\sec^2` | ` x`), before a top-level operator, or after a closed
+ * group. Never mid-command, never inside braces/brackets, never
+ * before `^`/`_`. When no safe cut exists the tile stays whole
+ * (e.g. `\frac{1}{2\sqrt{x}}`, `\infty`) — flashing the whole answer
+ * is correct; flashing `\in` + `fty` (renders "∈ fty") is not.
+ * Concatenation is always exactly the input.
  */
+const FUNCTION_COMMANDS = new Set([
+  'sin', 'cos', 'tan', 'sec', 'csc', 'cot', 'ln', 'log',
+  'arcsin', 'arccos', 'arctan', 'exp',
+]);
+
 export function fragmentTile(tex: string): string[] {
-  if (tex.length <= 4) return [tex];
-  const cuts: number[] = [];
-  for (let i = 2; i < tex.length - 1; i++) {
+  if (tex.length <= 2) return [tex];
+  const candidates = new Set<number>();
+  // Leading sign / signed coefficient: `-` | `\sin x`, `-2` | `\sin x`,
+  // `5` | `x^4`. Never when the rest starts with ^/_ (would orphan it).
+  const lead = /^[+-]?\d+/.exec(tex) ?? /^[+-]/.exec(tex);
+  if (lead && lead[0].length < tex.length
+    && /[A-Za-z\\(]/.test(tex[lead[0].length] as string)) {
+    candidates.add(lead[0].length);
+  }
+  let depth = 0; // {} groups
+  let bracket = 0; // [] optional args, e.g. \sqrt[3]{x}
+  for (let i = 0; i < tex.length; i++) {
     const ch = tex[i] as string;
-    if ('+-=^_'.includes(ch) || tex.startsWith('\\', i)) cuts.push(i);
-  }
-  if (cuts.length === 0) {
-    const mid = Math.ceil(tex.length / 2);
-    return [tex.slice(0, mid), tex.slice(mid)];
-  }
-  const parts: string[] = [];
-  let prev = 0;
-  for (const cut of cuts) {
-    if (cut - prev >= 2 && parts.length < 3) {
-      parts.push(tex.slice(prev, cut));
-      prev = cut;
+    if (ch === '\\') {
+      const cmd = /^[A-Za-z]+/.exec(tex.slice(i + 1))?.[0] ?? '';
+      const cmdEnd = i + 1 + cmd.length;
+      if (depth === 0 && bracket === 0 && i > 0
+        && /[0-9A-Za-z})]/.test(tex[i - 1] as string)) {
+        candidates.add(i); // `2^x` | `\ln 2`
+      }
+      if (depth === 0 && bracket === 0 && FUNCTION_COMMANDS.has(cmd)) {
+        // Function atom: command + optional ^/_ atom, then its argument.
+        let j = cmdEnd;
+        if (tex[j] === '^' || tex[j] === '_') {
+          j++;
+          if (tex[j] === '{') {
+            let d = 0;
+            while (j < tex.length) {
+              if (tex[j] === '{') d++;
+              else if (tex[j] === '}' && --d === 0) { j++; break; }
+              j++;
+            }
+          } else if (tex[j] === '\\') {
+            j += 1 + (/^[A-Za-z]+/.exec(tex.slice(j + 1))?.[0].length ?? 0);
+          } else j++;
+        }
+        const rest = tex.slice(j);
+        // Keep `\ln 2` together (numeric argument); split `\cos` | ` x`.
+        if (/^\s*[A-Za-z(|]/.test(rest)) candidates.add(j);
+      }
+      i = cmdEnd - 1;
+      continue;
+    }
+    if (ch === '{') depth++;
+    else if (ch === '}') {
+      depth--;
+      if (depth === 0 && bracket === 0 && i + 1 < tex.length
+        && /[A-Za-z0-9\\(]/.test(tex[i + 1] as string)) {
+        candidates.add(i + 1); // `\frac{1}{3}` | `e^{3x}`
+      }
+    } else if (ch === '[') bracket++;
+    else if (ch === ']') bracket--;
+    else if (depth === 0 && bracket === 0 && i > 0) {
+      if ('+-='.includes(ch)
+        && !'^_({=+-*/'.includes(tex[i - 1] as string)) {
+        candidates.add(i); // `x\ln x` | `-x`
+      } else if (ch === ')' && i + 1 < tex.length
+        && /[A-Za-z0-9\\]/.test(tex[i + 1] as string)) {
+        candidates.add(i + 1); // `(x-1)` | `e^x`
+      }
     }
   }
+  const cuts = [...candidates]
+    .filter((c) => c > 0 && c < tex.length)
+    .sort((a, b) => a - b)
+    .filter((c, idx, arr) => idx === 0 || c - (arr[idx - 1] as number) >= 1);
+  if (cuts.length === 0) return [tex];
+  // At most 3 parts: keep the first and last semantic boundaries.
+  const chosen = cuts.length <= 2 ? cuts : [cuts[0] as number, cuts[cuts.length - 1] as number];
+  const parts: string[] = [];
+  let prev = 0;
+  for (const cut of chosen) {
+    parts.push(tex.slice(prev, cut));
+    prev = cut;
+  }
   parts.push(tex.slice(prev));
-  return parts.filter((p) => p.length > 0);
+  const clean = parts.filter((part) => part.trim().length > 0);
+  return clean.join('') === tex ? clean : [tex];
 }
 
-const CONDITION_TILES: Record<string, string> = {
-  integral: '+C',
-  explog: 'x>0',
-  limit: 'x\\to a',
-  trig: '\\cos x\\ne 0',
-  power: 'x\\in\\mathbb{R}',
-  structure: 'u,v\\ \\text{diff.}',
+/**
+ * Per-rule condition tiles (v2.3): mathematically true for the exact
+ * rule instance, or null when the rule needs no condition. Replaces
+ * the old per-family table, which demanded `\cos x \ne 0` for sin/cos
+ * derivatives and `x \in \mathbb{R}` for sqrt/reciprocal (both false
+ * teaching). Indefinite-integral rules already carry `+C` as a tile;
+ * FTC / improper integrals must NOT get one.
+ */
+const CONDITION_BY_RULE: Record<string, (string | null)[]> = {
+  sqrt: ['x>0', 'x\\ne 0'],
+  reciprocal: ['x\\ne 0', 'x\\ne 0'],
+  tan: ['\\cos x\\ne 0', '\\sin x\\ne 0'],
+  arcsin: ['-1<x<1', '-1<x<1'],
+  'trig-identity': [null, '\\cos x\\ne 0'],
+  ln: ['x>0', 'x\\ne 0'],
+  'log-a': ['x>0', 'x>0'],
+  quotient: ['x\\ne -1', 'x\\ne 0'],
+  'limit-sinx': ['x\\ne 0', 'x\\ne 0'],
 };
+const PLUS_C_RULES = new Set([
+  'int-power', 'int-reciprocal', 'int-exp', 'int-sin', 'int-cos',
+  'int-substitution', 'int-parts',
+]);
+
+export function conditionTileFor(
+  rule: Rule, instanceIndex: number,
+): string | null {
+  if (PLUS_C_RULES.has(rule.id)) return '+C';
+  const list = CONDITION_BY_RULE[rule.id];
+  if (!list) return null;
+  return list[instanceIndex % list.length] ?? null;
+}
 
 /**
  * Build the flash plan for one rule instance. Parts partition the
@@ -290,9 +384,10 @@ export function buildFlashPlan(
     ? [...inst.tiles]
     : fragmentTile(inst.tiles[0] ?? '');
   const conditionTile = type.conditionTile
-    ? (CONDITION_TILES[rule.family] ?? '+C') : null;
+    ? conditionTileFor(rule, instanceIndex) : null;
   if (conditionTile && !parts.join('').includes(conditionTile)) {
-    parts = [...parts, conditionTile];
+    // Separated from the answer so the full statement reads correctly.
+    parts = [...parts, `,\\quad ${conditionTile}`];
   }
   const fullAnswer = parts.join('');
   const rand = rng(hashSeed(`${seedKey}|bank|${rule.id}`));
@@ -389,6 +484,7 @@ export function resolveEncounter(
     materials: Partial<Record<MaterialId, number>>;
   },
   familyMaterial: MaterialId, now = Date.now(),
+  opts: { training?: boolean; gentle?: boolean } = {},
 ): EncounterOutcome {
   const next: EncounterLedger = {
     stolenInsight: ledger.stolenInsight,
@@ -397,7 +493,19 @@ export function resolveEncounter(
     completed: { ...ledger.completed },
     lastAt: { ...ledger.lastAt, [type.id]: now },
   };
-  const firstEver = (ledger.completed[type.id] ?? 0) === 0;
+  const firstEver = (ledger.completed[type.id] ?? 0) === 0
+    || opts.gentle === true; // guard partner shield: stake-free
+  if (opts.training) {
+    // Manual catalogue = training (v2.3 farm closure): cooldown and
+    // completion still stamp, but no tokens/insight/materials move in
+    // either direction and the stolen pool is untouched — stake-0
+    // types can no longer be farmed from a menu.
+    next.completed[type.id] = (next.completed[type.id] ?? 0) + 1;
+    return {
+      success, insightDelta: 0, tokensDelta: 0, materialsDelta: {},
+      recoveredInsight: 0, ledger: next,
+    };
+  }
   let insightDelta = 0;
   let tokensDelta = 0;
   let recoveredInsight = 0;
@@ -456,20 +564,34 @@ export interface EncounterSite {
 }
 
 export const ENCOUNTER_COOLDOWN_MS = 90_000;
-export const AMBUSH_TRAVEL_M = 55;
+/** Legacy distance floor; pacing is time-based in lib/director.ts. */
+export const AMBUSH_TRAVEL_M = 90;
 
 /**
- * 24 seeded sites: two rings on the roads between base and districts
- * (55-95m and 100-150m out), types rotating through the catalogue so
- * every type is placed. Deterministic for a seed.
+ * Authored near-spawn anchors (v2.3): a visible training challenge
+ * 15–25m from spawn (0,9) plus gentle variety on the first walk, so
+ * minute one already shows a marked site — not a blind overlay.
+ */
+export const AUTHORED_SITES: EncounterSite[] = [
+  { id: 'anchor-training', typeId: 'bandit-ambush', x: 13, z: -7 },
+  { id: 'anchor-merchant', typeId: 'merchant-caravan', x: -19, z: -13 },
+  { id: 'anchor-shrine', typeId: 'shrine-echoes', x: 25, z: 19 },
+  { id: 'anchor-sage', typeId: 'wandering-sage', x: -27, z: 21 },
+];
+
+/**
+ * 28 visible sites: 4 authored near spawn + 24 seeded rings
+ * (34–70m and 90–150m out), types rotating through the whole
+ * catalogue. Every site is drawn in-world (ring + pillar) and on
+ * the radar/map; trigger radius is director.SITE_RADIUS_M (11m).
  */
 export function encounterSites(seed = 20261222): EncounterSite[] {
   const rand = rng(hashSeed(`encounter-sites|${seed}`));
-  const sites: EncounterSite[] = [];
+  const sites: EncounterSite[] = [...AUTHORED_SITES];
   for (let i = 0; i < 24; i++) {
     const ring = i < 12 ? 0 : 1;
     const angle = (i % 12) / 12 * Math.PI * 2 + rand() * 0.35;
-    const dist = ring === 0 ? 52 + rand() * 42 : 102 + rand() * 48;
+    const dist = ring === 0 ? 34 + rand() * 36 : 90 + rand() * 60;
     const type = ENCOUNTER_TYPES[i % ENCOUNTER_TYPES.length] as EncounterType;
     sites.push({
       id: `site-${i}`, typeId: type.id,
@@ -480,7 +602,7 @@ export function encounterSites(seed = 20261222): EncounterSite[] {
 }
 
 export function nearestSite(
-  sites: EncounterSite[], x: number, z: number, radius = 7,
+  sites: EncounterSite[], x: number, z: number, radius = 11,
 ): EncounterSite | null {
   let best: EncounterSite | null = null;
   let bestD = radius;
@@ -489,6 +611,16 @@ export function nearestSite(
     if (d < bestD) { bestD = d; best = site; }
   }
   return best;
+}
+
+/** Milliseconds until a type may trigger again (0 = ready). */
+export function cooldownRemainingMs(
+  ledger: EncounterLedger, typeId: EncounterTypeId, now = Date.now(),
+  cooldownMs = ENCOUNTER_COOLDOWN_MS,
+): number {
+  const last = ledger.lastAt[typeId];
+  if (last === undefined) return 0;
+  return Math.max(0, cooldownMs - (now - last));
 }
 
 /** Cooldown gate: a type cannot retrigger inside its cooldown. */
@@ -501,19 +633,26 @@ export function directorAllows(
 }
 
 /**
- * Road ambush director: after AMBUSH_TRAVEL_M of travel since the
- * last encounter, a seeded roll decides the ambush type (bandits
- * weighted, night wolves at night). Deterministic per (seed, count).
+ * Legacy travel roll, widened to ALL 12 types (v2.3, AUDIT Bug 2:
+ * walking could only ever produce 4 types). The live pacing
+ * director is lib/director.ts; this stays deterministic per
+ * (seed, count) for compatibility/tests.
  */
 export function travelAmbush(
   travelledM: number, encounterCount: number, isNight: boolean,
   seed = 20261222,
 ): EncounterTypeId | null {
   if (travelledM < AMBUSH_TRAVEL_M) return null;
-  const roll = hashSeed(`ambush|${seed}|${encounterCount}`) % 100;
-  if (isNight && roll < 45) return 'night-wolves';
-  if (roll < 55) return 'bandit-ambush';
-  if (roll < 70) return 'mimic-chest';
-  if (roll < 85) return 'rival-duel';
-  return 'herd-stampede';
+  const weights: [EncounterTypeId, number][] = ENCOUNTER_TYPES.map((t) => [
+    t.id,
+    t.id === 'night-wolves' ? (isNight ? 26 : 2)
+      : t.id === 'bandit-ambush' ? 16 : 10,
+  ]);
+  const total = weights.reduce((a, [, w]) => a + w, 0);
+  let roll = hashSeed(`ambush|${seed}|${encounterCount}`) % total;
+  for (const [id, w] of weights) {
+    if (roll < w) return id;
+    roll -= w;
+  }
+  return 'bandit-ambush';
 }

@@ -97,7 +97,8 @@ export function recordCast(
     if (p.scaffold >= 1 && !p.correctSessions.includes(today)) {
       p.correctSessions.push(today);
     }
-    if (ctx.mechanic && !p.mechanics.includes(ctx.mechanic)) {
+    if (ctx.mechanic && !ctx.mechanic.startsWith('training')
+      && !p.mechanics.includes(ctx.mechanic)) {
       p.mechanics.push(ctx.mechanic);
     }
     p.nearMiss = p.nearMiss || ctx.nearMiss === true;

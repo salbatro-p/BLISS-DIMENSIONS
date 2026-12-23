@@ -30,6 +30,12 @@ import {
 import { DISTRICTS, RULES, RULE_BY_ID, type Family } from './rules';
 import type { EncounterLedger } from './encounters';
 import type { EconomyState } from './economy';
+import {
+  freshTutorial, type TutorialState,
+} from './tutorial';
+import {
+  freshPartner, type PartnerState,
+} from './companions';
 
 export const DAY_MS = 86_400_000;
 export const FAMILIES: Family[] = [
@@ -796,8 +802,17 @@ export interface WorldState {
     /** Stones socketed at the Gate; Math 2 passage open (teaser). */
     gateOpen: boolean;
     visitedRegions: number[];
+    /** Named places reached on foot/ship (island/continent/gate):
+     * fast travel unlocks only after actually going there. */
+    visitedPlaces: string[];
     waypoint: { x: number; z: number } | null;
   };
+  /** First-10-minutes chain (v2.3); defaulted for older saves. */
+  tutorial: TutorialState;
+  /** Active companion + partner-skill charge (v2.3). */
+  partner: PartnerState;
+  /** Shop wishlist item ids (tutorial + long-term goal pin). */
+  wishlist: string[];
 }
 export const freshWorld = (): WorldState => ({
   materials: emptyBag(), creatures: {}, hybrids: [], buildings: {},
@@ -812,8 +827,11 @@ export const freshWorld = (): WorldState => ({
   continent: {
     claimedWaves: [], claimedPois: [],
     blackStones: 0, finalWarWon: false, gateOpen: false,
-    visitedRegions: [], waypoint: null,
+    visitedRegions: [], visitedPlaces: [], waypoint: null,
   },
+  tutorial: freshTutorial(),
+  partner: freshPartner(),
+  wishlist: [],
 });
 export type WorldEvent =
   | { type: 'captured'; speciesId: string }
@@ -833,6 +851,9 @@ const cloneWorld = (w: WorldState): WorldState => ({
   fsrs: { ...w.fsrs },
   quests: { date: w.quests.date, list: w.quests.list.map((q) => ({ ...q })) },
   story: { unlockedChapters: [...w.story.unlockedChapters] },
+  tutorial: { ...(w.tutorial ?? freshTutorial()) },
+  partner: { ...(w.partner ?? freshPartner()) },
+  wishlist: [...(w.wishlist ?? [])],
   continent: {
     claimedWaves: [...(w.continent?.claimedWaves ?? [])],
     claimedPois: [...(w.continent?.claimedPois ?? [])],
@@ -840,6 +861,7 @@ const cloneWorld = (w: WorldState): WorldState => ({
     finalWarWon: w.continent?.finalWarWon ?? false,
     gateOpen: w.continent?.gateOpen ?? false,
     visitedRegions: [...(w.continent?.visitedRegions ?? [])],
+    visitedPlaces: [...(w.continent?.visitedPlaces ?? [])],
     waypoint: w.continent?.waypoint ?? null,
   },
   encounters: w.encounters
@@ -969,6 +991,8 @@ export function isProductionEvent(
   correct: boolean, scaffoldBefore: number, mechanic?: string,
 ): boolean {
   if (mechanic === 'campfire' || mechanic === 'draft') return false;
+  // Catalogue training mints nothing: no materials, no quest progress.
+  if (mechanic?.startsWith('training')) return false;
   return correct && scaffoldBefore >= 1;
 }
 /**
