@@ -111,12 +111,14 @@ export interface PartnerState {
   summonedId: string | null;
   /** Starters/species already introduced with a benefit card. */
   introduced: string[];
+  /** Fainted to capsule (v2.6 ethical failure); rests, no bond loss. */
+  faintedId: string | null;
 }
 export const PARTNER_SKILL_COST = 3;
 export const PARTNER_CHARGE_MAX = 9;
 export const freshPartner = (): PartnerState => ({
   activeId: null, charge: 0, shieldNext: false, extraFlashNext: false,
-  bond: 0, team: [], summonedId: null, introduced: [],
+  bond: 0, team: [], summonedId: null, introduced: [], faintedId: null,
 });
 
 /** Correct production charges the partner (never recognition). */

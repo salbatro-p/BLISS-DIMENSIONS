@@ -8,6 +8,9 @@
  * partner-skill charge bonus after a correct production.
  */
 import type { EncounterTypeId } from './encounters';
+import {
+  clampTargetToTerritory, type TerritoryCtx,
+} from './rings';
 
 export type ChallengeKind =
   | 'bandit-chase' | 'predator-escape' | 'tower-climb'
@@ -193,6 +196,7 @@ export interface ChallengePlan {
 export function planChallenge(
   kind: ChallengeKind, heroX: number, heroZ: number, heading: number,
   difficulty: number, seedKey: string,
+  territory?: TerritoryCtx,
 ): ChallengePlan {
   const def = CHALLENGES[kind];
   const count = def.checkpoints
@@ -209,10 +213,13 @@ export function planChallenge(
     const lateral = count === 1
       ? side * 13
       : side * (i % 2 === 0 ? 4 : -5);
-    checkpoints.push({
-      x: heroX + fx * forward + rx * lateral,
-      z: heroZ + fz * forward + rz * lateral,
-    });
+    const rawX = heroX + fx * forward + rx * lateral;
+    const rawZ = heroZ + fz * forward + rz * lateral;
+    // Checkpoint legality (v2.6): never guide beyond the wall.
+    const legal = territory
+      ? clampTargetToTerritory(rawX, rawZ, territory)
+      : { x: rawX, z: rawZ };
+    checkpoints.push(legal ?? { x: heroX, z: heroZ });
   }
   return {
     kind, difficulty, checkpoints,

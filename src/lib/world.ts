@@ -815,6 +815,9 @@ export interface WorldState {
   wishlist: string[];
   /** Concentric lesson rings passed (player level). */
   ringsPassed: number;
+  /** v2.6 ring seal: one-time grandfather migration already ran.
+   *  Fresh worlds start migrated (nothing to grandfather). */
+  ringsMigrated: boolean;
 }
 export const freshWorld = (): WorldState => ({
   materials: emptyBag(), creatures: {}, hybrids: [], buildings: {},
@@ -835,6 +838,7 @@ export const freshWorld = (): WorldState => ({
   partner: freshPartner(),
   wishlist: [],
   ringsPassed: 0,
+  ringsMigrated: true,
 });
 export type WorldEvent =
   | { type: 'captured'; speciesId: string }
@@ -858,6 +862,7 @@ const cloneWorld = (w: WorldState): WorldState => ({
   partner: { ...(w.partner ?? freshPartner()) },
   wishlist: [...(w.wishlist ?? [])],
   ringsPassed: w.ringsPassed ?? 0,
+  ringsMigrated: w.ringsMigrated ?? false,
   continent: {
     claimedWaves: [...(w.continent?.claimedWaves ?? [])],
     claimedPois: [...(w.continent?.claimedPois ?? [])],

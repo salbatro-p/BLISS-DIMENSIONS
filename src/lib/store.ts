@@ -27,6 +27,12 @@ import {
   advanceTutorial, ensureTutorial, skipTutorial,
 } from './tutorial';
 import { chargePartner, spendPartnerSkill } from './companions';
+import {
+  recordCheckResult, recordWhyView,
+} from './understanding';
+import type { CheckKind } from './why';
+import { switchCost } from './summonCombat';
+import { RINGS, derivedPassedFloor } from './rings';
 
 export type Screen = 'title' | 'home' | 'lessons' | 'storm' | 'boss' | 'grader' | 'nemesis' | 'ironman' | 'daily' | 'chain' | 'world';
 
@@ -78,6 +84,11 @@ export const FRESH_CHAIN: ChainState = {
 };
 
 const nnInt = z.number().int().nonnegative();
+// v2.6 ring seal schema bounds: out-of-range save values are
+// clamped/filtered, never a whole-save rejection (audit S1-3).
+const clampNum = (lo: number, hi: number) =>
+  z.number().transform((n) => Math.min(hi, Math.max(lo,
+    Number.isFinite(n) ? n : lo)));
 const WorldSchema = z.object({
   materials: z.object({
     ember: nnInt, pearl: nnInt, crystal: nnInt, iron: nnInt,
@@ -158,9 +169,13 @@ const WorldSchema = z.object({
     blackStones: nnInt.default(0),
     finalWarWon: z.boolean().default(false),
     gateOpen: z.boolean().default(false),
-    visitedRegions: z.array(nnInt).default([]),
-    visitedPlaces: z.array(z.string()).default([]),
-    waypoint: z.object({ x: z.number(), z: z.number() })
+    visitedRegions: z.array(z.number()).transform((a) => [...new Set(
+      a.filter((n) => Number.isInteger(n) && n >= 1 && n <= 15))])
+      .default([]),
+    visitedPlaces: z.array(z.string()).transform((a): string[] => [...new Set(
+      a.filter((v) => v === 'island' || v === 'continent'
+        || v === 'gate'))]).default([]),
+    waypoint: z.object({ x: clampNum(-340, 340), z: clampNum(-340, 340) })
       .nullable().default(null),
   }).default({
     claimedWaves: [], claimedPois: [],
@@ -183,13 +198,17 @@ const WorldSchema = z.object({
     team: z.array(z.string()).max(3).default([]),
     summonedId: z.string().nullable().default(null),
     introduced: z.array(z.string()).default([]),
+    faintedId: z.string().nullable().default(null),
   }).default({
     activeId: null, charge: 0, shieldNext: false, extraFlashNext: false,
-    bond: 0, team: [], summonedId: null, introduced: [],
+    bond: 0, team: [], summonedId: null, introduced: [], faintedId: null,
   }),
   wishlist: z.array(z.string()).default([]),
   /** Concentric lesson rings passed (player level, v2.5). */
-  ringsPassed: nnInt.default(0),
+  ringsPassed: clampNum(0, RINGS.length)
+    .transform((n) => Math.floor(n)).default(0),
+  /** v2.6: grandfather migration ran (absent in pre-seal saves). */
+  ringsMigrated: z.boolean().default(false),
 });
 export type { WorldState };
 
@@ -246,17 +265,19 @@ export const SettingsSchema = z.object({
   sensitivity: z.number().min(0.4).max(2.5).default(1),
   /** GTA grammar: side radar rotates with heading (v2.5 persisted). */
   minimapHeadingUp: z.boolean().default(true),
+  /** Palworld HUD grammar: show on change, fade at rest (v2.6). */
+  hudMode: z.enum(['auto', 'always', 'minimal']).default('auto'),
 });
 export type Settings = z.infer<typeof SettingsSchema>;
 export const DEFAULT_SETTINGS: Settings = {
   quality: 'auto', soundOn: true, volume: 0.8, sensitivity: 1,
-  minimapHeadingUp: true,
+  minimapHeadingUp: true, hudMode: 'auto',
 };
 
 /** Where Continue resumes: hero position/heading + last screen. */
 export const PlayerSchema = z.object({
-  x: z.number().default(0),
-  z: z.number().default(9),
+  x: clampNum(-340, 340).default(0),
+  z: clampNum(-340, 340).default(9),
   heading: z.number().default(Math.PI),
   /** A game was started (New Game / Continue) at least once. */
   started: z.boolean().default(false),
@@ -276,6 +297,14 @@ export const SPAWN: PlayerState = {
  * mastery (power.heroXp) and every display/gate reads that. The field
  * stays in the save (still incremented, never read for power) so old
  * saves migrate losslessly; tokens are the only currency. */
+export const UnderstandingSchema = z.record(z.string(), z.object({
+  seen: nnInt,
+  checksPassed: z.array(z.string()).default([]),
+  correctSessions: z.array(z.string()).default([]),
+  lapses: nnInt.default(0),
+  lastAt: z.number().default(0),
+})).default({});
+
 export const PersistedSchema = z.object({
   version: z.literal(4),
   lang: z.enum(['tr', 'ar']),
@@ -298,6 +327,8 @@ export const PersistedSchema = z.object({
   world: WorldSchema,
   settings: SettingsSchema.default(DEFAULT_SETTINGS),
   player: PlayerSchema.default(SPAWN),
+  /** v2.6 understanding record, separate from mastery gate. */
+  understanding: UnderstandingSchema,
 });
 export type Persisted = z.infer<typeof PersistedSchema>;
 
@@ -310,7 +341,29 @@ const FRESH: Persisted = {
   world: freshWorld(),
   settings: DEFAULT_SETTINGS,
   player: SPAWN,
+  understanding: {},
 };
+
+/**
+ * v2.6 ring seal, one-time grandfather migration: a pre-seal save
+ * keeps the territory its mastery/visited floor had already
+ * granted — written ONCE into stored ringsPassed. After this,
+ * visited regions never expand territory again (audit S0-2).
+ */
+function grandfatherRings(p: Persisted): Persisted {
+  if (p.world.ringsMigrated) return p;
+  const floor = derivedPassedFloor(
+    p.chain.rules, p.world.continent.visitedRegions);
+  return {
+    ...p,
+    world: {
+      ...p.world,
+      ringsPassed: Math.min(RINGS.length,
+        Math.max(p.world.ringsPassed ?? 0, floor)),
+      ringsMigrated: true,
+    },
+  };
+}
 
 /**
  * Migrate any historical save to v4, or return null if corrupt /
@@ -322,20 +375,21 @@ export function migratePersisted(
   state: unknown, now = Date.now(),
 ): Persisted | null {
   const v4 = PersistedSchema.safeParse(state);
-  if (v4.success) return v4.data;
+  if (v4.success) return grandfatherRings(v4.data);
   const v3 = PersistedV3Schema.safeParse(state);
   if (v3.success) {
-    return {
+    return grandfatherRings({
       ...v3.data, version: 4,
-      world: worldFromProgress(v3.data.chain.rules, now),
-      settings: DEFAULT_SETTINGS, player: SPAWN,
-    };
+      world: { ...worldFromProgress(v3.data.chain.rules, now),
+        ringsMigrated: false },
+      settings: DEFAULT_SETTINGS, player: SPAWN, understanding: {},
+    });
   }
   const v2 = PersistedV2Schema.safeParse(state);
   if (v2.success) {
     return {
       ...v2.data, version: 4, chain: FRESH_CHAIN, world: freshWorld(),
-      settings: DEFAULT_SETTINGS, player: SPAWN,
+      settings: DEFAULT_SETTINGS, player: SPAWN, understanding: {},
     };
   }
   return null;
@@ -429,6 +483,15 @@ interface GameState extends Omit<Persisted, 'version'> {
   markIntroduced: (id: string) => void;
   /** Pass current ring gate test: territory expands one ring. */
   passRing: () => void;
+  /** v2.6 why-layer: record a why-card view (first-contact teach). */
+  recordWhyView: (id: string) => void;
+  /** Record an understanding check; correct also charges partner +1. */
+  recordUnderstandingCheck: (
+    id: string, kind: CheckKind, correct: boolean) => void;
+  /** Switch summoned companion: cost 1, free on shield break. */
+  switchPartner: (id: string, shieldBreakWindow?: boolean) => boolean;
+  /** Companion fainted to capsule (ethical failure, no bond loss). */
+  faintPartner: () => void;
 }
 
 /** Minimal storage surface (localStorage in app, fake in tests). */
@@ -603,7 +666,10 @@ export const useGame = create<GameState>()(
       setPlayerPosition: (x, z, heading) =>
         set((s) => ({
           player: {
-            ...s.player, x, z, heading,
+            ...s.player,
+            x: Math.min(340, Math.max(-340, x)),
+            z: Math.min(340, Math.max(-340, z)),
+            heading,
             started: true, updatedAt: Date.now(),
           },
         })),
@@ -969,6 +1035,7 @@ export const useGame = create<GameState>()(
       },
       markRegionVisited: (n) => {
         const s = get();
+        if (!Number.isInteger(n) || n < 1 || n > 15) return;
         if (s.world.continent.visitedRegions.includes(n)) return;
         set({ world: { ...s.world, continent: {
           ...s.world.continent,
@@ -977,6 +1044,8 @@ export const useGame = create<GameState>()(
       },
       markPlaceVisited: (place) => {
         const s = get();
+        if (place !== 'island' && place !== 'continent'
+          && place !== 'gate') return;
         if (s.world.continent.visitedPlaces.includes(place)) return;
         set({ world: { ...s.world, continent: {
           ...s.world.continent,
@@ -1116,11 +1185,64 @@ export const useGame = create<GameState>()(
             },
           },
         })),
+      recordWhyView: (id) =>
+        set((s) => ({
+          understanding: {
+            ...s.understanding,
+            [id]: recordWhyView(s.understanding[id]),
+          },
+        })),
+      recordUnderstandingCheck: (id, kind, correct) =>
+        set((s) => ({
+          understanding: {
+            ...s.understanding,
+            [id]: recordCheckResult(s.understanding[id], kind, correct),
+          },
+          world: correct
+            ? { ...s.world, partner: chargePartner(s.world.partner, true) }
+            : s.world,
+        })),
+      switchPartner: (id, shieldBreakWindow = false) => {
+        const s = get();
+        const partner = s.world.partner;
+        const cost = partner.summonedId && partner.summonedId !== id
+          ? switchCost(shieldBreakWindow) : 1;
+        if (partner.summonedId === id) return true;
+        if (partner.charge < cost) return false;
+        set((st) => ({
+          world: {
+            ...st.world,
+            partner: {
+              ...st.world.partner,
+              activeId: id,
+              charge: st.world.partner.charge - cost,
+              summonedId: id,
+              faintedId: st.world.partner.faintedId === id
+                ? null : st.world.partner.faintedId,
+              team: [...new Set([id,
+                ...(st.world.partner.team ?? [])])].slice(0, 3),
+            },
+          },
+        }));
+        return true;
+      },
+      faintPartner: () =>
+        set((s) => ({
+          world: {
+            ...s.world,
+            partner: {
+              ...s.world.partner,
+              faintedId: s.world.partner.summonedId,
+              summonedId: null,
+            },
+          },
+        })),
       passRing: () =>
         set((s) => ({
           world: {
             ...s.world,
-            ringsPassed: (s.world.ringsPassed ?? 0) + 1,
+            ringsPassed: Math.min(RINGS.length,
+              (s.world.ringsPassed ?? 0) + 1),
           },
         })),
       recordChainRun: (wave, insight, relics) =>
@@ -1147,6 +1269,7 @@ export const useGame = create<GameState>()(
         dailyLastDate: s.dailyLastDate, dailyLastScore: s.dailyLastScore,
         chain: s.chain, world: s.world,
         settings: s.settings, player: s.player,
+        understanding: s.understanding,
       }),
     },
   ),

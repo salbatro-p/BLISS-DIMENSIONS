@@ -87,8 +87,8 @@ export const TUTORIAL_TEXT: Record<TutorialStepId, TutorialStepText> = {
   },
   bond: {
     icon: '❤️',
-    guideTr: 'Döngü bu: test geç, güç kazan, çağır, yardım al, geri çağır. Beslersen bağımız büyür!',
-    guideAr: 'هذه هي الدورة: انجح في الاختبار، اكسب قوة، استدع، خذ المساعدة، ثم أعد. وإن أطعمتني كبرت رابطتنا!',
+    guideTr: 'Döngü bu: üret, güç kazan, çağır, yoldaş vursun, gerekirse değiştir, geri çağır. Beslersen bağımız büyür!',
+    guideAr: 'هذه هي الدورة: أنتج واكسب قوة واستدع ليضرب الرفيق وبدل عند الحاجة ثم أعد. وإن أطعمتني كبرت رابطتنا!',
     objectiveTr: 'Yoldaşınla bağ kur',
     objectiveAr: 'ارتبط برفيقك',
     actionTr: 'Bağ kur ❤️', actionAr: 'ارتبط ❤️',
@@ -103,8 +103,8 @@ export const TUTORIAL_TEXT: Record<TutorialStepId, TutorialStepText> = {
   },
   ambush: {
     icon: '🏴‍☠️',
-    guideTr: 'Dikkat, haydut! Korkma: kuralı söyle, kaçar. Kaybedersen geri kazanırsın.',
-    guideAr: 'انتبه، قاطع طريق! لا تخف: قل القاعدة فيهرب. وإن خسرت تستعيد ما أخذ.',
+    guideTr: 'Dikkat, haydut! Kılıcın kalkanlıyı bitiremez: yoldaşını çağır, kuralı üret, vuruş yoldaştan gelsin. Kaybedersen geri kazanırsın, geri çekilmek her zaman serbest.',
+    guideAr: 'انتبه، قاطع طريق! سيفك لا ينهي ذا الدرع: استدع رفيقك وأنتج القاعدة لتأتي الضربة من الرفيق. وإن خسرت تستعيد ما أخذ، والانسحاب مسموح دائما.',
     objectiveTr: 'Haydudu yakala ve kuralı söyle',
     objectiveAr: 'امسك قاطع الطريق وقل القاعدة',
     actionTr: 'Hayduda git', actionAr: 'اذهب إليه',

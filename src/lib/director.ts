@@ -264,11 +264,15 @@ export function siteTrigger(
   sites: readonly { id: string; typeId: EncounterTypeId; x: number; z: number }[],
   x: number, z: number, safeZones: readonly SafeZone[],
   ledger: EncounterLedger, nowMs: number,
+  canTriggerSite?: (s: typeof sites[number]) => boolean,
 ): { site: typeof sites[number] | null; insideSites: string[] } {
-  const inside = sites
+  // Territory legality (v2.6): locked sites never trigger, even
+  // from inside the ring via their 11m trigger radius.
+  const legal = canTriggerSite ? sites.filter(canTriggerSite) : sites;
+  const inside = legal
     .filter((s) => Math.hypot(x - s.x, z - s.z) <= SITE_RADIUS_M)
     .map((s) => s.id);
-  const entered = sites.find((s) => inside.includes(s.id)
+  const entered = legal.find((s) => inside.includes(s.id)
     && !state.insideSites.includes(s.id));
   if (!entered || inSafeZone(safeZones, x, z)
     || entered.typeId === state.lastType

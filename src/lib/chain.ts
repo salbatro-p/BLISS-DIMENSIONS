@@ -281,28 +281,18 @@ export const BOSS_CHECKLIST = [
   { id: 'domain', tr: 'Payda sıfır olamaz — tanım kümesi tamam mı?', ar: 'المقام لا يصفر، هل المجال كامل؟' },
 ] as const;
 
-/** Teach-the-apprentice: pick the correct why among lookalike whys. */
-export interface TeachQuestion {
-  ruleId: string;
-  optionRuleIds: string[]; // shuffled; correct one is ruleId
-}
-export function teachQuestion(
+/**
+ * Campfire teach beat (v2.6): pick a known rule for a why-card +
+ * production check. The old MCQ-shaped teachQuestion is deleted —
+ * understanding is produced, never selected (plan §4.1).
+ */
+export function campfireRule(
   progress: Record<string, RuleProgress>,
   rand: () => number,
-): TeachQuestion {
+): { ruleId: string } {
   const known = RULES.filter((r) => progress[r.id]);
   const rule = shuffle(known.length ? known : RULES, rand)[0] ?? RULES[0];
-  const wrongPool = shuffle(
-    RULES.filter((r) => r.id !== rule?.id && r.family === rule?.family),
-    rand,
-  );
-  const wrongs = (wrongPool.length >= 2 ? wrongPool : shuffle(RULES, rand))
-    .filter((r) => r.id !== rule?.id)
-    .slice(0, 2);
-  return {
-    ruleId: rule?.id ?? 'power',
-    optionRuleIds: shuffle([rule?.id ?? 'power', ...wrongs.map((r) => r.id)], rand),
-  };
+  return { ruleId: rule?.id ?? 'power' };
 }
 
 /** District mastery 0..1 for the palace map + knowledge gate. */
