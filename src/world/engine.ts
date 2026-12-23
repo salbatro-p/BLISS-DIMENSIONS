@@ -36,7 +36,7 @@ import {
 import { cloneModel, fetchManifest, loadModel, pickClip } from './assets';
 import {
   CITY_DRESSING_KEYS, DRESSING_ASSET_KEYS, POI_ASSET_KEYS,
-  type AssetManifest, type CompanionSpec, type Placement, type PoiKind,
+  type AssetEntry, type AssetManifest, type CompanionSpec, type Placement, type PoiKind,
   type Proximity, type StructureKind, type WorldOptions, type WorldRegion,
 } from './types';
 
@@ -101,6 +101,15 @@ export class WorldEngine {
   private camDist = 10.4;
   private camTargetSmooth = new THREE.Vector3(0, 2, 9);
   private sprintHeld = false;
+  /** Smooth sprint blend 0..1 (no speed cliff at the stick rim). */
+  private sprintBlend = 0;
+  private heroLight: THREE.PointLight | null = null;
+  private cloudMat: THREE.MeshLambertMaterial | null = null;
+  private siteGroup = new THREE.Group();
+  private challengeGroup = new THREE.Group();
+  private companionReactUntil = 0;
+  private companionReactKind: 'celebrate' | 'encourage' | 'warn' = 'celebrate';
+  private companionGuard = false;
   // Locomotion / physics state (v2.2)
   private readonly physics = new WorldPhysics();
   private vy = 0;
@@ -121,6 +130,10 @@ export class WorldEngine {
   private heroMixer: THREE.AnimationMixer | null = null;
   private heroActions: Record<string, THREE.AnimationAction | undefined> = {};
   private heroGlbActive = false;
+  /** True once exactly one hero (GLB or primitive fallback) is revealed. */
+  private heroSettled = false;
+  private sensitivity = 1;
+  private qualityTier: 'auto' | 'performance' | 'quality' = 'auto';
   private moveInput = { x: 0, y: 0 };
   private readonly keys = new Set<string>();
   private readonly trail: { x: number; z: number }[] = [];
@@ -179,6 +192,8 @@ export class WorldEngine {
   private manifest: AssetManifest = {};
   private scatterMatrices: Record<string, THREE.Matrix4[]> = {};
   private decorGroup = new THREE.Group();
+  private decorMixers: THREE.AnimationMixer[] = [];
+  private challengePropToken = 0;
   private figureGroup = new THREE.Group();
   private frozen = false;
   private glbModels = 0;
@@ -201,6 +216,15 @@ export class WorldEngine {
     this.dayLengthSec = opts.dayLengthSec ?? 480;
     this.weather = opts.weather ?? 'clear';
     this.locked = new Set(opts.lockedDistricts ?? []);
+    if (opts.spawn) {
+      this.heroPos.set(opts.spawn.x, 0, opts.spawn.z);
+      this.heading = opts.spawn.heading;
+      this.camTargetSmooth.set(opts.spawn.x, 2, opts.spawn.z);
+    }
+    this.sensitivity = opts.sensitivity ?? 1;
+    this.qualityTier = opts.quality ?? 'auto';
+    this.resolutionScale = this.qualityTier === 'performance' ? 0.6
+      : this.qualityTier === 'quality' ? 1 : 0.85;
     this.seaGateOpen = opts.seaGateOpen ?? false;
     this.cityLabels = opts.cityLabels ?? {};
 
@@ -224,6 +248,7 @@ export class WorldEngine {
     this.scene.fog = new THREE.Fog('#e8d9b8', 60, 260);
 
     this.buildSkyAndLights();
+    if (this.qualityTier === 'performance') this.sun.castShadow = false;
     this.buildTerrainMesh();
     this.buildWater();
     this.buildScatter();
@@ -235,16 +260,25 @@ export class WorldEngine {
     this.rebuildDistricts();
     this.buildPois();
     this.scene.add(this.districtGroup, this.poiGroup,
-      this.placementGroup, this.companionGroup, this.decorGroup, this.figureGroup, this.mountGroup, this.regionGroup, this.gateGroup);
+      this.placementGroup, this.companionGroup, this.decorGroup, this.figureGroup, this.mountGroup, this.regionGroup, this.gateGroup, this.siteGroup, this.challengeGroup);
     this.setPlacements(opts.placements ?? []);
     this.setCompanions(opts.companions ?? []);
 
     this.heroRig = buildHero();
+    // AUDIT Bug 1: primitive fallback starts HIDDEN. Exactly one hero
+    // is revealed by loadAssets (GLB on success, primitive only on
+    // failure/timeout) behind the loading splash — no visible swap.
+    this.heroRig.group.visible = false;
     this.heroGroup.add(this.heroRig.group);
     this.heroBlob = blobShadow(0.62);
     this.heroBlob.position.y = 0.04;
     this.scene.add(this.heroBlob);
     this.heroPos.y = this.terrain.heightAt(this.heroPos.x, this.heroPos.z);
+    // Hero rim/key light (v2.3): the back view must never read as a
+    // dark blob — a warm point light rides just behind/above him.
+    this.heroLight = new THREE.PointLight('#ffe0b3', 14, 9, 1.6);
+    this.heroLight.position.set(0, 3.1, -1.6);
+    this.heroGroup.add(this.heroLight);
     this.scene.add(this.heroGroup);
 
     this.buildRain();
@@ -277,6 +311,19 @@ export class WorldEngine {
   }
   /** Sprint hold (joystick rim / UI button); Shift key also works. */
   setSprint(on: boolean): void { this.sprintHeld = on; }
+  /** Settings: camera-drag sensitivity multiplier (0.4..2.5). */
+  setSensitivity(v: number): void {
+    this.sensitivity = clamp(v, 0.4, 2.5);
+  }
+  /** Settings: render quality tier (resolution + shadows + ladder). */
+  setQuality(tier: 'auto' | 'performance' | 'quality'): void {
+    this.qualityTier = tier;
+    this.resolutionScale = tier === 'performance' ? 0.6
+      : tier === 'quality' ? 1 : 0.85;
+    this.renderer.setPixelRatio(this.basePixelRatio * this.resolutionScale);
+    this.sun.castShadow = tier !== 'performance';
+    this.resize();
+  }
   /** Jump with gravity + land state; no-op airborne/sailing/frozen. */
   jump(): void {
     if (this.frozen || this.airborne || this.sailing) return;
@@ -498,13 +545,137 @@ export class WorldEngine {
   }
   /** Side-forward companion anchor (never behind hero / at camera). */
   private companionAnchor(i: number): THREE.Vector3 {
+    // Offset, not glued (v2.3): wider side lane, slightly behind
+    // the hero's shoulder, each companion in its own lane; the
+    // follow movement lags (deadzone + capped speed) so they trail
+    // like animals instead of riding a rigid anchor.
+    if (this.companionGuard && i === 0) {
+      const fx = Math.sin(this.heading); const fz = Math.cos(this.heading);
+      return new THREE.Vector3(
+        this.heroPos.x + fx * 3.1, 0, this.heroPos.z + fz * 3.1);
+    }
     const side = (i % 2 === 0 ? 1 : -1) * Math.ceil((i + 1) / 2);
     const fx = Math.sin(this.heading); const fz = Math.cos(this.heading);
     const rx = -Math.cos(this.heading); const rz = Math.sin(this.heading);
-    const lat = side * 1.75;
+    const lat = side * 2.2;
     return new THREE.Vector3(
-      this.heroPos.x + rx * lat + fx * 0.9, 0,
-      this.heroPos.z + rz * lat + fz * 0.9);
+      this.heroPos.x + rx * lat - fx * 0.7, 0,
+      this.heroPos.z + rz * lat - fz * 0.7);
+  }
+  /** Companion reaction beat (celebrate/encourage/warn hop). */
+  companionReact(kind: 'celebrate' | 'encourage' | 'warn'): void {
+    this.companionReactKind = kind;
+    this.companionReactUntil = this.elapsed + 1.6;
+  }
+  /** Guard companion steps between hero and threat (telegraph). */
+  setCompanionGuard(on: boolean): void { this.companionGuard = on; }
+  /**
+   * Visible encounter-site markers: one instanced ground ring
+   * (radius = trigger radius) + one instanced light pillar, so
+   * sites are seen and chosen, never blind-stepped into.
+   */
+  setSiteMarkers(sites: readonly {
+    x: number; z: number; color: string; icon: string;
+  }[]): void {
+    for (const child of [...this.siteGroup.children]) {
+      this.siteGroup.remove(child);
+      disposeObject(child);
+    }
+    if (sites.length === 0) return;
+    const ringGeo = new THREE.RingGeometry(10.2, 11, 40);
+    ringGeo.rotateX(-Math.PI / 2);
+    const rings = new THREE.InstancedMesh(ringGeo,
+      new THREE.MeshBasicMaterial({
+        transparent: true, opacity: 0.5, depthWrite: false,
+        side: THREE.DoubleSide,
+      }), sites.length);
+    const pillarGeo = new THREE.CylinderGeometry(0.22, 0.4, 6, 8, 1, true);
+    const pillars = new THREE.InstancedMesh(pillarGeo,
+      new THREE.MeshBasicMaterial({
+        transparent: true, opacity: 0.2, depthWrite: false,
+        side: THREE.DoubleSide,
+      }), sites.length);
+    const dummy = new THREE.Object3D();
+    const color = new THREE.Color();
+    sites.forEach((site, i) => {
+      const y = this.terrain.heightAt(site.x, site.z);
+      dummy.position.set(site.x, y + 0.16, site.z);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.setScalar(1);
+      dummy.updateMatrix();
+      rings.setMatrixAt(i, dummy.matrix);
+      rings.setColorAt(i, color.set(site.color));
+      dummy.position.y = y + 3;
+      dummy.updateMatrix();
+      pillars.setMatrixAt(i, dummy.matrix);
+      pillars.setColorAt(i, color.set(site.color));
+      const icon = textSprite(site.icon, 1.5);
+      icon.position.set(site.x, y + 3.9, site.z);
+      icon.name = 'site-icon';
+      this.siteGroup.add(icon);
+    });
+    rings.name = 'site-rings';
+    pillars.name = 'site-pillars';
+    this.siteGroup.add(rings, pillars);
+  }
+  /** Challenge/micro-beat target: ring + pillar + icon (or clear). */
+  setChallengeMarker(marker: {
+    x: number; z: number; color: string; icon: string;
+    /** v2.3: GLB prop planted at the ring edge (manifest key). */
+    propKey?: string;
+  } | null): void {
+    const token = ++this.challengePropToken;
+    for (const child of [...this.challengeGroup.children]) {
+      this.challengeGroup.remove(child);
+      disposeObject(child);
+    }
+    if (!marker) return;
+    const y = this.terrain.heightAt(marker.x, marker.z);
+    const ringGeo = new THREE.RingGeometry(2.7, 3.5, 36);
+    ringGeo.rotateX(-Math.PI / 2);
+    const ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({
+      color: marker.color, transparent: true, opacity: 0.85,
+      depthWrite: false, side: THREE.DoubleSide,
+    }));
+    ring.position.set(marker.x, y + 0.18, marker.z);
+    ring.name = 'challenge-ring';
+    const pillar = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.25, 0.5, 5, 10, 1, true),
+      new THREE.MeshBasicMaterial({
+        color: marker.color, transparent: true, opacity: 0.18,
+        depthWrite: false, side: THREE.DoubleSide,
+      }));
+    pillar.position.set(marker.x, y + 2.5, marker.z);
+    const icon = textSprite(marker.icon, 1.35);
+    icon.position.set(marker.x, y + 3.4, marker.z);
+    icon.name = 'challenge-icon';
+    this.challengeGroup.add(ring, pillar, icon);
+    this.challengeGroup.userData.marker = marker;
+    // Plant the challenge's real GLB prop at the ring edge (race
+    // finish sign, fishing bucket, gold chest, watchtower...).
+    // Token-guarded: a stale load never lands on the next ring.
+    const propEntry = marker.propKey
+      ? this.manifest[marker.propKey] : undefined;
+    if (propEntry) {
+      void loadModel(propEntry).then((model) => {
+        if (!model || this.disposed
+          || token !== this.challengePropToken) return;
+        const clone = cloneModel(model);
+        clone.userData.shared = true;
+        clone.name = 'challenge-prop';
+        const holder = new THREE.Group();
+        holder.add(clone);
+        holder.position.set(marker.x + 3.2,
+          this.terrain.heightAt(marker.x + 3.2, marker.z - 1),
+          marker.z - 1);
+        holder.rotation.y = -0.5;
+        holder.scale.setScalar(
+          marker.propKey === 'decor-watchtower' ? 0.5
+            : marker.propKey === 'prop-finish-sign' ? 0.8 : 1);
+        this.challengeGroup.add(holder);
+        this.glbModels++;
+      });
+    }
   }
   /** Fast travel (district gates / companion): jump, keep heading. */
   teleport(x: number, z: number): void {
@@ -560,8 +731,11 @@ export class WorldEngine {
     this.clearFigures();
     const n = Math.max(1, assetKeys.length);
     for (let i = 0; i < assetKeys.length; i++) {
-      const angle = this.heading + Math.PI
-        + (i - (n - 1) / 2) * 0.85;
+      // Figures surround the hero's FRONT (heading direction):
+      // heading+PI put them behind him, between camera and hero,
+      // occluding him in the telegraph shot (v2.3 QA find).
+      const angle = this.heading
+        + (i - (n - 1) / 2) * 0.95;
       const x = this.heroPos.x + Math.sin(angle) * 4.2;
       const z = this.heroPos.z + Math.cos(angle) * 4.2;
       const holder = new THREE.Group();
@@ -708,7 +882,7 @@ export class WorldEngine {
   setCosmetics(hat: boolean, capeColor: string | null): void {
     this.cosmeticsState = { hat, capeColor };
     // Cape tint rides the hero's own cape mesh (no separate model).
-    this.heroCapeMat?.color.set(capeColor ?? '#2b7fd4');
+    this.heroCapeMat?.color.set(capeColor ?? '#35a7ff');
     if (!hat) {
       if (this.hatMesh) this.hatMesh.visible = false;
       return;
@@ -1151,28 +1325,37 @@ export class WorldEngine {
     }));
     this.scene.add(this.stars);
 
-    // Instanced clouds: flattened spheres drifting as one group.
+    // Instanced clouds: multi-puff clusters (3 spheres each, one
+    // draw call) so they read as clouds, not flattened UFO ovals.
     const cloudGeo = new THREE.SphereGeometry(1, 10, 8);
-    this.clouds = new THREE.InstancedMesh(cloudGeo,
-      new THREE.MeshLambertMaterial({
-        color: '#ffffff', emissive: new THREE.Color('#cfe2f2'),
-        transparent: true, opacity: 0.92, fog: false,
-      }), 22);
+    this.cloudMat = new THREE.MeshLambertMaterial({
+      color: '#ffffff', emissive: new THREE.Color('#cfe2f2'),
+      transparent: true, opacity: 0.78, fog: false,
+    });
+    this.clouds = new THREE.InstancedMesh(cloudGeo, this.cloudMat, 66);
     const m = new THREE.Matrix4();
     const q = new THREE.Quaternion();
+    let puff = 0;
     for (let i = 0; i < 22; i++) {
       // First clouds seed the northern spawn vista; rest ring the map.
       const a = i < 7 ? -Math.PI / 2 + (rand() - 0.5) * 1.9
         : rand() * Math.PI * 2;
       const r = i < 7 ? 70 + rand() * 150 : 45 + rand() * 240;
       const cx = Math.cos(a) * r;
-      const cy = 27 + rand() * 18;
+      const cy = 40 + rand() * 18;
       const cz = Math.sin(a) * r;
       this.cloudTransforms.push({ x: cx, y: cy, z: cz, s: 0.8 + rand() * 0.9 });
-      m.compose(
-        new THREE.Vector3(cx, cy, cz),
-        q, new THREE.Vector3(17 + rand() * 19, 3.0 + rand() * 1.8, 8 + rand() * 8));
-      this.clouds.setMatrixAt(i, m);
+      const base = 5.5 + rand() * 5;
+      const puffs: [number, number, number, number][] = [
+        [0, 0, 0, 1], [-base * 0.75, -base * 0.08, base * 0.18, 0.68],
+        [base * 0.78, -base * 0.05, -base * 0.14, 0.74],
+      ];
+      for (const [ox, oy, oz, os] of puffs) {
+        m.compose(
+          new THREE.Vector3(cx + ox, cy + oy, cz + oz), q,
+          new THREE.Vector3(base * os, base * os * 0.42, base * os * 0.72));
+        this.clouds.setMatrixAt(puff++, m);
+      }
     }
     this.scene.add(this.clouds);
   }
@@ -1238,9 +1421,10 @@ export class WorldEngine {
       if (biome === 'dry-grass') c.set('#c9b96a');
       for (const d of this.terrain.layout.districts) {
         const dist = Math.hypot(x - d.x, z - d.z);
-        if (dist < d.radius) {
+        const tintR = d.radius * 2.4;
+        if (dist < tintR) {
           tint.set(d.color);
-          c.lerp(tint, 0.18 * (1 - dist / d.radius));
+          c.lerp(tint, 0.34 * (1 - dist / tintR) ** 1.4);
         }
       }
       if (x > this.terrain.layout.seaChannel.x1) {
@@ -1812,15 +1996,39 @@ export class WorldEngine {
   }
 
   // ------------------------------------------------------------ assets
+  /** Reveal the primitive hero as the genuine asset-less fallback. */
+  private revealPrimitiveHero(): void {
+    if (this.heroSettled || this.disposed) return;
+    this.heroSettled = true;
+    this.heroRig.group.visible = true;
+    this.opts.onLoadProgress?.(1);
+    this.opts.onHeroReady?.('primitive');
+  }
+
   private async loadAssets(): Promise<void> {
     const url = this.opts.manifestUrl
       ?? `${import.meta.env.BASE_URL}assets3d/manifest.json`;
+    this.opts.onLoadProgress?.(0.15);
     this.manifest = await fetchManifest(url);
-    if (this.disposed || Object.keys(this.manifest).length === 0) return;
+    if (this.disposed) return;
+    this.opts.onLoadProgress?.(0.45);
+    if (Object.keys(this.manifest).length === 0) {
+      this.revealPrimitiveHero();
+      return;
+    }
     const heroEntry = this.manifest.hero;
     if (heroEntry) {
-      const model = await loadModel(heroEntry);
-      if (model && !this.disposed) {
+      // Race the GLB against a timeout: on timeout the primitive is
+      // revealed behind the splash and a late GLB is ignored for the
+      // hero, so the player never sees a character swap (Bug 1).
+      const model = await Promise.race([
+        loadModel(heroEntry),
+        new Promise<null>((resolve) => {
+          window.setTimeout(() => resolve(null), 8000);
+        }),
+      ]);
+      if (this.disposed) return;
+      if (model && !this.heroSettled) {
         const clone = cloneModel(model);
         clone.userData.shared = true;
         clone.name = 'hero-glb';
@@ -1836,11 +2044,13 @@ export class WorldEngine {
           if (name.includes('cape') || name.includes('body')
             || name.includes('mask') || name.includes('head')) {
             const mat = (mesh.material as THREE.MeshStandardMaterial).clone();
+            mat.emissive = new THREE.Color('#17557f');
+            mat.emissiveIntensity = 0.5;
             if (name.includes('cape')) {
               this.heroCapeMat = mat;
-              mat.color.set(this.cosmeticsState.capeColor ?? '#2b7fd4');
-            } else if (name.includes('body')) mat.color.set('#7f9fd4');
-            else if (name.includes('head')) mat.color.set('#6fa8dc');
+              mat.color.set(this.cosmeticsState.capeColor ?? '#35a7ff');
+            } else if (name.includes('body')) mat.color.set('#c7dbff');
+            else if (name.includes('head')) mat.color.set('#bfe0ff');
             else mat.color.set('#ffd166');
             mesh.material = mat;
           }
@@ -1862,7 +2072,14 @@ export class WorldEngine {
           this.heroAnimState = '';
           this.setHeroAnim('idle', 0);
         }
+        this.heroSettled = true;
+        this.opts.onLoadProgress?.(1);
+        this.opts.onHeroReady?.('glb');
+      } else if (!model) {
+        this.revealPrimitiveHero();
       }
+    } else {
+      this.revealPrimitiveHero();
     }
     // Re-run entity builders so manifest entries swap in.
     if (!this.disposed) {
@@ -1916,7 +2133,7 @@ export class WorldEngine {
    * placements; these make day one feel inhabited before crafting.
    */
   private async buildDecor(): Promise<void> {
-    const decor: { key: string; x: number; z: number; rot?: number; scale?: number }[] = [
+    const decor: { key: string; x: number; z: number; rot?: number; scale?: number; y?: number }[] = [
       { key: 'decor-tent', x: -8.6, z: 2.6, rot: 0.7 },
       { key: 'decor-cart', x: 9.0, z: -1.6, rot: -0.7 },
       { key: 'decor-barrel', x: 3.3, z: 4.9 },
@@ -1987,6 +2204,40 @@ export class WorldEngine {
       { key: 'decor-kk-tree-round-b', x: 13.5, z: -13, scale: 1.1 },
       { key: 'decor-mountain', x: -88, z: -178, rot: 0.4, scale: 3.4 },
       { key: 'decor-mountain', x: 98, z: -190, rot: -0.3, scale: 2.7 },
+      // v2.3 landmarks + props (KayKit/Quaternius/Vuena CC0, balloon
+      // CC-BY credited): castle/watchtower vista anchors off the
+      // centre path, lantern-post pair, orange pines, camp props,
+      // race start behind spawn, fishing dock bucket, animated sea
+      // life in the channel, continent crypt, snowman in the north.
+      // All distance-culled like the rest of decorGroup.
+      { key: 'decor-castle', x: -27, z: -42, rot: 0.5 },
+      { key: 'decor-watchtower', x: 25, z: -38, rot: -0.4 },
+      { key: 'decor-house-medieval', x: -22, z: 20, rot: 0.8 },
+      { key: 'decor-watermill', x: 58, z: 34, rot: -0.6 },
+      { key: 'decor-lantern-post', x: -4.6, z: -15 },
+      { key: 'decor-lantern-post', x: 4.6, z: -15 },
+      { key: 'decor-tree-pine-orange', x: -17, z: -22 },
+      { key: 'decor-tree-pine-orange', x: 18, z: -26, scale: 1.15 },
+      { key: 'decor-chest-gold', x: 4.1, z: -6.4, rot: -0.3 },
+      { key: 'decor-coin-stack', x: -6.6, z: -3.4 },
+      { key: 'decor-sword-shield-gold', x: 6.8, z: -3.6, rot: -0.5 },
+      { key: 'decor-journal', x: -6.4, z: 0.6, rot: 0.4 },
+      { key: 'creature-pig', x: 8.2, z: 7.6, rot: -0.8, scale: 0.62 },
+      { key: 'decor-flag-red', x: -6, z: 17, rot: 0.3 },
+      { key: 'decor-flag-blue', x: 6, z: 17, rot: -0.3 },
+      { key: 'decor-finish-sign', x: 0, z: 21, rot: Math.PI },
+      { key: 'decor-bucket-of-fish', x: 196.5, z: 3.4 },
+      { key: 'decor-fishing-rod', x: 196.5, z: -3.2, rot: 0.6 },
+      { key: 'creature-dolphin', x: 224, z: -34, y: -0.5, rot: 0.4 },
+      { key: 'creature-whale', x: 228, z: 64, y: -1.4, rot: -0.3 },
+      { key: 'creature-shark', x: 222, z: 18, y: -0.9, rot: 2.6 },
+      { key: 'creature-fish-1', x: 216, z: -12, y: -0.4, rot: 0.9 },
+      { key: 'creature-fish-2', x: 218, z: 42, y: -0.4, rot: -1.2 },
+      { key: 'creature-fish-3', x: 214, z: 84, y: -0.4, rot: 1.8 },
+      { key: 'decor-crypt', x: 296, z: 58, rot: -0.4 },
+      { key: 'decor-jack-o-lantern', x: 290, z: 50 },
+      { key: 'decor-snowman', x: -104, z: -252, rot: 0.4 },
+      { key: 'decor-hot-air-balloon', x: -32, z: -74, y: 19 },
     ];
     // Lesson City themed architecture (real GLBs per city theme).
     for (const site of this.terrain.layout.districts) {
@@ -1999,7 +2250,8 @@ export class WorldEngine {
           z: site.z + Math.sin(a) * 11,
           rot: -a,
           scale: key === 'decor-temple' || key === 'decor-windmill'
-            || key === 'decor-tower-guard' ? 0.75 : 1,
+            || key === 'decor-tower-guard' || key === 'decor-castle'
+            || key === 'decor-watchtower' ? 0.75 : 1,
         });
       });
     }
@@ -2020,18 +2272,28 @@ export class WorldEngine {
       const holder = new THREE.Group();
       holder.userData.key = d.key;
       holder.add(clone);
-      holder.position.set(d.x, this.terrain.heightAt(d.x, d.z), d.z);
+      holder.position.set(d.x, (d.y ?? this.terrain.heightAt(d.x, d.z)), d.z);
       holder.rotation.y = d.rot ?? 0;
       holder.scale.setScalar(d.scale ?? 1);
       // Horizon silhouettes survive distance culling (fog-faded).
-      if (d.key.includes('mountain') || d.key.includes('windmill')) {
+      if (d.key.includes('mountain') || d.key.includes('windmill')
+        || d.key.includes('hot-air-balloon') || d.key.includes('castle')) {
         holder.userData.backdrop = true;
       }
       // Only large props cast shadows; small dressing (lanterns,
       // flowers, crates...) would each cost a shadow draw call.
-      holder.userData.castOk = /stall|workbench|tent|cart|tree|arch|fence|tower|temple|house|hut|dock|bridge|shipwreck/.test(d.key);
+      holder.userData.castOk = /stall|workbench|tent|cart|tree|arch|fence|tower|temple|house|hut|dock|bridge|shipwreck|castle|watermill|crypt/.test(d.key);
       this.decorGroup.add(holder);
       this.glbModels++;
+      if (model.animations.length) {
+        const mixer = new THREE.AnimationMixer(clone);
+        const clip = pickClip(model.animations,
+          ['swim', 'idle', 'walk', 'fly']);
+        if (clip) {
+          mixer.clipAction(clip).play();
+          this.decorMixers.push(mixer);
+        }
+      }
       if (d.key === 'decor-signpost') {
         const prim = this.scene.getObjectByName('primitive-signpost');
         if (prim) prim.visible = false;
@@ -2056,12 +2318,25 @@ export class WorldEngine {
     }
     for (const [kind, holders] of byKind) {
       for (const h of holders) h.userData.swapPending = true;
-      const entry = POI_ASSET_KEYS[kind]
-        .map((key) => this.manifest[key]).find((e) => e !== undefined);
-      if (!entry) continue;
-      const model = await loadModel(entry);
-      if (!model || this.disposed) continue;
-      for (const obj of holders) {
+      // Risk sites rotate through the whole enemy roster (v2.3:
+      // monster/zombie/predator/giant/elf + skeletons/spider/snake)
+      // instead of one cloned figure everywhere; other kinds keep
+      // their single landmark model.
+      const entries = kind === 'risk'
+        ? POI_ASSET_KEYS[kind].slice(1)
+          .map((key) => this.manifest[key])
+          .filter((e): e is AssetEntry => e !== undefined)
+        : [POI_ASSET_KEYS[kind]
+          .map((key) => this.manifest[key])
+          .find((e) => e !== undefined)]
+          .filter((e): e is AssetEntry => e !== undefined);
+      if (!entries.length) continue;
+      const models = await Promise.all(
+        entries.map((e) => loadModel(e)));
+      if (this.disposed) continue;
+      holders.forEach((obj, hi) => {
+        const model = models[hi % models.length];
+        if (!model) return;
         const clone = cloneModel(model);
         clone.userData.shared = true;
         clone.scale.multiplyScalar(POI_STYLE[kind].scale);
@@ -2071,7 +2346,7 @@ export class WorldEngine {
         obj.add(clone);
         obj.userData.glbSwapped = true;
         this.glbModels++;
-      }
+      });
     }
   }
 
@@ -2329,8 +2604,9 @@ export class WorldEngine {
       const dy = e.clientY - prev.y;
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (pointers.size === 1) {
-        this.camYaw -= dx * 0.0052;
-        this.camPitch = clamp(this.camPitch + dy * 0.004, 0.14, 1.15);
+        this.camYaw -= dx * 0.0052 * this.sensitivity;
+        this.camPitch = clamp(
+          this.camPitch + dy * 0.004 * this.sensitivity, 0.14, 1.15);
       } else if (pointers.size === 2) {
         const [a, b] = [...pointers.values()] as [
           { x: number; y: number }, { x: number; y: number }];
@@ -2405,6 +2681,7 @@ export class WorldEngine {
     this.applyPalette();
     this.updateHero(dt);
     for (const mixer of this.figureMixers) mixer.update(dt);
+    for (const mixer of this.decorMixers) mixer.update(dt);
     this.updateCompanions(dt);
     this.updateCamera(dt);
     this.updateAmbient(dt);
@@ -2469,6 +2746,16 @@ export class WorldEngine {
     this.sunBall.visible = sunDir.y > -0.08;
     this.moonBall.visible = starO > 0.1;
     this.stars.position.copy(this.heroPos);
+    if (this.cloudMat) {
+      const dark = lerp(a.stars, b.stars, f);
+      this.cloudMat.color.set('#ffffff').lerp(new THREE.Color('#2c3a5e'), dark);
+      this.cloudMat.emissive.set('#cfe2f2')
+        .lerp(new THREE.Color('#141c33'), dark);
+      this.cloudMat.opacity = 0.78 - dark * 0.25;
+    }
+    if (this.heroLight) {
+      this.heroLight.intensity = 10 + lerp(a.stars, b.stars, f) * 16;
+    }
     if (this.campfireLight) {
       const darkness = lerp(a.stars, b.stars, f);
       this.campfireLight.intensity =
@@ -2521,7 +2808,10 @@ export class WorldEngine {
     if (this.keys.has('d') || this.keys.has('arrowright')) ix += 1;
     if (this.keys.has(' ')) this.jump();
     const mag = Math.hypot(ix, iy);
-    const sprinting = this.sprintHeld || this.keys.has('shift');
+    const sprintWanted = this.sprintHeld || this.keys.has('shift');
+    // Smooth sprint: blend in/out over ~0.45s, no rim cliff.
+    this.sprintBlend = clamp(
+      this.sprintBlend + (sprintWanted ? dt * 2.2 : -dt * 2.8), 0, 1);
     const groundHere = this.terrain.heightAt(this.heroPos.x, this.heroPos.z);
     this.sailing = this.shipSpeedMul > 0 && groundHere < WATER_LEVEL - 0.25;
     const swimming = !this.sailing && groundHere < WATER_LEVEL - 0.25;
@@ -2530,13 +2820,17 @@ export class WorldEngine {
     // Slope handling: uphill costs speed, steep faces slide.
     const slopeHere = this.terrain.slopeAt(this.heroPos.x, this.heroPos.z);
     const slopeFactor = clamp(1.12 - slopeHere * 0.85, 0.45, 1.08);
-    const baseSpeed = swimming ? 2.6 : sprinting ? 8.4 : 5.1;
+    const baseSpeed = swimming ? 2.6 : 5.1 + this.sprintBlend * 3.3;
     const maxSpeed = baseSpeed * slopeFactor
       * (this.sailing ? this.shipSpeedMul * 1.6 : mountBoost);
     let moveX = 0; let moveZ = 0;
     if (mag > 0.08) {
       const nx = ix / Math.max(1, mag);
       const ny = iy / Math.max(1, mag);
+      // Analog speed: proportional to stick deflection (deadzone
+      // rescaled), so a gentle push is a slow walk near POIs/edges.
+      const analog = clamp((Math.min(mag, 1) - 0.08) / 0.92, 0, 1);
+      const targetSpeed = maxSpeed * (0.22 + 0.78 * analog);
       const fx = -Math.sin(this.camYaw);
       const fz = -Math.cos(this.camYaw);
       const rx = -fz;
@@ -2551,7 +2845,9 @@ export class WorldEngine {
       const turnRate = this.mountKind && !this.sailing ? 4.2 : 10;
       this.heading += diff * Math.min(1, dt * turnRate);
       const accel = this.airborne ? 7 : 24;
-      this.speed = Math.min(maxSpeed, this.speed + dt * accel);
+      this.speed = this.speed < targetSpeed
+        ? Math.min(targetSpeed, this.speed + dt * accel)
+        : Math.max(targetSpeed, this.speed - dt * 18);
       moveX = Math.sin(this.heading) * this.speed * dt;
       moveZ = Math.cos(this.heading) * this.speed * dt;
     } else {
@@ -2734,8 +3030,9 @@ export class WorldEngine {
       const dx = tx - c.group.position.x;
       const dz = tz - c.group.position.z;
       const dist = Math.hypot(dx, dz);
-      if (dist > 0.25 && c.spec.state !== 'sleep') {
-        const step = Math.min(dist, dt * clamp(dist * 2.2, 2.2, 9.5));
+      // Deadzone + capped catch-up: companions trail, not glued.
+      if (dist > 0.85 && c.spec.state !== 'sleep') {
+        const step = Math.min(dist - 0.4, dt * clamp(dist * 1.7, 1.9, 8.2));
         c.group.position.x += (dx / dist) * step;
         c.group.position.z += (dz / dist) * step;
         face = Math.atan2(dx, dz);
@@ -2746,9 +3043,14 @@ export class WorldEngine {
       c.group.rotation.y += diff * Math.min(1, dt * 6);
       const groundY = this.terrain.heightAt(
         c.group.position.x, c.group.position.z);
+      const reacting = this.elapsed < this.companionReactUntil
+        && c.spec.state === 'follow';
       const hop = c.spec.state === 'sleep'
         ? Math.sin(this.elapsed * 1.4 + c.phase) * 0.03
-        : Math.abs(Math.sin(c.phase)) * (dist > 0.4 ? 0.22 : 0.07);
+        : reacting
+          ? Math.abs(Math.sin(this.elapsed * 11 + c.phase))
+            * (this.companionReactKind === 'celebrate' ? 0.55 : 0.3)
+          : Math.abs(Math.sin(c.phase)) * (dist > 0.9 ? 0.22 : 0.07);
       c.group.position.y = groundY + hop;
       c.group.rotation.z = c.spec.state === 'sleep'
         ? 0.32 + Math.sin(this.elapsed * 1.4 + c.phase) * 0.04 : 0;
@@ -2792,6 +3094,30 @@ export class WorldEngine {
     );
     const groundMin = this.terrain.heightAt(target.x, target.z) + 0.85;
     target.y = Math.max(target.y, groundMin, WATER_LEVEL + 0.8);
+    // Basic camera collision: pull the camera in along the
+    // hero->camera ray wherever terrain rises into the ray, so it
+    // never buries itself in a hillside behind the hero.
+    {
+      const anchor = new THREE.Vector3(
+        this.heroPos.x, this.heroPos.y + 1.8, this.heroPos.z);
+      for (let i = 1; i <= 8; i++) {
+        const t = i / 8;
+        const px = anchor.x + (target.x - anchor.x) * t;
+        const py = anchor.y + (target.y - anchor.y) * t;
+        const pz = anchor.z + (target.z - anchor.z) * t;
+        if (py < this.terrain.heightAt(px, pz) + 0.65) {
+          const pull = Math.max(0.18, (i - 1) / 8);
+          target.set(
+            anchor.x + (target.x - anchor.x) * pull,
+            Math.max(anchor.y + (target.y - anchor.y) * pull,
+              this.terrain.heightAt(
+                anchor.x + (target.x - anchor.x) * pull,
+                anchor.z + (target.z - anchor.z) * pull) + 0.85),
+            anchor.z + (target.z - anchor.z) * pull);
+          break;
+        }
+      }
+    }
     // Critically-damped-ish spring: frame-rate independent, no jitter,
     // small lag sells speed. Snap on teleport/setCamera (dt>=1).
     const k = dt >= 1 ? 1 : 1 - Math.exp(-dt * 6.5);
@@ -2898,9 +3224,11 @@ export class WorldEngine {
     // then grass cards. Checked often and steps are large when fps
     // is far below target, so a weak GPU recovers in seconds.
     if (this.frameCount % 30 === 0) {
-      if (this.fpsEma < 27 && this.resolutionScale > 0.5) {
+      const minScale = this.qualityTier === 'quality' ? 0.8 : 0.5;
+      const maxScale = this.qualityTier === 'performance' ? 0.65 : 1;
+      if (this.fpsEma < 27 && this.resolutionScale > minScale) {
         const step = this.fpsEma < 14 ? 0.22 : 0.1;
-        this.resolutionScale = Math.max(0.5, this.resolutionScale - step);
+        this.resolutionScale = Math.max(minScale, this.resolutionScale - step);
         this.renderer.setPixelRatio(this.basePixelRatio * this.resolutionScale);
         this.resize();
       } else if (this.fpsEma < 16 && this.sun.castShadow) {
@@ -2908,8 +3236,8 @@ export class WorldEngine {
       } else if (this.fpsEma < 13
         && this.grassCards.some((g) => g.visible)) {
         for (const g of this.grassCards) g.visible = false;
-      } else if (this.fpsEma > 55 && this.resolutionScale < 1) {
-        this.resolutionScale = Math.min(1, this.resolutionScale + 0.07);
+      } else if (this.fpsEma > 55 && this.resolutionScale < maxScale) {
+        this.resolutionScale = Math.min(maxScale, this.resolutionScale + 0.07);
         this.renderer.setPixelRatio(this.basePixelRatio * this.resolutionScale);
         this.resize();
       }
@@ -2922,6 +3250,7 @@ export class WorldEngine {
       ds.heroZ = this.heroPos.z.toFixed(1);
       ds.glbModels = String(this.glbModels);
       ds.heroModel = this.heroGlbActive ? 'glb' : 'primitive';
+      ds.heroReady = this.heroSettled ? '1' : '0';
       ds.mounted = this.mountKind ?? '';
       ds.sailing = this.sailing ? '1' : '0';
       ds.stamina = this.stamina.toFixed(2);
@@ -2934,6 +3263,9 @@ export class WorldEngine {
       ds.airborne = this.airborne ? '1' : '0';
       ds.collisionHit = this.collisionHit ? '1' : '0';
       ds.speed = this.speed.toFixed(2);
+      ds.siteMarkers = String(this.siteGroup.children.length);
+      ds.challengeMarker = this.challengeGroup.children.length
+        ? '1' : '0';
       ds.fps = String(Math.round(this.fpsEma));
       ds.drawCalls = String(this.renderer.info.render.calls);
       ds.triangles = String(this.renderer.info.render.triangles);
@@ -3061,6 +3393,8 @@ export class WorldEngine {
         glbModels: this.glbModels,
         stamina: this.stamina,
         sailing: this.sailing,
+        camYaw: this.camYaw,
+        speed: this.speed,
         region: this.heroRegion(),
       });
     }

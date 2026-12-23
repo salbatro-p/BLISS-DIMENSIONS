@@ -10,15 +10,30 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as skeletonClone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { parseManifest, type AssetEntry, type AssetManifest } from './types';
 
-export async function fetchManifest(url: string): Promise<AssetManifest> {
-  try {
-    const res = await fetch(url, { cache: 'no-cache' });
-    if (!res.ok) return {};
-    const raw: unknown = await res.json();
-    return parseManifest(raw, url);
-  } catch {
-    return {}; // offline / missing manifest is a normal state
+const manifestCache = new Map<string, Promise<AssetManifest>>();
+
+/**
+ * Fetch + cache the bundled manifest. Assets ship inside the APK, so
+ * the manifest is cached hard (no `no-cache` revalidation on the
+ * critical path — AUDIT Bug 1 aggravator) and shared by preload,
+ * engine and credits within a session.
+ */
+export function fetchManifest(url: string): Promise<AssetManifest> {
+  let pending = manifestCache.get(url);
+  if (!pending) {
+    pending = (async (): Promise<AssetManifest> => {
+      try {
+        const res = await fetch(url, { cache: 'force-cache' });
+        if (!res.ok) return {};
+        const raw: unknown = await res.json();
+        return parseManifest(raw, url);
+      } catch {
+        return {}; // offline / missing manifest is a normal state
+      }
+    })();
+    manifestCache.set(url, pending);
   }
+  return pending;
 }
 
 export interface LoadedModel {
@@ -138,4 +153,18 @@ export function pickClip(
     if (hit) return hit;
   }
   return null;
+}
+
+/**
+ * Warm the manifest + hero GLB caches from the title screen so
+ * Continue/New Game reveals the real hero immediately, with no
+ * primitive flash and no swap (AUDIT Bug 1 fix 4).
+ */
+export async function preloadHeroAssets(
+  manifestUrl = `${import.meta.env.BASE_URL}assets3d/manifest.json`,
+): Promise<boolean> {
+  const manifest = await fetchManifest(manifestUrl);
+  const hero = manifest.hero;
+  if (!hero) return false;
+  return (await loadModel(hero)) !== null;
 }

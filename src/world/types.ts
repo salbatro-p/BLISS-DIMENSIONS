@@ -37,17 +37,19 @@ export const POI_ASSET_KEYS: Record<PoiKind, readonly string[]> = {
   shrine: ['poi-shrine', 'decor-shrine', 'decor-altar', 'decor-statue', 'decor-crystal', 'decor-lantern'],
   tower: ['poi-tower', 'decor-tower-guard', 'decor-tower', 'decor-watchtower', 'decor-lighthouse'],
   camp: ['poi-camp', 'decor-tent', 'structure-campfire'],
-  risk: ['poi-risk', 'enemy-monster', 'enemy-zombie', 'enemy-predator', 'enemy-giant', 'enemy-elf'],
+  risk: ['poi-risk', 'enemy-monster', 'enemy-zombie', 'enemy-predator', 'enemy-giant', 'enemy-elf',
+    'enemy-skeleton-warrior', 'enemy-skeleton-mage', 'enemy-skeleton-minion',
+    'enemy-spider', 'enemy-snake'],
 };
 
 /** Per-Lesson-City themed dressing (downloaded GLBs, audit §4). */
 export const CITY_DRESSING_KEYS: Record<string, readonly string[]> = {
-  'power-plains': ['decor-windmill', 'decor-banner'],
-  'trig-district': ['decor-dock', 'decor-bridge'],
-  'explog-tower': ['decor-tower-guard', 'decor-banner', 'decor-torch'],
-  'structure-forge': ['decor-bonfire', 'decor-workbench-anvil', 'decor-crate'],
-  'limit-gate': ['decor-ruin-arch', 'decor-lantern'],
-  'integral-vault': ['decor-temple', 'decor-shrine'],
+  'power-plains': ['decor-windmill', 'decor-banner', 'decor-house-medieval'],
+  'trig-district': ['decor-dock', 'decor-bridge', 'decor-watermill'],
+  'explog-tower': ['decor-tower-guard', 'decor-banner', 'decor-torch', 'decor-watchtower'],
+  'structure-forge': ['decor-bonfire', 'decor-workbench-anvil', 'decor-crate', 'decor-lantern-post'],
+  'limit-gate': ['decor-ruin-arch', 'decor-lantern', 'decor-crypt', 'decor-tree-pine-orange'],
+  'integral-vault': ['decor-temple', 'decor-shrine', 'decor-castle'],
 };
 
 /** District / continent dressing alias hooks (same GLB-first rule). */
@@ -94,6 +96,10 @@ export interface WorldStats {
   glbModels: number;
   stamina: number;
   sailing: boolean;
+  /** Camera yaw (tutorial look beat + QA). */
+  camYaw: number;
+  /** Ground speed m/s (analog-speed QA). */
+  speed: number;
   /** first-map / island / sea (channel or deep water) / continent. */
   region: WorldRegion;
 }
@@ -113,6 +119,11 @@ export interface WorldCallbacks {
   onInteractDistrict?: (districtId: string) => void;
   onProximity?: (p: Proximity) => void;
   onStats?: (s: WorldStats) => void;
+  /** Hero model settled (GLB installed or primitive fallback revealed).
+   * The loading splash lifts on this — never before (AUDIT Bug 1). */
+  onHeroReady?: (model: 'glb' | 'primitive') => void;
+  /** Loading progress 0..1 (manifest -> hero). */
+  onLoadProgress?: (fraction: number) => void;
 }
 
 export interface WorldOptions extends WorldCallbacks {
@@ -139,6 +150,11 @@ export interface WorldOptions extends WorldCallbacks {
   gateSite?: { x: number; z: number };
   /** Manifest URL; default `${BASE_URL}assets3d/manifest.json`. */
   manifestUrl?: string;
+  /** Continue spawn (persisted player position/heading). */
+  spawn?: { x: number; z: number; heading: number };
+  /** Settings: render quality tier + camera sensitivity multiplier. */
+  quality?: 'auto' | 'performance' | 'quality';
+  sensitivity?: number;
 }
 
 export interface AssetPart {
@@ -231,6 +247,31 @@ const TARGET_HEIGHT: Record<string, number> = {
   'env-mk-mushroom-common': 0.55, 'env-mk-rock-medium-1': 1.7,
   'env-mk-rock-medium-2': 1.5, 'env-mk-rock-medium-3': 1.8,
   'env-mk-plant-big': 2.2, 'env-mk-clover': 0.6,
+  // v2.3 pack (docs/ASSET_AUDIT_v23.md): skeletons/spider/snake,
+  // Vuena companions, sea creatures, landmarks, challenge props.
+  // Companion targets match the 0.46 companion shrink in-engine.
+  'enemy-skeleton-warrior': 2.35, 'enemy-skeleton-mage': 2.15,
+  'enemy-skeleton-minion': 1.85, 'enemy-spider': 1.15,
+  'enemy-snake': 1.6,
+  'creature-cat': 1.5, 'creature-owl': 1.45, 'creature-pig': 1.5,
+  'creature-fish-1': 0.55, 'creature-fish-2': 0.5,
+  'creature-fish-3': 0.45, 'creature-shark': 1.7,
+  'creature-dolphin': 1.4, 'creature-whale': 3.4,
+  'env-castle': 10.5, 'env-watermill': 4.6, 'env-house-medieval': 3.4,
+  'env-crypt': 4.2, 'env-jack-o-lantern': 0.85,
+  'env-lantern-post': 3.1, 'env-tree-pine-orange': 6.4,
+  'env-snowman': 1.9, 'env-hot-air-balloon': 13,
+  'prop-chest-gold': 1.05, 'prop-coin-stack': 0.8, 'prop-coin': 0.32,
+  'prop-key': 0.55, 'prop-sword-shield-gold': 1.5,
+  'prop-banner-red': 3.0, 'prop-flag-red': 2.6, 'prop-flag-blue': 2.6,
+  'prop-flag-green': 2.6, 'prop-flag-yellow': 2.6,
+  'prop-finish-sign': 3.6, 'prop-star': 0.85, 'prop-present': 0.7,
+  'prop-sword': 1.35, 'prop-shield': 1.0, 'prop-staff': 1.9,
+  'prop-map': 0.5, 'prop-journal': 0.6, 'prop-pickaxe': 1.1,
+  'prop-magnifying-glass': 0.7, 'prop-gold-nuggets': 0.55,
+  'prop-fishing-rod': 1.9, 'prop-lure': 0.45,
+  'prop-bucket-of-fish': 0.75, 'prop-race-flag': 3.2,
+  'prop-trophy': 0.9,
   // Legacy/synthetic-pack ids (unit tests, older packs).
   'env-altar': 1.6, 'env-statue': 3.0, 'env-tower': 6.5,
   'env-watchtower': 6.0, 'env-lighthouse': 7.0, 'env-ruin': 3.2,
@@ -257,9 +298,9 @@ const FOOTPRINT_CAP = 2.4;
 export const CREATURE_ASSET: Record<string, string> = {
   'ember-cub': 'creature-fox',
   'wave-serpent': 'creature-dragon',
-  'crystal-owl': 'creature-armabee',
-  'forge-boar': 'creature-goleling',
-  'mist-lynx': 'creature-ghost',
+  'crystal-owl': 'creature-owl',
+  'forge-boar': 'creature-pig',
+  'mist-lynx': 'creature-cat',
   'amber-turtle': 'creature-frog',
   'storm-serpent': 'creature-dino',
   'forge-phoenix': 'creature-cactoro',
@@ -282,11 +323,12 @@ function entryFromRaw(raw: RawAsset, dir: string): AssetEntry {
   const target = TARGET_HEIGHT[raw.id] ?? 1.2;
   let scale = target / Math.max(0.01, size[1] ?? 1);
   const footprint = Math.max(size[0] ?? 0, size[2] ?? 0) * scale;
+  const seaCreature = /^creature-(fish-|shark|dolphin|whale)/.test(raw.id);
   if ((raw.id.startsWith('creature-') || raw.id.startsWith('enemy-'))
-      && footprint > FOOTPRINT_CAP) {
+      && !seaCreature && footprint > FOOTPRINT_CAP) {
     scale *= FOOTPRINT_CAP / footprint;
   }
-  const flying = (raw.animations ?? []).some(
+  const flying = raw.id === 'creature-owl' || (raw.animations ?? []).some(
     (a) => a.toLowerCase().endsWith('flying_idle'));
   return {
     url: dir + raw.file,
@@ -322,6 +364,10 @@ function bridgeRealManifest(
     if (!item || typeof item !== 'object') continue;
     const raw = item as RawAsset;
     if (typeof raw.id !== 'string' || typeof raw.file !== 'string') continue;
+    // v2.3 icons (.png) and sounds (.ogg) live in the same manifest
+    // for credits/audit; they are not GLBs and must never reach the
+    // model loader.
+    if (!raw.file.endsWith('.glb')) continue;
     const entry = entryFromRaw(raw, dir);
     byId.set(raw.id, entry);
     out[raw.id] = entry;
@@ -388,6 +434,7 @@ function bridgeRealManifest(
   // Decor props by short name: decor-barrel, decor-tent, ...
   for (const [id, entry] of byId) {
     if (id.startsWith('env-')) out[`decor-${id.slice(4)}`] = entry;
+    if (id.startsWith('prop-')) out[`decor-${id.slice(5)}`] = entry;
   }
 
   // POI hooks: poi-<kind> resolves to the pack's env/enemy model so the
@@ -420,7 +467,9 @@ function bridgeRealManifest(
     if (campParts.length) out['poi-camp'] = composite('poi-camp', campParts);
   }
   for (const enemy of ['enemy-monster', 'enemy-zombie', 'enemy-predator',
-    'enemy-giant', 'enemy-elf']) {
+    'enemy-giant', 'enemy-elf', 'enemy-skeleton-warrior',
+    'enemy-skeleton-mage', 'enemy-skeleton-minion', 'enemy-spider',
+    'enemy-snake']) {
     if (get(enemy) && !out['poi-risk']) out['poi-risk'] = get(enemy) as AssetEntry;
   }
   // v2.1 mount / vehicle / cosmetic / scatter / district aliases (§7.1).
