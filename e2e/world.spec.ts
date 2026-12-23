@@ -79,7 +79,11 @@ async function openWorld(
   });
   page.on('pageerror', (err) => errors.push(String(err)));
   await page.goto(url);
-  await page.locator('.mode-world').click();
+  // Title screen first (v2.3): Continue with a save, else New Game.
+  await expect(page.getByTestId('title-screen')).toBeVisible();
+  const continueBtn = page.getByTestId('title-continue');
+  if (await continueBtn.count()) await continueBtn.click();
+  else await page.getByTestId('title-new-game').click();
   await expect(page.getByTestId('world-canvas')).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId('world-power')).toBeVisible();
   // Menu button hides while a panel is open (?worldtest=gate opens
@@ -93,6 +97,7 @@ async function openWorld(
   await page.waitForFunction(() => {
     const canvas = document.querySelector('[data-testid="world-canvas"]');
     return canvas instanceof HTMLElement
+      && canvas.dataset.heroReady === '1'
       && canvas.dataset.heroModel === 'glb'
       && Number(canvas.dataset.glbModels ?? '0') >= 15;
   }, undefined, { timeout: 30_000 });
@@ -114,7 +119,11 @@ test('world fresh: GLB hero+creatures visible, HUD live, hero moves', async ({ p
   await expect(page.getByTestId('world-weekly')).toBeVisible();
   await expect(page.getByTestId('world-region')).toBeVisible();
   await expect(page.getByTestId('world-objective')).toBeVisible();
-  await expect(page.getByTestId('world-stats')).toBeVisible({ timeout: 10_000 });
+  // Player menu is not a debug panel: no fps/drawcalls, no free
+  // rain/day-night toggles (dev-only behind ?dev=1).
+  await expect(page.getByTestId('world-stats')).toHaveCount(0);
+  await expect(page.getByTestId('world-rain')).toHaveCount(0);
+  await expect(page.getByTestId('world-daynight')).toHaveCount(0);
   await page.getByTestId('world-menu-close').click();
   await expect(page.getByTestId('world-wrap'))
     .toHaveAttribute('data-sea-gate', 'closed');
@@ -142,11 +151,8 @@ test('world fresh: GLB hero+creatures visible, HUD live, hero moves', async ({ p
       .toHaveAttribute('data-sprint', '0');
   }
 
-  await openMenu(page);
-  const statsText = await page.getByTestId('world-stats').textContent();
-  await page.getByTestId('world-menu-close').click();
-  const drawCalls = Number(/(\d+)dc/.exec(statsText ?? '')?.[1] ?? '999');
-  const glb = Number(/(\d+)glb/.exec(statsText ?? '')?.[1] ?? '0');
+  const drawCalls = Number(await canvas.getAttribute('data-draw-calls') ?? '999');
+  const glb = Number(await canvas.getAttribute('data-glb-models') ?? '0');
   expect(drawCalls).toBeGreaterThan(10);
   expect(drawCalls).toBeLessThanOrEqual(150);
   expect(glb).toBeGreaterThanOrEqual(15);
@@ -159,20 +165,10 @@ test('world fresh: GLB hero+creatures visible, HUD live, hero moves', async ({ p
   });
   expect(shot2.equals(shot)).toBe(false);
 
-  await openMenu(page);
-  await page.getByTestId('world-rain').click();
-  await page.waitForTimeout(600);
-  await page.getByTestId('world-rain').click();
-  await page.getByTestId('world-daynight').click();
-  await page.getByTestId('world-menu-close').click();
-  await page.waitForTimeout(1200);
-  await page.screenshot({ path: 'qa-screenshots/world-night-360x800.png' });
-  await openMenu(page);
-  await page.getByTestId('world-daynight').click();
-  await page.getByTestId('world-menu-close').click();
 
   await page.getByTestId('world-back').click();
-  await expect(page.locator('.mode-chain')).toBeVisible();
+  await expect(page.getByTestId('title-screen')).toBeVisible();
+  await expect(page.getByTestId('title-continue')).toBeVisible();
   expect(errors).toEqual([]);
 });
 
@@ -208,8 +204,16 @@ test('world seeded: buildings, craft, quests, creatures, credits, move', async (
 
   await openTab(page, 'world-tab-creatures');
   await expect(page.getByTestId('world-creatures')).toBeVisible();
+  await expect(page.getByTestId('companion-help-note')).toBeVisible();
+  await page.getByTestId('world-partner-ember-cub').click();
+  await expect(page.getByTestId('active-partner')).toBeVisible();
+  await page.screenshot({ path: 'qa-screenshots/world-companions-360x800.png' });
   await page.getByTestId('world-job-ember-cub').click();
   await page.getByTestId('world-collect-work').click();
+  await openTab(page, 'world-tab-codex');
+  await expect(page.getByTestId('world-codex')).toBeVisible();
+  await expect(page.getByTestId('world-codex')).toContainText('XP');
+  await page.screenshot({ path: 'qa-screenshots/world-codex-360x800.png' });
 
   // Lesson City: fast travel, banner with mayor, city panel rules.
   await openTab(page, 'world-tab-quests');
@@ -248,7 +252,7 @@ test('world 720x1600: day, panel and night screenshots', async ({ page }) => {
   await page.addInitScript((save) => {
     localStorage.setItem('math-universes-save', save);
   }, seededSave());
-  await openWorld(page, errors);
+  await openWorld(page, errors, '/?dev=1');
   await page.waitForTimeout(2500);
   await page.screenshot({ path: 'qa-screenshots/world-day-720x1600.png' });
   await openTab(page, 'world-build');
@@ -263,7 +267,7 @@ test('world 720x1600: day, panel and night screenshots', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test('bandit ambush: parts flash, then full recitation wins tokens', async ({ page }) => {
+test('bandit training: parts flash, recitation wins, catalogue pays nothing', async ({ page }) => {
   const errors: string[] = [];
   await page.addInitScript((save) => {
     localStorage.setItem('math-universes-save', save);
@@ -320,7 +324,8 @@ test('bandit ambush: parts flash, then full recitation wins tokens', async ({ pa
   await expect(page.getByTestId('encounter-done')).toBeVisible();
   await expect(overlay).toBeHidden({ timeout: 10_000 });
   const tokensAfter = await page.getByTestId('world-tokens').textContent();
-  expect(tokensAfter).not.toBe(tokensBefore);
+  // Catalogue = training (v2.3 farm closure): no token payout.
+  expect(tokensAfter).toBe(tokensBefore);
   expect(errors).toEqual([]);
 });
 
@@ -336,6 +341,9 @@ test('shop: buy pony + raft with tokens, equip mount, silhouettes gated', async 
   await page.screenshot({ path: 'qa-screenshots/world-shop-360x800.png' });
   // Galleon is a gated silhouette (level/gates), cannot buy yet.
   await expect(page.getByTestId('world-buy-galleon')).toBeDisabled();
+  await page.getByTestId('world-wishlist-galleon').click();
+  await expect(page.getByTestId('world-wishlist-galleon'))
+    .toHaveAttribute('aria-pressed', 'true');
   await page.getByTestId('world-buy-pony').click();
   await expect(page.getByTestId('world-tokens')).toContainText('440');
   await expect(page.getByTestId('world-equip-pony')).toBeVisible();
@@ -445,19 +453,15 @@ test('GTA map: radar, full map, waypoint + fast travel smoke', async ({ page }) 
     await page.mouse.click(box.x + box.width * 0.45, box.y + box.height * 0.8);
   }
   await page.screenshot({ path: 'qa-screenshots/world-fullmap-360x800.png' });
-  // Region 1 unlocked for fast travel, region 15 locked (fog).
-  await expect(page.getByTestId('fullmap-travel-1')).toBeEnabled();
+  // Fast travel only to visited regions (v2.3): fresh save has
+  // visited none of 1-15, so every region button is locked.
+  await expect(page.getByTestId('fullmap-travel-1')).toBeDisabled();
   await expect(page.getByTestId('fullmap-travel-15')).toBeDisabled();
-  await page.getByTestId('fullmap-travel-1').click();
+  await page.getByTestId('world-fullmap-close').click();
   await expect(page.getByTestId('world-fullmap')).toHaveCount(0);
-  await page.waitForTimeout(1200);
   // Waypoint active: caption shows its distance (GTA grammar).
   await expect(page.getByTestId('world-radar-caption'))
     .toContainText('📍');
-  await openMenu(page);
-  await expect(page.getByTestId('world-current-region'))
-    .toContainText('1/15');
-  await page.getByTestId('world-menu-close').click();
   await page.screenshot({ path: 'qa-screenshots/world-radar-360x800.png' });
   // Tap radar again, back button returns to the game.
   await page.getByTestId('world-open-map').click();
@@ -467,7 +471,7 @@ test('GTA map: radar, full map, waypoint + fast travel smoke', async ({ page }) 
   expect(errors).toEqual([]);
 });
 
-test('Arabic RTL: HUD mirrors, menu + lang toggle round-trip', async ({ page }) => {
+test('Arabic RTL: text mirrors, controls stay on physical sides', async ({ page }) => {
   const errors: string[] = [];
   await openWorld(page, errors);
   await openMenu(page);
@@ -478,7 +482,13 @@ test('Arabic RTL: HUD mirrors, menu + lang toggle round-trip', async ({ page }) 
   await page.getByTestId('world-menu-close').click();
   await expect(page.getByTestId('world-jump')).toBeVisible();
   await expect(page.getByTestId('world-radar')).toBeVisible();
-  await page.waitForTimeout(800);
+  // Joystick stays bottom-LEFT in Arabic (controls never mirror).
+  const joyBox = await page.getByTestId('world-joystick').boundingBox();
+  expect(joyBox).not.toBeNull();
+  expect((joyBox?.x ?? 999)).toBeLessThan(60);
+  await expect(page.locator('.world-hud-layer')).not.toHaveClass(/hud-hidden/);
+  await expect(page.getByTestId('world-objective-line')).toBeVisible();
+  await page.waitForTimeout(1500);
   await page.screenshot({ path: 'qa-screenshots/world-hud-ar-360x800.png' });
   // Back to Turkish through the same menu toggle.
   await openMenu(page);
@@ -507,4 +517,76 @@ test('phone touch: tap menu, jump, radar opens full map', async ({ browser }) =>
   await page.screenshot({ path: 'qa-screenshots/world-touch-360x800.png' });
   expect(errors).toEqual([]);
   await context.close();
+});
+
+test('tutorial: fresh player guided, skippable, objective line live', async ({ page }) => {
+  const errors: string[] = [];
+  await openWorld(page, errors);
+  const card = page.getByTestId('tutorial-card');
+  await expect(card).toBeVisible({ timeout: 15_000 });
+  await expect(card).toHaveAttribute('data-step', 'move');
+  await expect(page.getByTestId('world-objective-line')).toBeVisible();
+  // Visible encounter-site markers exist in world (rings+pillars+icons).
+  await page.waitForFunction(() => {
+    const canvas = document.querySelector('[data-testid="world-canvas"]');
+    return canvas instanceof HTMLElement
+      && Number(canvas.dataset.siteMarkers ?? '0') > 20;
+  }, undefined, { timeout: 15_000 });
+  await page.waitForTimeout(1200);
+  await page.screenshot({ path: 'qa-screenshots/tutorial-move-360x800.png' });
+  // Walk north to the ring: beat advances to look-gate.
+  await page.keyboard.down('w');
+  // Headless game time runs slower than real time: hold until the
+  // hero actually reaches the ring (dataset is the ground truth).
+  await page.waitForFunction(() => {
+    const canvas = document.querySelector('[data-testid="world-canvas"]');
+    return canvas instanceof HTMLElement
+      && Math.abs(Number(canvas.dataset.heroZ ?? '9')) < 3.2;
+  }, undefined, { timeout: 30_000 }).catch(() => undefined);
+  await page.keyboard.up('w');
+  await expect(card).toHaveAttribute('data-step', 'look-gate', {
+    timeout: 10_000,
+  });
+  await page.screenshot({ path: 'qa-screenshots/tutorial-look-360x800.png' });
+  await page.getByTestId('tutorial-action').click();
+  await expect(card).toHaveAttribute('data-step', 'companion');
+  await page.getByTestId('tutorial-action').click();
+  await expect(card).toHaveAttribute('data-step', 'produce');
+  await page.screenshot({ path: 'qa-screenshots/tutorial-produce-360x800.png' });
+  // Skippable, persisted: card gone, objective becomes next site.
+  await page.getByTestId('tutorial-skip').click();
+  await expect(card).toHaveCount(0);
+  await expect(page.getByTestId('world-objective-line')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('challenge telegraph: figure visible before overlay, then chase', async ({ page }) => {
+  const errors: string[] = [];
+  await page.addInitScript((save) => {
+    localStorage.setItem('math-universes-save', save);
+  }, seededSave());
+  await openWorld(page, errors, '/?worldtest=challenge');
+  // Returning player: no forced tutorial.
+  await expect(page.getByTestId('tutorial-card')).toHaveCount(0);
+  await page.evaluate(() => {
+    (window as unknown as Record<string, () => void>)
+      .__muStartChallenge?.();
+  });
+  const banner = page.getByTestId('challenge-banner');
+  await expect(banner).toBeVisible({ timeout: 15_000 });
+  await expect(banner).toHaveAttribute('data-kind', 'bandit-chase');
+  await expect(banner).toHaveAttribute('data-phase', 'telegraph');
+  // No overlay during the telegraph: the event is seen in-world.
+  await expect(page.getByTestId('encounter')).toHaveCount(0);
+  await page.screenshot({ path: 'qa-screenshots/challenge-telegraph-360x800.png' });
+  await expect(banner).toHaveAttribute('data-phase', 'active', {
+    timeout: 10_000,
+  });
+  await page.waitForFunction(() => {
+    const canvas = document.querySelector('[data-testid="world-canvas"]');
+    return canvas instanceof HTMLElement
+      && canvas.dataset.challengeMarker === '1';
+  }, undefined, { timeout: 10_000 });
+  await page.screenshot({ path: 'qa-screenshots/challenge-chase-360x800.png' });
+  expect(errors).toEqual([]);
 });

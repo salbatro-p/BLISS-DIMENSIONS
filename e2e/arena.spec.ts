@@ -29,6 +29,7 @@ async function playRound(page: import('@playwright/test').Page) {
 
 test('daily session: full 10-question loop with summary', async ({ page }) => {
   await page.goto('/');
+  await page.getByTestId('title-modes').click();
   await page.locator('.mode-daily').click();
   for (let round = 0; round < 10; round++) {
     await playRound(page);
@@ -40,8 +41,11 @@ test('daily session: full 10-question loop with summary', async ({ page }) => {
 
 test('arabic RTL: dir flips and no horizontal overflow at 360x800', async ({ page }) => {
   await page.goto('/');
-  await page.getByTestId('lang-toggle').click();
+  await page.getByTestId('title-settings').click();
+  await page.getByTestId('settings-lang-ar').click();
+  await page.getByTestId('title-panel-close').click();
   await expect(page.locator('.app')).toHaveAttribute('dir', 'rtl');
+  await page.getByTestId('title-modes').click();
   await page.locator('.mode-storm').click();
   await expect(page.getByTestId('method-phase')).toBeVisible();
   const overflow = await page.evaluate(
@@ -53,6 +57,7 @@ test('arabic RTL: dir flips and no horizontal overflow at 360x800', async ({ pag
 test('storm timer timeout via clock mocking', async ({ page }) => {
   await page.clock.install();
   await page.goto('/');
+  await page.getByTestId('title-modes').click();
   await page.locator('.mode-storm').click();
   await expect(page.getByTestId('method-phase')).toBeVisible();
   // Method phase times out after 5s -> solve phase appears.
@@ -65,6 +70,7 @@ test('storm timer timeout via clock mocking', async ({ page }) => {
 
 test('grader: all-steps-valid option exists', async ({ page }) => {
   await page.goto('/');
+  await page.getByTestId('title-modes').click();
   await page.locator('.mode-grader').click();
   await expect(page.getByTestId('all-valid')).toBeVisible();
   await page.getByTestId('all-valid').click();
@@ -86,6 +92,7 @@ async function safeClick(locator: import('@playwright/test').Locator) {
 
 test('chain reaction: map → orbit chain → draft → arena (no MCQ)', async ({ page }) => {
   await page.goto('/');
+  await page.getByTestId('title-modes').click();
   await page.locator('.mode-chain').click();
   await expect(page.getByTestId('chain-map')).toBeVisible();
   await expect(page.getByTestId('chain-album')).toBeVisible();
@@ -136,7 +143,10 @@ test('chain reaction: map → orbit chain → draft → arena (no MCQ)', async (
 
 test('chain reaction arabic RTL: map + orbit no overflow', async ({ page }) => {
   await page.goto('/');
-  await page.getByTestId('lang-toggle').click();
+  await page.getByTestId('title-settings').click();
+  await page.getByTestId('settings-lang-ar').click();
+  await page.getByTestId('title-panel-close').click();
+  await page.getByTestId('title-modes').click();
   await page.locator('.mode-chain').click();
   await expect(page.getByTestId('chain-map')).toBeVisible();
   await page.getByTestId('chain-start').click();
