@@ -2,9 +2,10 @@ import {
   useCallback, useEffect, useMemo, useRef, useState,
 } from 'react';
 import {
-  ArrowDown, ArrowLeft, ArrowUp, BookOpen, CloudRain, Feather,
-  Hammer, Heart, Info, Languages, LayoutGrid, ChevronsUp, Moon,
-  PawPrint, ScrollText, ShoppingBag, Sparkles, Sun, Swords, Wind, X,
+  ArrowDown, ArrowLeft, ArrowUp, Backpack, BookOpen, CloudRain,
+  Feather, Hammer, Heart, Info, Languages, LayoutGrid, ChevronsUp,
+  Moon, PawPrint, ScrollText, Settings, ShoppingBag, Sparkles, Sun,
+  Swords, Wind, X,
 } from 'lucide-react';
 import { create as createJoystick } from 'nipplejs';
 import {
@@ -13,9 +14,9 @@ import {
 import { useGame } from '../lib/store';
 import { t, type StringKey } from '../lib/i18n';
 import {
-  BUILDINGS, BUILDING_BY_ID, CREATURE_BY_ID, HYBRIDS, MATERIALS,
-  MATERIAL_IDS, MAX_BUILDING_LEVEL, canCraft, creatureAlbum,
-  districtStates, nightCheck, storyState, upgradeCost,
+  BUILDINGS, BUILDING_BY_ID, CREATURE_BY_ID, CREATURE_BY_FAMILY,
+  HYBRIDS, MATERIALS, MATERIAL_IDS, MAX_BUILDING_LEVEL, canCraft,
+  creatureAlbum, districtStates, nightCheck, storyState, upgradeCost,
   weeklyEvent, type BuildingId, type CreatureJob, type WorldEvent,
 } from '../lib/world';
 import { heroXp, seaGateCheck, xpLossReimposes } from '../lib/power';
@@ -46,11 +47,12 @@ import {
 } from '../lib/challenges';
 import { TUTORIAL_TEXT } from '../lib/tutorial';
 import {
-  RINGS, clampToUnlocked, currentRing, effectivePassed,
-  isBeyondUnlocked, ringGateRuleIds, territoryName, unlockedRadius,
+  RINGS, canTravelTo, clampTargetToTerritory, currentRing,
+  effectivePassed, ringGateRuleIds, territoryName, territoryVerdict,
+  unlockedRadius, type TerritoryCtx,
 } from '../lib/rings';
 import {
-  BOND_TEXT, COMPANION_ABILITIES, PARTNER_SKILL_COST,
+  BOND_TEXT, COMPANION_ABILITIES, PARTNER_SKILL_COST, TEAM_SLOTS,
   PERSONALITY_TEXT, RARITY_TEXT, STARTER_BENEFIT_CARDS, WILD_GUIDES,
   WORK_STATION, bondLevel, bondSkillRefund, canSummon,
   canUsePartnerSkill, companionBark, companionEncounterHelp,
@@ -63,6 +65,19 @@ import {
   SHOP_ITEMS, SHOP_BY_ID, buyCheck, ownsShip, shipSpeed, type ShopKind,
 } from '../lib/economy';
 import { EncounterOverlay, type EncounterResult } from './Encounter';
+import {
+  JOB_COUNTER, JOB_FINISHERS, TILE_HIT_DMG, counterReport,
+  productionStrike, softLockGuard, type EnemyKind,
+} from '../lib/summonCombat';
+import { understandingState } from '../lib/understanding';
+import { isMastered, masteryFraction } from '../lib/chain';
+import {
+  BUILD_CATEGORY, BUILD_CATEGORY_TEXT, captureReadout,
+  centreBandWinner, hudFaded, slotState, sortUnlocks,
+  type BuildCategory, type UnlockFact,
+} from '../lib/uiGrammar';
+import { BagPanel } from './BagPanel';
+import { CreatureBox } from './CreatureBox';
 import {
   ENEMY_ASSET, ExamWaveOverlay, type ExamWaveResult,
 } from './ExamWave';
@@ -93,7 +108,8 @@ const JOB_KEY: Record<CreatureJob, StringKey> = {
   gather: 'jobGather', craft: 'jobCraft', cook: 'jobCook',
   guard: 'jobGuard', scout: 'jobScout', sing: 'jobSing',
 };
-type Panel = 'build' | 'quests' | 'creatures' | 'story' | 'credits' | 'shop' | 'city' | 'gate' | 'codex';
+type Panel = 'bag' | 'build' | 'quests' | 'creatures' | 'story'
+  | 'credits' | 'shop' | 'city' | 'gate' | 'codex' | 'options';
 
 // ---- v2.4 engine contract (parallel chunk; every member optional
 // here so this shell compiles/runs before/without it, and keeps
@@ -130,7 +146,8 @@ function heroMode(state: string | undefined, sailing: boolean): HeroMode {
   const s = (state ?? '').toLowerCase();
   if (s.includes('death') || s.includes('dead')) return 'death';
   if (s.includes('dive') || s.includes('underwater')) return 'dive';
-  if (s.includes('swim') || s.includes('wade') || s.includes('water')) return 'swim';
+  if (s.includes('swim') || s.includes('tread') || s.includes('wade')
+    || s.includes('water')) return 'swim';
   if (s.includes('ledge') || s.includes('hang') || s.includes('mantle')) return 'ledge';
   if (s.includes('climb') || s.includes('wall')) return 'climb';
   if (s.includes('glid')) return 'glide';
@@ -196,6 +213,8 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
   const addPartnerCharge = useGame((s) => s.addPartnerCharge);
   const summonPartner = useGame((s) => s.summonPartner);
   const recallPartner = useGame((s) => s.recallPartner);
+  const switchPartner = useGame((s) => s.switchPartner);
+  const faintPartner = useGame((s) => s.faintPartner);
   const feedPartner = useGame((s) => s.feedPartner);
   const setTeamMember = useGame((s) => s.setTeamMember);
   const markIntroduced = useGame((s) => s.markIntroduced);
@@ -230,6 +249,23 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
   const [rain, setRain] = useState(false);
   const [panel, setPanel] = useState<Panel | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  // v2.6 UI grammar state: box selection, build recipe, capture
+  // shake rehearsal, quit confirm, HUD wake clock.
+  const [selectedCreature, setSelectedCreature] = useState<string | null>(null);
+  const [buildCat, setBuildCat] = useState<BuildCategory | 'all'>('all');
+  const [selectedBuilding, setSelectedBuilding] =
+    useState<BuildingId>('campfire');
+  const [captureShake, setCaptureShake] = useState<{
+    speciesId: string; beat: number;
+  } | null>(null);
+  const [quitConfirm, setQuitConfirm] = useState(false);
+  const [hudWakeAt, setHudWakeAt] = useState(() => Date.now());
+  const [hudNow, setHudNow] = useState(() => Date.now());
+  // One timeout to the fade moment — never a 1s re-render loop.
+  useEffect(() => {
+    const id = window.setTimeout(() => setHudNow(Date.now()), 4050);
+    return () => window.clearTimeout(id);
+  }, [hudWakeAt]);
   const [placing, setPlacing] = useState<BuildingId | null>(null);
   const [examWave, setExamWave] = useState<ExamWave | null>(null);
   const [seaDeniedAt, setSeaDeniedAt] = useState(0);
@@ -359,11 +395,20 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
             .creatures[ev.speciesId]?.capturedAt ?? Date.now();
           const rarity = companionRarity(ev.speciesId, capturedAt);
           const ability = COMPANION_ABILITIES[sp.job];
+          const teamNow = useGame.getState().world.partner.team ?? [];
           setCaptureDrama({
             icon: sp.icon,
             name: tr ? sp.stageNamesTr[0] : sp.stageNamesAr[0],
             sub: `${ability.icon} ${tr ? ability.nameTr : ability.nameAr} · ${
-              tr ? ability.benefitTr : ability.benefitAr}`,
+              tr ? ability.benefitTr : ability.benefitAr} · ${
+              teamNow.includes(ev.speciesId)
+                ? (tr ? `Takım yuvası ${teamNow.indexOf(ev.speciesId) + 1}`
+                  : `مكان الفريق ${teamNow.indexOf(ev.speciesId) + 1}`)
+                : teamNow.length < TEAM_SLOTS
+                  ? (tr ? 'Takımda yer var: Yoldaşlar sekmesinden ekle'
+                    : 'في الفريق مكان: أضفه من تبويب الرفاق')
+                  : (tr ? 'Takım dolu: üste bekliyor'
+                    : 'الفريق ممتلئ: ينتظر في القاعدة')}`,
             rarity: `${RARITY_TEXT[rarity].icon} ${
               tr ? RARITY_TEXT[rarity].tr : RARITY_TEXT[rarity].ar}`,
             color: RARITY_TEXT[rarity].color,
@@ -510,12 +555,25 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
     engineRef.current?.setSummoned(partner.summonedId ?? null);
   }, [partner.summonedId, heroReady]);
   // Concentric lesson rings: player level, not place.
-  const ringsPassed = effectivePassed(
-    world.ringsPassed ?? 0, chain.rules,
-    world.continent?.visitedRegions ?? []);
+  // Ring law (v2.6): stored ringsPassed only. The visited/mastery
+  // floor was grandfathered ONCE at save migration, then deleted.
+  const ringsPassed = effectivePassed(world.ringsPassed ?? 0);
   const ringsPassedRef = useRef(ringsPassed);
   ringsPassedRef.current = ringsPassed;
-  const ringWallToastAt = useRef(0);
+  // Single territory context for engine + every travel/guidance UI.
+  const territoryCtx = useMemo<TerritoryCtx>(() => ({
+    passed: ringsPassed,
+    hasShip: ownsShip(world.economy),
+    seaGateOpen: gate.canCross,
+    gateEarned: power.seaReady
+      || (world.continent?.blackStones ?? 0) > 0,
+  }), [ringsPassed, world.economy, gate.canCross, power.seaReady,
+    world.continent?.blackStones]);
+  const territoryRef = useRef(territoryCtx);
+  territoryRef.current = territoryCtx;
+  useEffect(() => {
+    engineRef.current?.setTerritory(territoryCtx);
+  }, [territoryCtx, heroReady]);
   useEffect(() => {
     const ring = currentRing(ringsPassed);
     const next = RINGS[ringsPassed + 1];
@@ -541,7 +599,9 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
     x: site.x, z: site.z,
     icon: ENCOUNTER_BY_ID[site.typeId].icon,
     color: CHALLENGES[CHALLENGE_FOR_ENCOUNTER[site.typeId]].color,
-  })), [sites]);
+    // Beyond the wall: shown dimmed/locked, never triggerable.
+    locked: !canTravelTo(site.x, site.z, territoryCtx),
+  })), [sites, territoryCtx]);
   const safeZones = useMemo(() => [
     { x: 0, z: 0, radius: 12 }, // plaza; authored anchor sits outside
     ...layout.districts.map((d) => ({ x: d.x, z: d.z, radius: 20 })),
@@ -650,6 +710,16 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
 
   const initial = useRef({
     locked, companions, placements,
+    territory: territoryCtx,
+    // QA bypass ONLY for sea/gate fixtures (audit S3-1); every
+    // other worldtest mode keeps the ring law fully on.
+    territoryBypass: (() => {
+      const m = (import.meta.env.DEV
+        || import.meta.env.VITE_WORLDTEST === '1')
+        ? new URLSearchParams(window.location.search).get('worldtest')
+        : null;
+      return m === 'sea' || m === 'gate';
+    })(),
     spawn: {
       x: spawnRef.current.x, z: spawnRef.current.z,
       heading: spawnRef.current.heading,
@@ -672,6 +742,30 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
           setHeroReady(true);
         },
         onLoadProgress: (f) => setLoadPct((p) => Math.max(p, f)),
+        territory: initial.current.territory,
+        territoryBypass: initial.current.territoryBypass,
+        onTerritoryDenied: () => {
+          // Toast-only: the engine wall already slid the hero.
+          const l = langRef.current;
+          showToast(l === 'tr'
+            ? `⭕ Halka kapalı: ${territoryName(ringsPassedRef.current, l)} testini geç, toprak genişlesin.`
+            : `⭕ الحلقة مغلقة: انجح في اختبار ${territoryName(ringsPassedRef.current, l)} لتتوسع الأرض.`);
+        },
+        onCompanionFaint: () => {
+          faintPartner();
+          const l = langRef.current;
+          showToast(l === 'tr'
+            ? '🔮 Yoldaşın bayıldı, kapsülde dinleniyor. Bağ kaybı yok; kalkan ailesine uygun yoldaş dene!'
+            : '🔮 أغمي على رفيقك وهو يرتاح في الكبسولة. لا خسارة في الرابطة، جرب رفيقا يناسب عائلة الدرع!');
+        },
+        onCompanionAutoRecall: () => {
+          recallPartner();
+          engineRef.current?.setSummoned(null);
+          const l = langRef.current;
+          showToast(l === 'tr'
+            ? '🔮 Yoldaşın kapsüle döndü: suda yüzemez, karada çağır.'
+            : '🔮 عاد رفيقك إلى الكبسولة: لا يسبح، استدعه على اليابسة.');
+        },
         lockedDistricts: initial.current.locked,
         companions: initial.current.companions,
         placements: initial.current.placements,
@@ -768,6 +862,7 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
     // the last-resort reveal at 10s).
     const splashTimer = window.setTimeout(() => {
       heroReadyRef.current = true;
+      engine.setInputLocked(false);
       setHeroReady(true);
     }, 10_000);
     // Dev/test query hook, compiled out of production builds unless
@@ -794,7 +889,9 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
       window.clearTimeout(splashTimer);
       // Persist the exact spot Continue should resume from.
       const st = lastStats.current;
-      if (st && heroReadyRef.current) {
+      if (st && heroReadyRef.current
+        && territoryVerdict(st.heroX, st.heroZ, territoryRef.current)
+          !== 'denied') {
         setPlayerPosition(st.heroX, st.heroZ, st.heading);
       }
       engine.dispose();
@@ -822,6 +919,7 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
     else if (mode === 'final') startFinalRef.current();
     else if (mode === 'map') setFullMapOpen(true);
     else if (mode === 'gate') setPanel('gate');
+    if (mode === 'sea') engineRef.current?.setMoveInput(1, 0);
     if (mode === 'challenge') {
       // QA hook (worldtest builds only): start on demand so the
       // 3.2s telegraph is observable after loading settles.
@@ -1120,7 +1218,7 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
     const difficulty = challengeDifficulty(
       powerRef.current.masteredCount, completedTotal);
     const plan = planChallenge(kind, heroX, heroZ, heading, difficulty,
-      `${typeId}|${Date.now()}`);
+      `${typeId}|${Date.now()}`, territoryRef.current);
     const now = Date.now();
     const run: ChallengeRun = {
       typeId, kind, plan, phase: 'telegraph', idx: 0,
@@ -1171,6 +1269,23 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
   // Region-15 Final War: requires seaReady power (XP powers the
   // journey); victory awards exactly 8 black stones once.
   const startFinalWar = useCallback(() => {
+    // Anywhere-access closed (v2.6): the War starts at the Gate /
+    // region 15 ground the hero can legally stand on.
+    if (testModeRef.current !== 'final') {
+      const st = lastStats.current;
+      const nearGateGround = st
+        && (Math.hypot(st.heroX - GATE_SITE.x, st.heroZ - GATE_SITE.z) < 40
+          || Math.hypot(st.heroX + 40, st.heroZ - 262) < 40)
+        && territoryVerdict(st.heroX, st.heroZ, territoryRef.current)
+          !== 'denied';
+      if (!nearGateGround) {
+        sfx.denied();
+        showToast(langRef.current === 'tr'
+          ? '⚔️ Son Savaş Kapı topraklarında başlar: önce oraya yürü.'
+          : '⚔️ تبدأ المعركة الأخيرة عند أرض البوابة: امشِ إلى هناك أولاً.');
+        return;
+      }
+    }
     if (!powerRef.current.seaReady
       && testModeRef.current !== 'final') {
       sfx.denied();
@@ -1196,6 +1311,15 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
   const handlePoi = useCallback((
     poiId: string, kind: string, districtId: string,
   ) => {
+    const poiSite = layout.pois.find((x) => x.id === poiId);
+    if (poiSite && !canTravelTo(poiSite.x, poiSite.z,
+      territoryRef.current)) {
+      sfx.denied();
+      showToast(langRef.current === 'tr'
+        ? `⭕ Halka kapalı: ${territoryName(ringsPassedRef.current, 'tr')} testini geç.`
+        : `⭕ الحلقة مغلقة: انجح في اختبار ${territoryName(ringsPassedRef.current, 'ar')}.`);
+      return;
+    }
     const state = useGame.getState();
     const already = (state.world.continent?.claimedPois ?? [])
       .includes(poiId);
@@ -1250,7 +1374,10 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
       && Math.hypot(st.heroX - lastPersist.current.x,
         st.heroZ - lastPersist.current.z) > 0.5) {
       lastPersist.current = { at: nowMs, x: st.heroX, z: st.heroZ };
-      setPlayerPosition(st.heroX, st.heroZ, st.heading);
+      if (territoryVerdict(st.heroX, st.heroZ, territoryRef.current)
+        !== 'denied') {
+        setPlayerPosition(st.heroX, st.heroZ, st.heading);
+      }
     }
     const travel = travelRef.current;
     const step = Math.hypot(st.heroX - travel.x, st.heroZ - travel.z);
@@ -1267,25 +1394,10 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
     }
     travel.x = st.heroX;
     travel.z = st.heroZ;
-    // Ring wall: locked territory beyond current level ring.
-    // Sea/continent/sailing are outside Island-1 ring law.
-    // QA worldtest hooks (compiled out of production) place the
-    // hero deliberately (sea shore, Gate); ring law must not
-    // clamp the fixture back before the tested system runs.
-    if (st.region === 'first-map' && !st.sailing
-      && !testModeRef.current
-      && isBeyondUnlocked(st.heroX, st.heroZ, ringsPassedRef.current)) {
-      const clamped = clampToUnlocked(
-        st.heroX, st.heroZ, ringsPassedRef.current);
-      engineRef.current?.teleport(clamped.x, clamped.z);
-      if (nowMs - ringWallToastAt.current > 6000) {
-        ringWallToastAt.current = nowMs;
-        showToast(tr
-          ? `⭕ Halka kapalı: ${territoryName(ringsPassedRef.current, lang)} testini geç, toprak genişlesin.`
-          : `⭕ الحلقة مغلقة: انجح في اختبار ${territoryName(ringsPassedRef.current, lang)} لتتوسع الأرض.`);
-      }
-    }
-
+    // Ring wall (v2.6): enforced per-frame inside the engine at
+    // every heroPos writer (radial slide). React is toast-only via
+    // onTerritoryDenied — no poll, no clamp teleport, no region or
+    // sailing exemption, inland water is territory.
     // Tutorial spatial beats: walk to the ring / look around.
     const tut = useGame.getState().world.tutorial;
     if (tut.status === 'active' && tut.step === 'move'
@@ -1429,7 +1541,10 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
       }
     }
 
-    if (st.region === 'continent' && prevRegion.current !== 'continent'
+    if (st.region === 'continent'
+      && territoryVerdict(st.heroX, st.heroZ, territoryRef.current)
+        !== 'denied'
+      && prevRegion.current !== 'continent'
       && !encounter && !examWave
       && Date.now() > examCooldownUntil.current) {
       prevRegion.current = st.region;
@@ -1445,7 +1560,9 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
     const ledger = useGame.getState().world.encounters;
     // Site agency first: deliberate entry into a visible ring.
     if (!suppressed && movedM > 0.01) {
-      const siteResult = siteTrigger(directorState.current, sites,
+      const legalSites = sites.filter(
+        (site) => canTravelTo(site.x, site.z, territoryRef.current));
+      const siteResult = siteTrigger(directorState.current, legalSites,
         st.heroX, st.heroZ, safeZones, ledger, nowMs);
       directorState.current = {
         ...directorState.current, insideSites: siteResult.insideSites,
@@ -1462,7 +1579,8 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
     } else {
       // Keep inside-list fresh so re-entry re-arms correctly.
       const inside = sites
-        .filter((site) => Math.hypot(st.heroX - site.x, st.heroZ - site.z) <= 11)
+        .filter((site) => canTravelTo(site.x, site.z, territoryRef.current)
+          && Math.hypot(st.heroX - site.x, st.heroZ - site.z) <= 11)
         .map((site) => site.id);
       directorState.current = {
         ...directorState.current, insideSites: inside,
@@ -1477,13 +1595,20 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
     if (result.event?.kind === 'micro') {
       const beat = result.event.beat;
       const fx = Math.sin(st.heading); const fz = Math.cos(st.heading);
-      const tx = st.heroX + fx * 16 + (beat === 'vista' ? 6 : 0);
-      const tz = st.heroZ + fz * 16;
-      const target = { beat, x: tx, z: tz, until: nowMs + 90_000 };
+      const rawX = st.heroX + fx * 16 + (beat === 'vista' ? 6 : 0);
+      const rawZ = st.heroZ + fz * 16;
+      // Guidance legality: clamp to the wall; unearned exempt-zone
+      // targets are suppressed, never projected dishonestly.
+      const clamped = clampTargetToTerritory(
+        rawX, rawZ, territoryRef.current);
+      if (!clamped) return;
+      const target = {
+        beat, x: clamped.x, z: clamped.z, until: nowMs + 90_000,
+      };
       microRef.current = target;
       setMicroTarget(target);
       engineRef.current?.setChallengeMarker({
-        x: tx, z: tz, color: '#ffd166',
+        x: clamped.x, z: clamped.z, color: '#ffd166',
         icon: MICRO_BEAT_TEXT[beat].icon,
       });
       engineRef.current?.companionReact('warn');
@@ -1527,6 +1652,43 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
           + (result.bonusTokens ?? 0)}🪙 · 🪙 ${
           useGame.getState().world.economy.tokens}`
         : `${type.icon} ${t(lang, 'encLose')}`);
+    // v2.6 summon combat: correct production IS the companion's
+    // heavy strike (chips x resonance x mastery x combo).
+    if (result.success) {
+      const st = useGame.getState();
+      const rule = RULE_BY_ID[result.ruleIds[0] ?? 'power'];
+      const info = engineRef.current?.nearestEnemyInfo();
+      const summoned = st.world.partner.summonedId;
+      if (rule && info && summoned) {
+        const species = CREATURE_BY_ID[summoned];
+        const families = species ? [species.family] : [rule.family];
+        const uState = understandingState(
+          st.understanding[rule.id]);
+        const mastery = isMastered(st.chain.rules[rule.id])
+          ? 'mastered' as const
+          : uState === 'understood' ? 'understood' as const
+          : (st.chain.rules[rule.id]?.correctCasts ?? 0) > 0
+            ? 'producing' as const : 'introduced' as const;
+        const dmg = productionStrike({
+          chips: rule.chips, companionFamilies: families,
+          shield: info.shield as never, mastery,
+          consecutiveCorrectTiles: result.comboTiles ?? 0,
+          marked: info.marked,
+          jobCounter: JOB_COUNTER[info.kind as EnemyKind]
+            === activeJobRef.current,
+        });
+        const strike = engineRef.current?.companionStrike(dmg);
+        if (strike?.hit) {
+          showToast(tr
+            ? `🐾 Yoldaş vuruşu: -${dmg}${strike.killed ? ' · düşman düştü!' : ''}${strike.shieldBroke ? ' · kalkan kırıldı, değişim bedava!' : ''}`
+            : `🐾 ضربة الرفيق: -${dmg}${strike.killed ? ' · سقط العدو!' : ''}${strike.shieldBroke ? ' · انكسر الدرع والتبديل مجاني!' : ''}`);
+        }
+      } else if (rule && info && !summoned) {
+        showToast(tr
+          ? '🐾 Kılıcın kalkanlıyı bitiremez: yoldaş çağır, üretim vuruş olsun!'
+          : '🐾 سيفك لا ينهي ذا الدرع: استدع رفيقا ليكون الإنتاج ضربة!');
+      }
+    }
     // Director grace + pity, companion reaction, spatial bonus
     // charge (only after correct production), tutorial advance.
     directorState.current = directorResolved(
@@ -1636,9 +1798,12 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
         if (!doSummon('wild-blob')) break;
         const st = lastStats.current;
         const hx = st?.heroX ?? 0; const hz = st?.heroZ ?? 0;
+        const clamped = clampTargetToTerritory(
+          hx + 9, hz - 9, territoryRef.current)
+          ?? { x: hx, z: hz };
         const target = {
           beat: 'sparkle' as MicroBeatKind,
-          x: hx + 9, z: hz - 9, until: Date.now() + 180_000,
+          x: clamped.x, z: clamped.z, until: Date.now() + 180_000,
         };
         microRef.current = target;
         setMicroTarget(target);
@@ -1689,7 +1854,7 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
         break;
       case 'mayor': {
         const city = layout.districts[0];
-        if (city) {
+        if (city && canTravelTo(city.x, city.z, territoryRef.current)) {
           setWaypoint({ x: Math.round(city.x), z: Math.round(city.z) });
           const info = DISTRICTS.find((d) => d.id === city.id);
           showToast(`🏙️ ${info ? (tr ? info.nameTr : info.nameAr) : ''} 📍`);
@@ -1738,6 +1903,22 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
   // Summon law: capsule -> throw -> help -> recall. Charge comes
   // ONLY from correct production (memorization test passed).
   const doSummon = useCallback((id?: string): boolean => {
+    const current = useGame.getState().world.partner;
+    if (id && current.summonedId && current.summonedId !== id) {
+      const info = engineRef.current?.nearestEnemyInfo();
+      if (!switchPartner(id, info?.breakWindow ?? false)) {
+        sfx.denied();
+        showToast(tr
+          ? '⚡ Değişim 1 güç ister (kalkan kırılınca bedava). Üretimle güç kazan!'
+          : '⚡ التبديل يطلب قوة واحدة ومجاني عند كسر الدرع. اكسب القوة بالإنتاج!');
+        return false;
+      }
+      engineRef.current?.setSummoned(id);
+      engineRef.current?.throwRelease('#ffd166');
+      sfx.victory();
+      showToast(tr ? '🔄 Yoldaş değişti!' : '🔄 تبدل الرفيق!');
+      return true;
+    }
     if (id) setTeamMember(id);
     const before = useGame.getState().world.partner;
     if (!before.activeId && !id) return false;
@@ -1759,7 +1940,8 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
       markIntroduced(activeId);
     }
     return true;
-  }, [setTeamMember, summonPartner, markIntroduced, showToast, lang]);
+  }, [setTeamMember, summonPartner, switchPartner, markIntroduced,
+    showToast, lang, tr]);
   const doRecall = useCallback(() => {
     recallPartner();
     engineRef.current?.setSummoned(null);
@@ -1786,10 +1968,11 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
     if (!spendPartnerCharge()) return;
     const job = activeJobRef.current ?? 'gather';
     const affected = engineRef.current?.partnerSkillFx(job) ?? 0;
+    if (job === 'cook') engineRef.current?.healFromCompanion(25);
     if (affected > 0) {
       showToast(tr
-        ? `⚔️ Yoldaşın savaşa girdi: ${affected} düşman etkilendi!`
-        : `⚔️ دخل رفيقك القتال: تأثر ${affected} عدو!`);
+        ? `⚔️ ${JOB_FINISHERS[job].nameTr}: ${affected} düşman vuruldu!`
+        : `⚔️ ${JOB_FINISHERS[job].nameAr}: ضرب ${affected} عدو!`);
     }
     const refund = bondSkillRefund(
       useGame.getState().world.partner.bond ?? 0);
@@ -1798,7 +1981,10 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
     sfx.victory();
     if (job === 'scout' || job === 'gather') {
       const st = lastStats.current;
-      const nearest = [...sites].sort((a, b) =>
+      const nearest = sites
+        .filter((site) => canTravelTo(site.x, site.z,
+          territoryRef.current))
+        .sort((a, b) =>
         Math.hypot(a.x - (st?.heroX ?? 0), a.z - (st?.heroZ ?? 0))
         - Math.hypot(b.x - (st?.heroX ?? 0), b.z - (st?.heroZ ?? 0)))[0];
       if (nearest) {
@@ -1874,6 +2060,46 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
     ?? (enemyPing && Date.now() - enemyPing.at < 5000
       ? [enemyPing] : undefined);
   const lowHp = hpFrac <= 0.3 && heroReady && !encounter;
+  // HUD auto-hide: wake on any number that changes / danger.
+  const hudDanger = enemyAlert >= 2 || lowHp || !!challenge;
+  useEffect(() => {
+    setHudWakeAt(Date.now());
+  }, [partner.charge, partner.summonedId, world.economy.tokens,
+    power.xp, hpFrac, toastQueue.length, challenge]);
+  const faded = hudFaded({
+    mode: settings.hudMode ?? 'auto',
+    msSinceChange: hudNow - hudWakeAt,
+    danger: hudDanger,
+    overlayOpen: menuOpen || panel !== null || fullMapOpen || !!encounter,
+  });
+  // Capture aim readout: near a lesson city whose family companion
+  // is not captured yet, show the exact deterministic mastery %.
+  const captureTarget = (() => {
+    if (!nearDistrict || encounter || challenge) return null;
+    const family = RULES.find((r) => r.district === nearDistrict.id)?.family;
+    if (!family) return null;
+    const species = CREATURE_BY_FAMILY[family];
+    const entry = album.find((a) => a.species.id === species.id);
+    if (!entry || entry.captured) return null;
+    const facts = RULES.filter((r) => r.family === family).map((r) => ({
+      id: r.id,
+      fraction: masteryFraction(chain.rules[r.id]),
+      mastered: isMastered(chain.rules[r.id]),
+    }));
+    return {
+      species, entry,
+      readout: captureReadout({
+        avg: entry.avg, rules: facts,
+        teamSize: (partner.team ?? []).length, teamSlots: TEAM_SLOTS,
+      }),
+    };
+  })();
+  const centre = centreBandWinner({
+    challenge: !!challenge && !encounter,
+    capture: !!captureTarget && !captureShake,
+    toast: !!toastQueue[0] && !menuOpen && panel === null,
+    objective: true,
+  });
 
   const costChips = (cost: Partial<Record<string, number>>) => (
     <span className="world-cost">
@@ -1890,16 +2116,22 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
   );
 
   const tabs: {
-    id: Panel; icon: typeof Hammer; label: StringKey;
+    id: Panel; icon: typeof Hammer;
+    label?: StringKey; labelTr?: string; labelAr?: string;
   }[] = [
+    { id: 'bag', icon: Backpack, labelTr: 'Çanta', labelAr: 'الحقيبة' },
+    { id: 'creatures', icon: PawPrint, label: 'worldCreatures' },
     { id: 'build', icon: Hammer, label: 'worldBuild' },
     { id: 'quests', icon: ScrollText, label: 'worldQuests' },
-    { id: 'creatures', icon: PawPrint, label: 'worldCreatures' },
-    { id: 'story', icon: BookOpen, label: 'worldStory' },
     { id: 'shop', icon: ShoppingBag, label: 'shopTitle' },
     { id: 'codex', icon: BookOpen, label: 'codexTitle' },
+    { id: 'story', icon: BookOpen, label: 'worldStory' },
+    { id: 'options', icon: Settings, labelTr: 'Seçenekler', labelAr: 'الخيارات' },
     { id: 'credits', icon: Info, label: 'worldCredits' },
   ];
+  const tabLabel = (tab: (typeof tabs)[number]): string => tab.label
+    ? t(lang, tab.label)
+    : (tr ? tab.labelTr ?? tab.id : tab.labelAr ?? tab.id);
 
   const region = stats?.region ?? 'first-map';
   const regionKey: StringKey = region === 'continent' ? 'regionContinent'
@@ -1909,32 +2141,73 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
   // derive from the same measured hero position/heading as the world.
   const currentRegion = stats ? regionAt(stats.heroX, stats.heroZ) : null;
   const visitedRegions = world.continent?.visitedRegions ?? [];
+  const heroVerdict = stats
+    ? territoryVerdict(stats.heroX, stats.heroZ, territoryCtx) : 'denied';
   useEffect(() => {
-    if (currentRegion) markRegionVisited(currentRegion.n);
-  }, [currentRegion?.n, markRegionVisited]); // eslint-disable-line
+    // Marking defence (v2.6): hero ready + occupiable + centre legal.
+    if (heroReady && currentRegion && heroVerdict !== 'denied'
+      && canTravelTo(currentRegion.x, currentRegion.z, territoryCtx)) {
+      markRegionVisited(currentRegion.n);
+    }
+  }, [currentRegion?.n, heroReady, heroVerdict]); // eslint-disable-line
   const visitedPlaces = world.continent?.visitedPlaces ?? [];
   useEffect(() => {
-    if (region === 'island' || region === 'continent') {
-      markPlaceVisited(region);
+    if (!heroReady || heroVerdict === 'denied') return;
+    if (region === 'island'
+      && canTravelTo(layout.island.x, layout.island.z, territoryCtx)) {
+      markPlaceVisited('island');
+    } else if (region === 'continent'
+      && canTravelTo(layout.seaChannel.x1 + 14, 0, territoryCtx)) {
+      markPlaceVisited('continent');
     }
-  }, [region, markPlaceVisited]);
+  }, [region, heroReady, heroVerdict]); // eslint-disable-line
+  // Panel/menu/map freeze (v2.6): reading never walks the hero
+  // into the wall or past a site; placing stays live.
   useEffect(() => {
-    engineRef.current?.setFrozen(fullMapOpen);
-  }, [fullMapOpen]);
+    engineRef.current?.setFrozen(
+      (fullMapOpen || menuOpen || panel !== null) && placing === null);
+  }, [fullMapOpen, menuOpen, panel, placing]);
+  // Direct shortcuts (Palworld grammar): every screen one key away,
+  // Esc closes the TOPMOST layer only. Typing fields are exempt.
+  const keyStateRef = useRef({ menuOpen, panel, fullMapOpen });
+  keyStateRef.current = { menuOpen, panel, fullMapOpen };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT'
+        || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
+        return;
+      }
+      const st = keyStateRef.current;
       if (e.key === 'Tab') {
         e.preventDefault();
         setFullMapOpen((o) => !o);
-      } else if (e.key.toLowerCase() === 'c') {
-        setWaypoint(null);
       } else if (e.key === 'Escape') {
-        setFullMapOpen(false);
+        if (st.fullMapOpen) setFullMapOpen(false);
+        else if (st.panel) setPanel(null);
+        else if (st.menuOpen) setMenuOpen(false);
+      } else if (e.key.toLowerCase() === 'm') {
+        setFullMapOpen((o) => !o);
+      } else if (e.key.toLowerCase() === 'b') {
+        setMenuOpen(false); setPanel('bag');
+      } else if (e.key.toLowerCase() === 'c') {
+        setMenuOpen(false); setPanel('creatures');
+      } else if (['1', '2', '3'].includes(e.key)) {
+        const team = normalizeTeam(
+          useGame.getState().world.partner.team ?? [],
+          useGame.getState().world.partner.activeId);
+        const id = team[Number(e.key) - 1];
+        if (id) {
+          if (useGame.getState().world.partner.summonedId === id) {
+            doRecall();
+          } else doSummon(id);
+        }
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [setWaypoint]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [setWaypoint, doSummon, doRecall]);
   useEffect(() => {
     if (waypoint && stats && Math.hypot(
       stats.heroX - waypoint.x, stats.heroZ - waypoint.z) < 8) {
@@ -1946,21 +2219,28 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
     ? Math.hypot(stats.heroX - GATE_SITE.x, stats.heroZ - GATE_SITE.z) < 34
     : false;
   useEffect(() => {
-    if (nearGate) markPlaceVisited('gate');
-  }, [nearGate, markPlaceVisited]);
+    if (nearGate && heroReady && heroVerdict !== 'denied'
+      && canTravelTo(GATE_SITE.x, GATE_SITE.z, territoryCtx)) {
+      markPlaceVisited('gate');
+    }
+  }, [nearGate, heroReady, heroVerdict]); // eslint-disable-line
   const gateState = gateCheck(power, blackStones, gateOpen);
   const nearSite = nearDistrict
     ? layout.districts.find((d) => d.id === nearDistrict.id) : null;
   const challengeTarget = challenge
     ? challenge.plan.checkpoints[challenge.idx] : null;
   const nearestSiteInfo = stats
-    ? [...sites].sort((a, b) =>
+    ? sites.filter((site) => canTravelTo(site.x, site.z, territoryCtx))
+      .sort((a, b) =>
       Math.hypot(a.x - stats.heroX, a.z - stats.heroZ)
       - Math.hypot(b.x - stats.heroX, b.z - stats.heroZ))[0]
     : undefined;
+  const legalWaypoint = waypoint
+    ? clampTargetToTerritory(waypoint.x, waypoint.z, territoryCtx)
+    : null;
   const objectiveTarget = challengeTarget
     ?? (microTarget ? { x: microTarget.x, z: microTarget.z } : null)
-    ?? waypoint
+    ?? legalWaypoint
     ?? (nearSite ? { x: nearSite.x, z: nearSite.z } : null)
     ?? (nearestSiteInfo
       ? { x: nearestSiteInfo.x, z: nearestSiteInfo.z } : null);
@@ -2084,10 +2364,13 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
 
       {/* Always-on HUD only: back, vitals, compass, radar, joystick,
           one menu button + contextual chip. Hidden under any overlay. */}
-      <div className={overlayOpen || placing
-        ? 'world-hud-layer hud-hidden' : 'world-hud-layer'}>
+      <div className={`world-hud-layer${overlayOpen || placing
+        ? ' hud-hidden' : ''}${faded ? ' hud-faded' : ''}${
+        settings.hudMode === 'minimal' ? ' hud-minimal' : ''}`}
+        data-testid="hud-layer" data-faded={faded ? '1' : '0'}>
         <button type="button" className="world-back" data-testid="world-back"
-          aria-label={t(lang, 'back')} onClick={() => go('title')}>
+          aria-label={tr ? 'Duraklat / seçenekler' : 'إيقاف مؤقت / الخيارات'}
+          onClick={() => { setMenuOpen(false); setPanel('options'); }}>
           <ArrowLeft size={20} />
         </button>
         <div className="world-vitals" data-testid="world-power">
@@ -2101,39 +2384,6 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
             </span>
             <span className="world-xp-bar">
               <div style={{ width: `${Math.round(power.fraction * 100)}%` }} />
-            </span>
-            <span className="world-hero-bars" data-testid="world-hero-bars"
-              style={{ display: 'flex', flexDirection: 'column',
-                gap: 2, marginTop: 1 }}>
-              <span className="world-hp-bar" data-testid="world-hero-hp"
-                role="meter" aria-valuenow={Math.round(hpFrac * 100)}
-                aria-label={tr ? 'Can' : 'الصحة'}
-                style={{ width: 110, height: 7, borderRadius: 999,
-                  overflow: 'hidden', background: 'rgba(255,255,255,.25)',
-                  boxShadow: 'inset 0 1px 2px rgba(0,0,0,.5)',
-                  display: 'block' }}>
-                <span style={{ display: 'block', height: '100%',
-                  width: `${Math.round(hpFrac * 100)}%`,
-                  borderRadius: 999, transition: 'width .25s ease',
-                  background: hpFrac <= 0.3
-                    ? 'linear-gradient(90deg,#e63946,#ff5d73)'
-                    : 'linear-gradient(90deg,#2ee6a8,#7bf1a8)' }} />
-              </span>
-              <span className="world-hero-stamina-bar"
-                data-testid="world-hero-stamina"
-                role="meter"
-                aria-valuenow={Math.round(heroStaminaFrac * 100)}
-                aria-label={tr ? 'Dayanıklılık' : 'التحمل'}
-                style={{ width: 110, height: 5, borderRadius: 999,
-                  overflow: 'hidden', background: 'rgba(255,255,255,.22)',
-                  display: 'block' }}>
-                <span style={{ display: 'block', height: '100%',
-                  width: `${Math.round(heroStaminaFrac * 100)}%`,
-                  borderRadius: 999, transition: 'width .2s ease',
-                  background: heroStaminaFrac <= 0.2
-                    ? 'linear-gradient(90deg,#fb8500,#ffb703)'
-                    : 'linear-gradient(90deg,#ffd166,#ffe3a3)' }} />
-              </span>
             </span>
             <span className="world-sea-line" data-testid="world-sea-progress">
               🌊 {power.masteredCount}/{power.seaMasteredRequired}
@@ -2150,12 +2400,6 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
               </span>
             )}
           </span>
-          <span className="world-vitals-side">
-            <span data-testid="world-tokens">🪙 {world.economy.tokens}</span>
-            <span data-testid="world-stones">
-              ⚫ {blackStones}/{BLACK_STONES_REQUIRED}
-            </span>
-          </span>
         </div>
         {isDusk && night.threat === 'danger' && (
           <div className="world-night-chip" data-testid="world-night">
@@ -2166,7 +2410,7 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
           <div className="world-enemy-alert" data-testid="world-enemy-alert"
             data-alert={enemyAlert}
             style={{ position: 'absolute',
-              top: 'calc(112px + var(--safe-top, 0px))', right: 10,
+              top: 'calc(184px + var(--safe-top, 0px))', right: 10,
               zIndex: 6, pointerEvents: 'none',
               background: enemyAlert >= 2
                 ? 'rgba(150,10,30,.85)' : 'rgba(120,80,0,.85)',
@@ -2257,15 +2501,58 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
           onToggleHeadingUp={() => setSettings({ minimapHeadingUp: !headingUp })}
           onToggleZoom={() => setRadarZoom((z) => (z <= 60 ? 110 : 45))}
           onOpenMap={() => setFullMapOpen(true)} />
-        {!overlayOpen && toastQueue[0] && (
+        {/* Currency adjunct under radar: spendable, apart from XP. */}
+        <div className="hud-currency" data-testid="hud-currency">
+          <span data-testid="world-tokens">🪙 {world.economy.tokens}</span>
+          <span data-testid="world-stones">
+            ⚫ {blackStones}/{BLACK_STONES_REQUIRED}
+          </span>
+        </div>
+        {/* Centre band = one queue slot: challenge > capture >
+            toast > objective. Never a stack (old same-slot bug). */}
+        {centre === 'toast' && toastQueue[0] && (
           <div className="world-toast" data-testid="world-toast">
             {toastQueue[0]}
           </div>
         )}
-        <div className="world-objective-line"
-          data-testid="world-objective-line">
-          {nextActionText}
-        </div>
+        {centre === 'objective' && (
+          <div className="world-objective-line"
+            data-testid="world-objective-line">
+            {nextActionText}
+          </div>
+        )}
+        {centre === 'capture' && captureTarget && (
+          <div className="capture-readout" data-testid="capture-readout"
+            data-pct={captureTarget.readout.pct} role="status">
+            <span className="capture-reticle" aria-hidden="true">◎</span>
+            <strong>
+              {captureTarget.species.icon}{' '}
+              {tr ? captureTarget.species.stageNamesTr[0]
+                : captureTarget.species.stageNamesAr[0]}
+            </strong>
+            <span className="capture-pct">
+              {tr ? 'Ezber' : 'الحفظ'} %{captureTarget.readout.pct}
+            </span>
+            <small>
+              {tr
+                ? `Ustalaşılan ${captureTarget.readout.masteredCount}/${captureTarget.readout.totalRules} kural · şans yok, ezber var`
+                : `أتقنت ${captureTarget.readout.masteredCount} من ${captureTarget.readout.totalRules} قواعد · لا حظ، بل حفظ`}
+              {captureTarget.readout.missingRuleIds[0] && (
+                <> · {tr ? 'Sıradaki' : 'التالي'}:{' '}
+                  {(() => { const r = RULE_BY_ID[captureTarget.readout.missingRuleIds[0] as string];
+                    return r ? (tr ? r.nameTr : r.nameAr) : ''; })()}
+                </>
+              )}
+            </small>
+            <button type="button" className="world-action"
+              data-testid="capture-call"
+              onClick={() => setCaptureShake({
+                speciesId: captureTarget.species.id, beat: 0,
+              })}>
+              🔮 {tr ? 'Çağır ve salla' : 'نادِ وهز'}
+            </button>
+          </div>
+        )}
         {tutorialActive && !encounter && (
           <div className="tutorial-card" data-testid="tutorial-card"
             data-step={tutorial.step}>
@@ -2325,7 +2612,7 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
             {helpLabel}
           </div>
         )}
-        {challenge && !encounter && (
+        {challenge && !encounter && centre === 'challenge' && (
           <div className="challenge-banner" data-testid="challenge-banner"
             data-kind={challenge.kind} data-phase={challenge.phase}>
             <strong>
@@ -2379,33 +2666,92 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
               : `اختبار الحلقة: ${territoryName(ringsPassed, lang)}`}
           </button>
         )}
-        {/* Capsule bar: companions stored, summoned when needed */}
-        <div className="capsule-bar" data-testid="capsule-bar">
-          {(partner.team && partner.team.length > 0
-            ? partner.team : ['wild-blob', 'wild-mushnub']).map((id) => {
-            const guide = WILD_GUIDES[id];
-            const sp = CREATURE_BY_ID[id];
-            const icon = guide?.icon ?? sp?.icon ?? '🐾';
-            const name = guide
-              ? (tr ? guide.nameTr : guide.nameAr)
-              : sp ? (tr ? sp.stageNamesTr[0] : sp.stageNamesAr[0]) : id;
-            const out = partner.summonedId === id;
-            return (
-              <button key={id} type="button"
-                className={`capsule-btn${out ? ' out' : ''}`}
-                data-testid={`capsule-${id}`}
-                data-out={out ? '1' : '0'}
-                aria-label={name}
-                onClick={() => (out ? doRecall() : doSummon(id))}>
-                <span>{icon}</span>
-                <small>{out
-                  ? (tr ? 'Dışarıda · geri çağır' : 'خارج · أعد')
-                  : (tr ? 'Kapsülde · çağır (1⚡)' : 'في الكبسولة · استدع')}</small>
-              </button>
-            );
-          })}
-          <span className="capsule-charge" data-testid="capsule-charge">
-            ⚡{partner.charge}
+        {enemyAlert >= 1 && engineRef.current?.nearestEnemyInfo()
+          && (engineRef.current.nearestEnemyInfo()?.dist ?? 99) < 30 && (
+          <div className="scout-report" data-testid="scout-report"
+            role="status">
+            🛡️ {counterReport(
+              engineRef.current.nearestEnemyInfo()!.kind as EnemyKind,
+              lang)}
+            {softLockGuard(partner.charge, !!partner.summonedId)
+              .offerDesperateProduction && (
+              <span> {tr
+                ? 'Gücün yok: bir kural üret ya da geri çekil, her zaman kaçabilirsin.'
+                : 'لا قوة عندك: أنتج قاعدة أو انسحب، يمكنك الهرب دائما.'}</span>
+            )}
+          </div>
+        )}
+        {/* Bottom-start survival cluster (Palworld grammar):
+            party capsule portraits (hotbar) + HP/stamina slim bars,
+            above the joystick thumb zone. */}
+        <div className="hud-party" data-testid="hud-party">
+          <div className="capsule-bar" data-testid="capsule-bar"
+            data-testid-hotbar="hud-hotbar">
+            {normalizeTeam(partner.team && partner.team.length > 0
+              ? partner.team : ['wild-blob', 'wild-mushnub'],
+              partner.activeId).map((id, slot) => {
+              if (!id) {
+                return (
+                  <span key={`empty-${slot}`}
+                    className="capsule-btn capsule-empty"
+                    data-testid={`capsule-empty-${slot}`}
+                    aria-hidden="true">
+                    <span>⬜</span>
+                    <small>{tr ? 'Boş' : 'فارغ'}</small>
+                  </span>
+                );
+              }
+              const guide = WILD_GUIDES[id];
+              const sp = CREATURE_BY_ID[id];
+              const icon = guide?.icon ?? sp?.icon ?? '🐾';
+              const name = guide
+                ? (tr ? guide.nameTr : guide.nameAr)
+                : sp ? (tr ? sp.stageNamesTr[0] : sp.stageNamesAr[0]) : id;
+              const job = world.creatures[id]?.job ?? sp?.job ?? guide?.job;
+              const entry = album.find((a) => a.species.id === id);
+              const state = slotState({
+                id, summonedId: partner.summonedId,
+                faintedId: partner.faintedId ?? null,
+                vitality: entry?.vitality.state,
+              });
+              const out = state === 'out';
+              return (
+                <button key={id} type="button"
+                  className={`capsule-btn state-${state}${out ? ' out' : ''}`}
+                  data-testid={`capsule-${id}`}
+                  data-out={out ? '1' : '0'} data-state={state}
+                  aria-label={name}
+                  onClick={() => (out ? doRecall() : doSummon(id))}>
+                  <span>{icon}</span>
+                  <small>
+                    {job ? COMPANION_ABILITIES[job].icon : ''}{' '}
+                    {out ? (tr ? 'Dışarıda' : 'خارج')
+                      : state === 'sleep' ? (tr ? 'Uyuyor' : 'نائم')
+                      : state === 'fainted' ? (tr ? 'Dinleniyor' : 'يستريح')
+                      : (tr ? 'Çağır 1⚡' : 'استدع')}
+                  </small>
+                </button>
+              );
+            })}
+            <span className="capsule-charge" data-testid="capsule-charge">
+              ⚡{partner.charge}
+            </span>
+          </div>
+          <span className="world-hero-bars" data-testid="world-hero-bars">
+            <span className="hud-bar hud-hp" data-testid="world-hero-hp"
+              role="meter" aria-valuenow={Math.round(hpFrac * 100)}
+              aria-label={tr ? 'Can' : 'الصحة'}>
+              <span style={{ width: `${Math.round(hpFrac * 100)}%` }}
+                className={hpFrac <= 0.3 ? 'low' : ''} />
+            </span>
+            <span className="hud-bar hud-stamina"
+              data-testid="world-hero-stamina" role="meter"
+              aria-valuenow={Math.round(heroStaminaFrac * 100)}
+              aria-label={tr ? 'Dayanıklılık' : 'التحمل'}>
+              <span style={{
+                width: `${Math.round(heroStaminaFrac * 100)}%`,
+              }} className={heroStaminaFrac <= 0.2 ? 'low' : ''} />
+            </span>
           </span>
         </div>
         {captureDrama && (
@@ -2423,6 +2769,65 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
               onClick={() => setCaptureDrama(null)}>
               {tr ? 'Takıma katıldı!' : 'انضم إلى الفريق!'}
             </button>
+          </div>
+        )}
+        {captureShake && captureTarget
+          && captureShake.speciesId === captureTarget.species.id && (
+          <div className="capture-drama capture-sheet"
+            data-testid="capture-shakes" role="status">
+            <div className="capture-sphere" aria-hidden="true">🔮</div>
+            <strong>
+              {captureTarget.species.icon}{' '}
+              {tr ? 'Ezber' : 'الحفظ'} %{captureTarget.readout.pct}
+            </strong>
+            <div className="world-progress" aria-hidden="true">
+              <div style={{ width: `${captureTarget.readout.pct}%` }} />
+            </div>
+            {captureShake.beat < 3 ? (
+              <>
+                <p data-testid="capture-shake-beat">
+                  {tr ? `Sallanma ${captureShake.beat + 1}/3`
+                    : `الهزة ${captureShake.beat + 1} من ٣`}
+                  {captureTarget.readout.shakeRuleIds[captureShake.beat]
+                    ? `: ${(() => {
+                      const r = RULE_BY_ID[captureTarget.readout
+                        .shakeRuleIds[captureShake.beat] as string];
+                      return r ? `${tr ? r.nameTr : r.nameAr} ✅` : '';
+                    })()}`
+                    : (tr ? ': henüz ustalaşılan kural yok'
+                      : ': لا قاعدة متقنة بعد')}
+                </p>
+                <button type="button" className="world-action"
+                  data-testid="capture-shake-next"
+                  onClick={() => setCaptureShake({
+                    ...captureShake, beat: captureShake.beat + 1,
+                  })}>
+                  {tr ? 'Salla' : 'هز'}
+                </button>
+              </>
+            ) : (
+              <>
+                <p data-testid="capture-shake-result">
+                  {captureTarget.readout.ready
+                    ? (tr ? 'Ezber tamam: yoldaş seninle!'
+                      : 'اكتمل الحفظ: الرفيق معك!')
+                    : (tr
+                      ? `Üçüncü sallanma durdu: şans değil, ezber eksik. Şu kuralı üret: ${
+                        (() => { const r = RULE_BY_ID[captureTarget
+                          .readout.missingRuleIds[0] as string];
+                          return r ? r.nameTr : ''; })()}`
+                      : `توقفت الهزة الثالثة: ليس حظا، بل حفظ ناقص. أنتج هذه القاعدة: ${
+                        (() => { const r = RULE_BY_ID[captureTarget
+                          .readout.missingRuleIds[0] as string];
+                          return r ? r.nameAr : ''; })()}`)}
+                </p>
+                <button type="button" className="world-action"
+                  data-testid="capture-shake-close"
+                  onClick={() => setCaptureShake(null)}>
+                  {tr ? 'Anladım, çalışacağım' : 'فهمت، سأتدرب'}
+                </button>
+              </>
+            )}
           </div>
         )}
         {introCard && starterBenefitCard(introCard) && (
@@ -2448,35 +2853,49 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
           </div>
         )}
         {partner.activeId && activeJob && (
-          <button type="button"
-            className={`partner-skill-btn${
-              canUsePartnerSkill(partner) ? ' ready' : ''}`}
-            data-testid="partner-skill"
-            data-charge={partner.charge}
-            aria-label={`${partnerChargeText(lang, partner.charge)} ${
-              tr ? COMPANION_ABILITIES[activeJob].benefitTr
-                : COMPANION_ABILITIES[activeJob].benefitAr}`}
-            onClick={usePartnerSkill}>
-            <span>{COMPANION_ABILITIES[activeJob].icon}</span>
-            <small>
-              {'●'.repeat(Math.min(partner.charge, PARTNER_SKILL_COST))}
-              {'○'.repeat(Math.max(0,
-                PARTNER_SKILL_COST - partner.charge))}
-            </small>
-            <em className="partner-skill-caption"
-              data-testid="partner-skill-label">
-              {!partner.summonedId
-                ? (tr ? 'Kapsülde · bas çağır (1⚡)'
-                  : 'في الكبسولة · اضغط للاستدعاء')
-                : canUsePartnerSkill(partner)
-                ? (tr ? 'Hazır! Bas: yardım etsin'
-                  : 'جاهز! اضغط ليساعدك')
-                : `${tr ? COMPANION_ABILITIES[activeJob].nameTr
-                  : COMPANION_ABILITIES[activeJob].nameAr} ${
-                  Math.min(partner.charge, PARTNER_SKILL_COST)}/${
-                  PARTNER_SKILL_COST}`}
-            </em>
-          </button>
+          <div className="hud-equipped" data-testid="hud-equipped">
+            <button type="button"
+              className={`partner-skill-btn equipped-slot${
+                canUsePartnerSkill(partner) ? ' ready' : ''}`}
+              data-testid="partner-skill"
+              data-charge={partner.charge}
+              aria-label={`${partnerChargeText(lang, partner.charge)} ${
+                tr ? COMPANION_ABILITIES[activeJob].benefitTr
+                  : COMPANION_ABILITIES[activeJob].benefitAr}`}
+              onClick={usePartnerSkill}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                if (partner.summonedId) doRecall();
+              }}>
+              <span className="equipped-portrait">
+                {WILD_GUIDES[partner.activeId]?.icon
+                  ?? CREATURE_BY_ID[partner.activeId]?.icon ?? '🐾'}
+              </span>
+              <span className="equipped-skill">
+                {COMPANION_ABILITIES[activeJob].icon}
+              </span>
+              <small>
+                {'●'.repeat(Math.min(partner.charge, PARTNER_SKILL_COST))}
+                {'○'.repeat(Math.max(0,
+                  PARTNER_SKILL_COST - partner.charge))}
+                {' '}{Math.min(partner.charge, PARTNER_SKILL_COST)}/
+                {PARTNER_SKILL_COST}
+              </small>
+              <em className="partner-skill-caption"
+                data-testid="partner-skill-label">
+                {!partner.summonedId
+                  ? (tr ? 'Kapsülde · bas çağır (1⚡)'
+                    : 'في الكبسولة · اضغط للاستدعاء')
+                  : canUsePartnerSkill(partner)
+                  ? (tr ? 'Hazır! Bas: yardım etsin'
+                    : 'جاهز! اضغط ليساعدك')
+                  : `${tr ? COMPANION_ABILITIES[activeJob].nameTr
+                    : COMPANION_ABILITIES[activeJob].nameAr} ${
+                    Math.min(partner.charge, PARTNER_SKILL_COST)}/${
+                    PARTNER_SKILL_COST}`}
+              </em>
+            </button>
+          </div>
         )}
         <div className="world-bottom-end">
           {stats?.sailing ? (
@@ -2637,7 +3056,12 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
 
       {placing && !overlayOpen && (
         <div className="world-buildbar" data-testid="world-buildbar">
-          <span>{BUILDING_BY_ID[placing].icon} {t(lang, 'worldPlaceHint')}</span>
+          <span data-testid="build-ghost-hint">
+            {BUILDING_BY_ID[placing].icon} {t(lang, 'worldPlaceHint')}
+            {' · '}{tr
+              ? 'Döndürmek için yönünü değiştir; kırmızı alan dolu demektir'
+              : 'غيّر اتجاهك للتدوير؛ المنطقة الحمراء مشغولة'}
+          </span>
           <button type="button" className="world-place" data-testid="world-place"
             onClick={() => {
               const ghost = engineRef.current?.ghostPlacement(placing);
@@ -2660,18 +3084,63 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
           </button>
         </div>
       )}
-      {menuOpen && !panel && (
-        <section className="world-sheet" data-testid="world-menu">
+      {(menuOpen || panel) && (
+        <section className="world-sheet"
+          data-testid={panel ? 'world-panel' : 'world-menu'}
+          data-paused="1">
           <div className="world-sheet-inner">
             <header className="world-sheet-head">
-              <strong>🌍 {t(lang, 'worldTitle')}</strong>
+              {panel ? (
+                <button type="button" className="world-icon-btn flip-rtl"
+                  aria-label={tr ? 'Durum' : 'الحالة'}
+                  data-testid="world-panel-menu"
+                  onClick={() => { setPanel(null); setMenuOpen(true); }}>
+                  <ArrowLeft size={20} />
+                </button>
+              ) : <span className="sheet-head-spacer" aria-hidden="true" />}
+              <strong>
+                {panel === 'city'
+                  ? `${nearDistrict?.icon ?? '🏙️'} ${
+                    tr ? nearDistrict?.nameTr : nearDistrict?.nameAr}`
+                  : panel === 'gate' ? `⛩️ ${t(lang, 'gateTitle')}`
+                    : panel
+                      ? tabLabel(tabs.find((x) => x.id === panel)
+                        ?? tabs[0] as (typeof tabs)[number])
+                      : `🌍 ${t(lang, 'worldTitle')}`}
+              </strong>
+              <span className="paused-badge" data-testid="world-paused">
+                ⏸<span className="paused-text"> {tr
+                  ? 'Duraklatıldı' : 'متوقف مؤقتا'}</span>
+              </span>
+              <button type="button" className="world-tool sheet-lang"
+                data-testid="lang-toggle" aria-pressed={lang === 'ar'}
+                onClick={() => setLang(lang === 'tr' ? 'ar' : 'tr')}>
+                <Languages size={18} /> {lang === 'tr' ? 'عربي' : 'TR'}
+              </button>
               <button type="button" className="world-icon-btn"
                 aria-label={t(lang, 'worldClose')}
-                data-testid="world-menu-close"
-                onClick={() => setMenuOpen(false)}>
+                data-testid={panel ? 'world-panel-close' : 'world-menu-close'}
+                onClick={() => { setPanel(null); setMenuOpen(false); }}>
                 <X size={20} />
               </button>
             </header>
+            {/* Persistent tab shell: lateral movement, no corridor. */}
+            <nav className="sheet-tabs" data-testid="sheet-tabs"
+              role="tablist" aria-label={tr ? 'Menü sekmeleri' : 'تبويبات القائمة'}>
+              {tabs.map((tab) => (
+                <button key={tab.id} type="button" role="tab"
+                  aria-selected={panel === tab.id}
+                  className={`sheet-tab${panel === tab.id ? ' on' : ''}`}
+                  data-testid={tab.id === 'build'
+                    ? 'world-build' : `world-tab-${tab.id}`}
+                  onClick={() => { setMenuOpen(false); setPanel(tab.id); }}>
+                  <tab.icon size={20} />
+                  <span>{tabLabel(tab)}</span>
+                </button>
+              ))}
+            </nav>
+            {!panel && (
+              <>
             <div className="menu-status">
               <div className="menu-status-grid">
                 <span className="menu-stat" data-testid="world-clock">
@@ -2732,17 +3201,6 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
                 </p>
               )}
             </div>
-            <div className="menu-grid" role="tablist">
-              {tabs.map(({ id, icon: Icon, label }) => (
-                <button key={id} type="button" role="tab"
-                  aria-selected={panel === id} className="menu-tile"
-                  data-testid={id === 'build' ? 'world-build' : `world-tab-${id}`}
-                  onClick={() => { setMenuOpen(false); setPanel(id); }}>
-                  <Icon size={30} />
-                  <span>{t(lang, label)}</span>
-                </button>
-              ))}
-            </div>
             <div className="menu-toggles">
               {devMode && (
                 <>
@@ -2758,11 +3216,6 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
                   </button>
                 </>
               )}
-              <button type="button" className="world-tool"
-                data-testid="lang-toggle" aria-pressed={lang === 'ar'}
-                onClick={() => setLang(lang === 'tr' ? 'ar' : 'tr')}>
-                <Languages size={18} /> {lang === 'tr' ? 'عربي' : 'TR'}
-              </button>
             </div>
             <p className="world-note">{t(lang, 'worldHint')}</p>
             <p className="world-note">
@@ -2775,34 +3228,136 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
                 {stats.fps}fps · {stats.drawCalls}dc · {stats.glbModels}glb
               </p>
             )}
-          </div>
-        </section>
-      )}
-
-      {panel && (
-        <section className="world-sheet" data-testid="world-panel">
-          <div className="world-sheet-inner">
-          <header className="world-sheet-head">
-            <button type="button" className="world-icon-btn flip-rtl"
-              aria-label={tr ? 'Menü' : 'القائمة'}
-              data-testid="world-panel-menu"
-              onClick={() => { setPanel(null); setMenuOpen(true); }}>
-              <ArrowLeft size={20} />
-            </button>
-            <strong>
-              {panel === 'city'
-                ? `${nearDistrict?.icon ?? '🏙️'} ${
-                  tr ? nearDistrict?.nameTr : nearDistrict?.nameAr}`
-                : panel === 'gate' ? `⛩️ ${t(lang, 'gateTitle')}`
-                  : t(lang, tabs.find((x) => x.id === panel)?.label ?? 'worldTitle')}
-            </strong>
-            <button type="button" className="world-icon-btn"
-              aria-label={t(lang, 'worldClose')}
-              data-testid="world-panel-close" onClick={() => setPanel(null)}>
-              <X size={20} />
-            </button>
-          </header>
-
+              </>
+            )}
+            {panel === 'bag' && (
+              <BagPanel lang={lang} world={world} level={power.level}
+                xp={power.xp} maxXp={power.maxXp}
+                masteredCount={power.masteredCount}
+                totalRules={power.totalRules}
+                hpFrac={hpFrac} staminaFrac={heroStaminaFrac}
+                blackStones={blackStones}
+                blackStonesRequired={BLACK_STONES_REQUIRED}
+                onEquip={(id) => equipShopItem(id)}
+                onOpenShop={() => setPanel('shop')} />
+            )}
+            {panel === 'options' && (
+              <div data-testid="world-options">
+                <p className="world-note">
+                  ⏸ {tr
+                    ? 'Oyun duraklatıldı: düşmanlar ve saat bekliyor. İlerlemen otomatik kaydedilir.'
+                    : 'اللعبة متوقفة مؤقتا: الأعداء والساعة ينتظران. تقدمك يحفظ تلقائيا.'}
+                </p>
+                <h4>{tr ? 'Ekran göstergesi' : 'مؤشرات الشاشة'}</h4>
+                <div className="chip-row" role="tablist"
+                  aria-label={tr ? 'Gösterge kipi' : 'نمط المؤشرات'}>
+                  {([
+                    ['auto', 'Otomatik gizle', 'إخفاء تلقائي'],
+                    ['always', 'Hep göster', 'إظهار دائم'],
+                    ['minimal', 'En az', 'الأدنى'],
+                  ] as const).map(([id, labelTr, labelAr]) => (
+                    <button key={id} type="button" role="tab"
+                      aria-selected={(settings.hudMode ?? 'auto') === id}
+                      className={`filter-chip${
+                        (settings.hudMode ?? 'auto') === id ? ' on' : ''}`}
+                      data-testid={`options-hud-${id}`}
+                      onClick={() => setSettings({ hudMode: id })}>
+                      {tr ? labelTr : labelAr}
+                    </button>
+                  ))}
+                </div>
+                <h4>{tr ? 'Kamera ve ses' : 'الكاميرا والصوت'}</h4>
+                <label className="options-row">
+                  <span>{tr ? 'Kamera duyarlılığı' : 'حساسية الكاميرا'}{' '}
+                    <bdi dir="ltr">×{settings.sensitivity.toFixed(1)}</bdi></span>
+                  <input type="range" min={40} max={250}
+                    data-testid="options-sensitivity"
+                    value={Math.round(settings.sensitivity * 100)}
+                    onChange={(e) => setSettings({
+                      sensitivity: Number(e.target.value) / 100,
+                    })} />
+                </label>
+                <label className="options-row">
+                  <span>{tr ? 'Ses' : 'الصوت'}{' '}
+                    <bdi dir="ltr">{Math.round(settings.volume * 100)}%</bdi></span>
+                  <input type="range" min={0} max={100}
+                    data-testid="options-volume"
+                    value={Math.round(settings.volume * 100)}
+                    disabled={!settings.soundOn}
+                    onChange={(e) => setSettings({
+                      volume: Number(e.target.value) / 100,
+                    })} />
+                </label>
+                <div className="chip-row">
+                  <button type="button" className="world-tool"
+                    data-testid="options-sound"
+                    aria-pressed={settings.soundOn}
+                    onClick={() => setSettings({
+                      soundOn: !settings.soundOn,
+                    })}>
+                    {settings.soundOn ? '🔊' : '🔇'}{' '}
+                    {tr ? 'Ses açık/kapalı' : 'الصوت يعمل/صامت'}
+                  </button>
+                  <button type="button" className="world-tool"
+                    data-testid="options-minimap"
+                    aria-pressed={headingUp}
+                    onClick={() => setSettings({
+                      minimapHeadingUp: !headingUp,
+                    })}>
+                    🧭 {tr ? 'Küçük harita yöne döner' : 'الخريطة الصغيرة تدور مع الاتجاه'}
+                  </button>
+                </div>
+                <h4>{tr ? 'Grafik' : 'الرسوم'}</h4>
+                <div className="chip-row" role="tablist"
+                  aria-label={tr ? 'Grafik kalitesi' : 'جودة الرسوم'}>
+                  {([
+                    ['auto', 'Otomatik', 'تلقائي'],
+                    ['performance', 'Hızlı', 'سريع'],
+                    ['quality', 'Güzel', 'جميل'],
+                  ] as const).map(([id, labelTr, labelAr]) => (
+                    <button key={id} type="button" role="tab"
+                      aria-selected={settings.quality === id}
+                      className={`filter-chip${
+                        settings.quality === id ? ' on' : ''}`}
+                      data-testid={`options-quality-${id}`}
+                      onClick={() => setSettings({ quality: id })}>
+                      {tr ? labelTr : labelAr}
+                    </button>
+                  ))}
+                </div>
+                <button type="button"
+                  className="world-action world-action-big"
+                  data-testid="options-resume"
+                  onClick={() => { setPanel(null); setMenuOpen(false); }}>
+                  ▶ {tr ? 'Oyuna dön' : 'عودة إلى اللعبة'}
+                </button>
+                {!quitConfirm ? (
+                  <button type="button" className="world-tool"
+                    data-testid="options-quit"
+                    onClick={() => setQuitConfirm(true)}>
+                    🚪 {tr ? 'Ana ekrana çık' : 'الخروج إلى الشاشة الرئيسية'}
+                  </button>
+                ) : (
+                  <div className="quit-confirm" data-testid="quit-confirm">
+                    <p className="world-note">
+                      {tr
+                        ? 'İlerlemen kayıtlı. Ana ekrana çıkılsın mı?'
+                        : 'تقدمك محفوظ. هل تخرج إلى الشاشة الرئيسية؟'}
+                    </p>
+                    <button type="button" className="world-action"
+                      data-testid="options-quit-yes"
+                      onClick={() => go('title')}>
+                      {tr ? 'Evet, çık' : 'نعم، اخرج'}
+                    </button>
+                    <button type="button" className="world-tool"
+                      data-testid="options-quit-no"
+                      onClick={() => setQuitConfirm(false)}>
+                      {tr ? 'Kal' : 'ابق'}
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
           {panel === 'gate' && (
             <div data-testid="world-gate-panel">
               <div className="gate-sockets" data-testid="gate-sockets">
@@ -2901,6 +3456,73 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
 
           {panel === 'build' && (
             <div data-testid="world-build-panel">
+              {/* Crafting grammar: category -> recipe -> detail. */}
+              <div className="chip-row" role="tablist"
+                aria-label={tr ? 'İnşa kategorileri' : 'فئات البناء'}>
+                <button type="button" role="tab"
+                  aria-selected={buildCat === 'all'}
+                  className={`filter-chip${buildCat === 'all' ? ' on' : ''}`}
+                  data-testid="build-cat-all"
+                  onClick={() => setBuildCat('all')}>
+                  🔨 {tr ? 'Hepsi' : 'الكل'}
+                </button>
+                {(Object.keys(BUILD_CATEGORY_TEXT) as BuildCategory[])
+                  .map((cat) => (
+                    <button key={cat} type="button" role="tab"
+                      aria-selected={buildCat === cat}
+                      className={`filter-chip${buildCat === cat ? ' on' : ''}`}
+                      data-testid={`build-cat-${cat}`}
+                      onClick={() => setBuildCat(cat)}>
+                      {BUILD_CATEGORY_TEXT[cat].icon}{' '}
+                      {tr ? BUILD_CATEGORY_TEXT[cat].tr
+                        : BUILD_CATEGORY_TEXT[cat].ar}
+                    </button>
+                  ))}
+              </div>
+              {(() => {
+                const def = BUILDING_BY_ID[selectedBuilding];
+                const built = world.buildings[def.id];
+                const helper = album.find((a) => a.captured
+                  && (world.creatures[a.species.id]?.job
+                    ?? a.species.job) === 'craft');
+                return (
+                  <article className="bag-detail" data-testid="build-detail">
+                    <span className="world-card-icon">{def.icon}</span>
+                    <div>
+                      <strong>{tr ? def.nameTr : def.nameAr}
+                        {built ? ` · ⭐${built.level}/${MAX_BUILDING_LEVEL}` : ''}</strong>
+                      <p>{tr ? def.descTr : def.descAr}</p>
+                      {!built && costChips(def.cost)}
+                      <p>
+                        {helper
+                          ? `🔨 ${tr
+                            ? `${helper.species.stageNamesTr[0]} üste yardım eder`
+                            : `${helper.species.stageNamesAr[0]} يساعد في القاعدة`}`
+                          : (tr
+                            ? 'Usta işli yoldaş yakalarsan inşa yardımcısı olur.'
+                            : 'إن أمسكت رفيقا صانعا صار مساعد بناء.')}
+                      </p>
+                    </div>
+                  </article>
+                );
+              })()}
+              <div className="base-workers" data-testid="base-workers">
+                <strong>🧺 {tr ? 'Üste kim çalışıyor?' : 'من يعمل في القاعدة؟'}</strong>
+                {album.filter((a) => a.captured).length === 0 ? (
+                  <p className="world-note">{tr
+                    ? 'Henüz yoldaş yok: kuralları ustalaş, yakala, iş ver.'
+                    : 'لا رفيق بعد: أتقن القواعد وامسك وكلفه بعمل.'}</p>
+                ) : album.filter((a) => a.captured).map((a) => {
+                  const job = world.creatures[a.species.id]?.job
+                    ?? a.species.job;
+                  return (
+                    <span key={a.species.id} className="world-pill">
+                      {a.species.icon} {WORK_STATION[job].icon}{' '}
+                      {tr ? WORK_STATION[job].tr : WORK_STATION[job].ar}
+                    </span>
+                  );
+                })}
+              </div>
               <div className="world-material-row">
                 {MATERIAL_IDS.map((m) => (
                   <span key={m} className="world-pill">
@@ -2910,13 +3532,17 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
                 ))}
               </div>
               <p className="world-note">{t(lang, 'worldMaterialsNote')}</p>
-              {BUILDINGS.map((def) => {
+              {BUILDINGS.filter((def) => buildCat === 'all'
+                || BUILD_CATEGORY[def.id] === buildCat).map((def) => {
                 const built = world.buildings[def.id];
                 const craftable = canCraft(world, def.id);
                 const upCost = built && built.level < MAX_BUILDING_LEVEL
                   ? upgradeCost(def.id, built.level) : null;
                 return (
-                  <article key={def.id} className="world-card">
+                  <article key={def.id}
+                    className={`world-card${selectedBuilding === def.id
+                      ? ' selected-card' : ''}`}
+                    onClick={() => setSelectedBuilding(def.id)}>
                     <div className="world-card-main">
                       <span className="world-card-icon">{def.icon}</span>
                       <div>
@@ -2986,13 +3612,15 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
                 <button type="button" className="world-tool"
                   data-testid="world-travel-base"
                   onClick={() => {
-                    engineRef.current?.teleport(0, 9);
-                    setPanel(null);
+                    if (engineRef.current?.teleport(0, 9)) {
+                      setPanel(null);
+                    }
                   }}>🏠 {t(lang, 'worldBase')}</button>
                 {layout.districts.map((d) => {
                   const info = DISTRICTS.find((x) => x.id === d.id);
-                  const ringLocked = Math.hypot(d.x, d.z + 10)
-                    > unlockedRadius(ringsPassed);
+                  // Single canTravelTo law for every travel button.
+                  const ringLocked = !canTravelTo(
+                    d.x, d.z + 10, territoryCtx);
                   const isLocked = locked.includes(d.id) || ringLocked;
                   return (
                     <button key={d.id} type="button" className="world-tool"
@@ -3001,8 +3629,9 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
                         ? territoryName(ringsPassed, lang) : undefined}
                       data-testid={`world-travel-${d.id}`}
                       onClick={() => {
-                        engineRef.current?.teleport(d.x, d.z + 10);
-                        setPanel(null);
+                        if (engineRef.current?.teleport(d.x, d.z + 10)) {
+                          setPanel(null);
+                        }
                       }}>
                       {ringLocked ? '⭕' : isLocked ? '🔒' : info?.icon} {
                         tr ? info?.nameTr : info?.nameAr}
@@ -3010,28 +3639,32 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
                   );
                 })}
                 <button type="button" className="world-tool"
-                  disabled={!ownsShip(world.economy)
+                  disabled={!canTravelTo(
+                    layout.island.x, layout.island.z + 8, territoryCtx)
                     || !visitedPlaces.includes('island')}
                   title={visitedPlaces.includes('island')
                     ? undefined : t(lang, 'travelLocked')}
                   data-testid="world-travel-island"
                   onClick={() => {
-                    engineRef.current?.teleport(
-                      layout.island.x, layout.island.z + 8);
-                    setPanel(null);
+                    if (engineRef.current?.teleport(
+                      layout.island.x, layout.island.z + 8)) {
+                      setPanel(null);
+                    }
                   }}>
                   🏝️ {t(lang, 'regionIsland')}
                 </button>
                 <button type="button" className="world-tool"
-                  disabled={!gate.canCross
+                  disabled={!canTravelTo(
+                    layout.seaChannel.x1 + 14, 0, territoryCtx)
                     || !visitedPlaces.includes('continent')}
                   title={visitedPlaces.includes('continent')
                     ? undefined : t(lang, 'travelLocked')}
                   data-testid="world-travel-continent"
                   onClick={() => {
-                    engineRef.current?.teleport(
-                      layout.seaChannel.x1 + 14, 0);
-                    setPanel(null);
+                    if (engineRef.current?.teleport(
+                      layout.seaChannel.x1 + 14, 0)) {
+                      setPanel(null);
+                    }
                   }}>
                   {gate.canCross ? '⚔️' : '🔒'} {t(lang, 'regionContinent')}
                   {' '}({power.masteredCount}/{power.seaMasteredRequired})
@@ -3041,8 +3674,8 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
               <div className="world-material-row">
                 {REGIONS.map((r) => {
                   const visited = visitedRegions.includes(r.n)
-                    && Math.hypot(r.x, r.z + r.radius * 0.5)
-                      <= unlockedRadius(ringsPassed);
+                    && canTravelTo(
+                      r.x, r.z + r.radius * 0.5, territoryCtx);
                   return (
                     <button key={r.id} type="button" className="world-tool"
                       disabled={!visited}
@@ -3051,9 +3684,10 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
                         ? (tr ? r.nameTr : r.nameAr)
                         : t(lang, 'travelLocked')}
                       onClick={() => {
-                        engineRef.current?.teleport(
-                          r.x, r.z + r.radius * 0.5);
-                        setPanel(null);
+                        if (engineRef.current?.teleport(
+                          r.x, r.z + r.radius * 0.5)) {
+                          setPanel(null);
+                        }
                       }}>
                       {visited ? r.n : `🔒${r.n}`}
                     </button>
@@ -3061,15 +3695,17 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
                 })}
                 <button type="button" className="world-tool"
                   data-testid="world-travel-gate"
-                  disabled={!ownsShip(world.economy)
+                  disabled={!canTravelTo(
+                    GATE_SITE.x, GATE_SITE.z - 24, territoryCtx)
                     || !visitedPlaces.includes('gate')}
                   title={visitedPlaces.includes('gate')
                     ? undefined : t(lang, 'travelLocked')}
                   onClick={() => {
-                    engineRef.current?.teleport(
-                      GATE_SITE.x, GATE_SITE.z - 24);
-                    engineRef.current?.setHeading(0);
-                    setPanel(null);
+                    if (engineRef.current?.teleport(
+                      GATE_SITE.x, GATE_SITE.z - 24)) {
+                      engineRef.current?.setHeading(0);
+                      setPanel(null);
+                    }
                   }}>
                   ⛩️ GATE
                 </button>
@@ -3148,7 +3784,10 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
                 🐾 {partnerChargeText(lang, partner.charge)}
                 {' '}{summonText(lang, partner.charge)}
               </p>
-              {/* Team slots (3) + bond/feed */}
+              {/* Three panes: team | box grid | detail. */}
+              <div className="box-panes" data-testid="box-panes">
+              <div className="box-pane-team">
+              <h4>🎒 {tr ? 'Takım' : 'الفريق'} ({(partner.team ?? []).length}/{TEAM_SLOTS})</h4>
               <div className="team-slots" data-testid="team-slots">
                 {normalizeTeam(partner.team ?? [],
                   partner.activeId).map((id, i) => (
@@ -3176,6 +3815,97 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
                     )}
                   </div>
                 ))}
+              </div>
+              </div>
+              <div className="box-pane-box">
+                <h4>📦 {tr ? 'Yoldaş kutusu' : 'صندوق الرفاق'}</h4>
+                <CreatureBox lang={lang} album={album}
+                  hybridsOwned={world.hybrids}
+                  team={normalizeTeam(partner.team ?? [], partner.activeId)}
+                  summonedId={partner.summonedId}
+                  faintedId={partner.faintedId ?? null}
+                  activeId={partner.activeId}
+                  selectedId={selectedCreature ?? partner.activeId
+                    ?? album.find((a) => a.captured)?.species.id
+                    ?? 'wild-blob'}
+                  onSelect={setSelectedCreature} />
+              </div>
+              <div className="box-pane-detail" data-testid="box-detail">
+                <h4>🔍 {tr ? 'Ayrıntı' : 'التفاصيل'}</h4>
+                {(() => {
+                  const selId = selectedCreature ?? partner.activeId
+                    ?? album.find((a) => a.captured)?.species.id
+                    ?? 'wild-blob';
+                  const entry = album.find((a) => a.species.id === selId);
+                  const guide = WILD_GUIDES[selId];
+                  const hy = HYBRIDS.find((h) => h.id === selId);
+                  const job = world.creatures[selId]?.job
+                    ?? entry?.species.job ?? guide?.job ?? 'gather';
+                  const name = entry
+                    ? (entry.captured
+                      ? (tr ? entry.species.stageNamesTr[entry.stage - 1]
+                        : entry.species.stageNamesAr[entry.stage - 1])
+                      : '???')
+                    : guide ? (tr ? guide.nameTr : guide.nameAr)
+                    : hy ? (tr ? hy.nameTr : hy.nameAr) : selId;
+                  const icon = entry?.species.icon ?? guide?.icon
+                    ?? hy?.icon ?? '🐾';
+                  const captured = !!entry?.captured || !!guide
+                    || world.hybrids.includes(selId);
+                  const state = slotState({
+                    id: selId, summonedId: partner.summonedId,
+                    faintedId: partner.faintedId ?? null,
+                    vitality: entry?.vitality.state,
+                  });
+                  return (
+                    <article className="bag-detail">
+                      <span className="world-card-icon">{icon}</span>
+                      <div>
+                        <strong>{name}</strong>
+                        <p>{COMPANION_ABILITIES[job].icon}{' '}
+                          {tr ? COMPANION_ABILITIES[job].benefitTr
+                            : COMPANION_ABILITIES[job].benefitAr}</p>
+                        {entry && (
+                          <p>{tr ? 'Aile ezberi' : 'حفظ العائلة'}{' '}
+                            {Math.round(entry.avg * 100)}%
+                            {entry.captured
+                              ? ` · ⭐${entry.stage}/3 · ${tr ? 'Seviye' : 'المستوى'} ${entry.level}`
+                              : ''}</p>
+                        )}
+                        <p>💛 {tr ? 'Bağ' : 'الرابطة'} {partner.bond ?? 0}/100
+                          {' · '}{state === 'out'
+                            ? (tr ? 'Dışarıda' : 'خارج')
+                            : state === 'sleep'
+                              ? (tr ? 'Uyuyor: tekrar edince uyanır' : 'نائم: يستيقظ بالمراجعة')
+                              : (tr ? 'Kapsülde' : 'في الكبسولة')}</p>
+                        {captured && (
+                          <div className="bag-detail-actions">
+                            <button type="button" className="world-action"
+                              data-testid="box-summon"
+                              onClick={() => (partner.summonedId === selId
+                                ? doRecall() : doSummon(selId))}>
+                              {partner.summonedId === selId
+                                ? (tr ? 'Geri çağır' : 'أعد')
+                                : (tr ? 'Çağır (1⚡)' : 'استدع')}
+                            </button>
+                            <button type="button" className="world-tool"
+                              data-testid="box-active"
+                              onClick={() => setActivePartner(selId)}>
+                              {partner.activeId === selId ? '⭐' : '☆'}{' '}
+                              {tr ? 'Aktif yoldaş' : 'الرفيق النشط'}
+                            </button>
+                          </div>
+                        )}
+                        {!captured && entry && (
+                          <p>{tr
+                            ? 'Yakalamak için ailesinin kurallarını üret: ezber %100 olunca kendiliğinden katılır.'
+                            : 'لإمساكه أنتج قواعد عائلته: عند اكتمال الحفظ ينضم من تلقاء نفسه.'}</p>
+                        )}
+                      </div>
+                    </article>
+                  );
+                })()}
+              </div>
               </div>
               <div className="bond-row" data-testid="bond-meter">
                 <span>💛 {tr ? 'Bağ' : 'الرابطة'} {partner.bond ?? 0}/100
@@ -3432,28 +4162,6 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
                   </article>
                 );
               })}
-              {HYBRIDS.map((hy) => {
-                const unlocked = world.hybrids.includes(hy.id);
-                return (
-                  <article key={hy.id} className="world-card">
-                    <div className="world-card-main">
-                      <span className="world-card-icon">
-                        {unlocked ? hy.icon : '🥚'}
-                      </span>
-                      <div>
-                        <strong>{unlocked
-                          ? (tr ? hy.nameTr : hy.nameAr) : '???'}</strong>
-                        <p>{unlocked
-                          ? (tr ? hy.descTr : hy.descAr)
-                          : hy.requiresRules.map((id) => {
-                            const r = RULE_BY_ID[id];
-                            return r ? (tr ? r.nameTr : r.nameAr) : id;
-                          }).join(' + ')}</p>
-                      </div>
-                    </div>
-                  </article>
-                );
-              })}
             </div>
           )}
 
@@ -3591,6 +4299,56 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
 
           {panel === 'codex' && (
             <div data-testid="world-codex">
+              <h4>🪜 {tr ? 'Sıradaki açılımlar' : 'الفتحات التالية'}</h4>
+              <div data-testid="next-unlocks">
+                {sortUnlocks(([
+                  {
+                    icon: '🌊',
+                    nameTr: 'Deniz geçişi', nameAr: 'عبور البحر',
+                    gateTr: `Ustalaşılan kural ${power.masteredCount}/${power.seaMasteredRequired} · güç ${power.xp}/${power.seaXpRequired} XP · gemi ${ownsShip(world.economy) ? 'var' : 'yok'}`,
+                    gateAr: `قواعد متقنة ${power.masteredCount} من ${power.seaMasteredRequired} · قوة ${power.xp} من ${power.seaXpRequired} · سفينة ${ownsShip(world.economy) ? 'موجودة' : 'غير موجودة'}`,
+                    done: gate.canCross,
+                  },
+                  {
+                    icon: '⛩️',
+                    nameTr: 'Matematik 2 kapısı', nameAr: 'بوابة الرياضيات ٢',
+                    gateTr: `Siyah taş ${blackStones}/${BLACK_STONES_REQUIRED} (15. bölge Final Savaşı)`,
+                    gateAr: `أحجار سوداء ${blackStones} من ${BLACK_STONES_REQUIRED} (حرب المنطقة ١٥ النهائية)`,
+                    done: gateOpen,
+                  },
+                  ...album.filter((a) => !a.captured).map((a) => ({
+                    icon: a.species.icon,
+                    nameTr: a.species.stageNamesTr[0],
+                    nameAr: a.species.stageNamesAr[0],
+                    gateTr: `Aile ezberi %${Math.round(a.avg * 100)}: kuralları üret, %100 olunca katılır`,
+                    gateAr: `حفظ العائلة ${Math.round(a.avg * 100)} بالمئة: أنتج القواعد، وعند الاكتمال ينضم`,
+                    done: false,
+                  })),
+                  ...BUILDINGS.filter((b) => !world.buildings[b.id])
+                    .map((b) => ({
+                      icon: b.icon, nameTr: b.nameTr, nameAr: b.nameAr,
+                      gateTr: b.requires && !world.buildings[b.requires]
+                        ? `Önce ${BUILDING_BY_ID[b.requires].nameTr} inşa et`
+                        : 'Malzemeleri doğru üretimle topla, İnşa sekmesinde kur',
+                      gateAr: b.requires && !world.buildings[b.requires]
+                        ? `ابن أولا ${BUILDING_BY_ID[b.requires].nameAr}`
+                        : 'اجمع المواد بالإنتاج الصحيح وابن من تبويب البناء',
+                      done: false,
+                    })),
+                ] as UnlockFact[])).map((u) => (
+                  <article key={`${u.icon}-${u.nameTr}`}
+                    className="world-card">
+                    <div className="world-card-main">
+                      <span className="world-card-icon">{u.icon}</span>
+                      <div>
+                        <strong>{tr ? u.nameTr : u.nameAr}
+                          {u.done ? ' ✅' : ' 🔒'}</strong>
+                        <p>{tr ? u.gateTr : u.gateAr}</p>
+                      </div>
+                    </div>
+                  </article>
+                ))}
+              </div>
               {([
                 ['⚡ XP', tr
                   ? 'XP güçtür, para değil. Ustalaştığın kurallardan gelir, harcanmaz. Tekrar etmezsen azalır; tekrar edince geri gelir.'
@@ -3673,6 +4431,11 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
             Object.values(world.encounters.completed)
               .reduce((a, b) => a + b, 0)))}
           isNight={musicNight}
+          onCorrectTile={() => {
+            if (useGame.getState().world.partner.summonedId) {
+              engineRef.current?.companionStrike(TILE_HIT_DMG);
+            }
+          }}
           onFinish={finishEncounter}
         />
       )}
@@ -3683,15 +4446,36 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
           visited={visitedRegions} waypoint={waypoint} lang={lang}
           sites={siteMarkers} enemies={enemyPings}
           ringsPassed={ringsPassed}
+          territoryCtx={territoryCtx}
+          regionProgress={Object.fromEntries(REGIONS.map((r) => {
+            const d = districts.find((x) => x.districtId === r.districtId);
+            return [r.n, {
+              mastered: d?.mastered ?? 0, total: d?.total ?? 0,
+            }];
+          }))}
           objective={objectiveTarget}
           onWaypoint={(p) => {
-            setWaypoint(p);
-            if (p) showToast(`📍 ${p.x}, ${p.z}`);
+            if (!p) { setWaypoint(null); return; }
+            const clamped = clampTargetToTerritory(
+              p.x, p.z, territoryCtx);
+            if (!clamped) {
+              showToast(tr
+                ? `⭕ Halka kapalı: ${territoryName(ringsPassed, lang)} testini geç.`
+                : `⭕ الحلقة مغلقة: انجح في اختبار ${territoryName(ringsPassed, lang)}.`);
+              return;
+            }
+            setWaypoint({
+              x: Math.round(clamped.x), z: Math.round(clamped.z),
+            });
+            showToast(`📍 ${Math.round(clamped.x)}, ${
+              Math.round(clamped.z)}`);
           }}
           onTravelRegion={(n) => {
             const r = REGIONS.find((x) => x.n === n);
-            if (r && visitedRegions.includes(n)) {
-              engineRef.current?.teleport(r.x, r.z + r.radius * 0.5);
+            if (r && visitedRegions.includes(n)
+              && canTravelTo(r.x, r.z + r.radius * 0.5, territoryCtx)
+              && engineRef.current?.teleport(
+                r.x, r.z + r.radius * 0.5)) {
               setFullMapOpen(false);
             }
           }}

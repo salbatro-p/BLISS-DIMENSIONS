@@ -9,7 +9,8 @@ import { ArrowLeft, Map as MapIcon } from 'lucide-react';
 import { DISTRICTS } from '../lib/rules';
 import { GATE_SITE, MAIN_ISLE, REGIONS } from '../lib/regions';
 import {
-  RINGS, currentRing, territoryName, unlockedRadius,
+  RINGS, canTravelTo, currentRing, territoryName, unlockedRadius,
+  type TerritoryCtx,
 } from '../lib/rings';
 
 export interface MapPoint { x: number; z: number }
@@ -25,7 +26,7 @@ interface RadarProps {
   zoom: number; onToggleZoom: () => void; onOpenMap: () => void;
   lang: 'tr' | 'ar';
   /** Visible encounter sites (ring markers in world + dots here). */
-  sites?: { x: number; z: number; icon: string }[];
+  sites?: { x: number; z: number; icon: string; locked?: boolean }[];
   /** Heading-up rotation (default north-up Navigation Atlas). */
   headingUp?: boolean;
   onToggleHeadingUp?: () => void;
@@ -288,17 +289,26 @@ interface FullMapProps {
   onWaypoint: (p: MapPoint | null) => void;
   onTravelRegion: (n: number) => void;
   onClose: () => void;
-  sites?: { x: number; z: number; icon: string }[];
+  sites?: { x: number; z: number; icon: string; locked?: boolean }[];
   enemies?: EnemyPing[];
   objective?: MapPoint | null;
   /** Concentric lesson rings passed (player level). */
   ringsPassed?: number;
+  /** Territory law context: travel = visited AND canTravelTo. */
+  territoryCtx?: TerritoryCtx;
+  /** Mastered/total rules per region number (pin detail card). */
+  regionProgress?: Record<number, { mastered: number; total: number }>;
 }
 
 /** Pause-style full map: tap = waypoint, unlocked regions travel. */
 export function FullMap(props: FullMapProps): React.JSX.Element {
   const ref = useRef<HTMLCanvasElement>(null);
   const [view, setView] = useState({ scale: 1, ox: 0, oy: 0 });
+  // Pin filters + selected pin (map grammar: pins first, detail card).
+  const [pinFilter, setPinFilter] = useState({
+    cities: true, sites: true, enemies: true,
+  });
+  const [selectedRegion, setSelectedRegion] = useState<number | null>(null);
   const dragRef = useRef<{ x: number; y: number; moved: number } | null>(null);
   const tr = props.lang === 'tr';
   // Fast travel only to regions actually visited (v2.3 farm closure).
@@ -346,7 +356,7 @@ export function FullMap(props: FullMapProps): React.JSX.Element {
     }
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    for (const r of REGIONS) {
+    for (const r of pinFilter.cities ? REGIONS : []) {
       const seen = props.visited.includes(r.n);
       ctx.beginPath();
       ctx.arc(px(r.x), pz(r.z), (r.radius / 680) * S, 0, Math.PI * 2);
@@ -358,11 +368,15 @@ export function FullMap(props: FullMapProps): React.JSX.Element {
       ctx.font = `bold ${Math.max(11, S / 28)}px sans-serif`;
       ctx.fillText(seen ? String(r.n) : '?', px(r.x), pz(r.z));
     }
-    if (props.sites) {
+    if (props.sites && pinFilter.sites) {
       ctx.font = `${S / 34}px sans-serif`;
       for (const site of props.sites) {
-        ctx.fillText(site.icon, px(site.x), pz(site.z));
+        // Locked sites dimmed: visible goal, not yet legal ground.
+        ctx.globalAlpha = site.locked ? 0.35 : 1;
+        ctx.fillText(site.locked ? '⭕' : site.icon,
+          px(site.x), pz(site.z));
       }
+      ctx.globalAlpha = 1;
     }
     ctx.font = `${S / 22}px sans-serif`;
     ctx.fillText('🏠', px(MAIN_ISLE.x), pz(MAIN_ISLE.z));
@@ -386,7 +400,7 @@ export function FullMap(props: FullMapProps): React.JSX.Element {
       ctx.font = `${S / 20}px sans-serif`;
       ctx.fillText('⚔️', px(props.objective.x), pz(props.objective.z));
     }
-    if (props.enemies) {
+    if (props.enemies && pinFilter.enemies) {
       for (const enemy of props.enemies) {
         const alert = enemy.alert ?? 0;
         ctx.beginPath();
@@ -417,7 +431,7 @@ export function FullMap(props: FullMapProps): React.JSX.Element {
     ctx.restore();
   }, [props.heroX, props.heroZ, props.heading, props.visited,
     props.waypoint, props.sites, props.enemies, props.objective,
-    tr, view]);
+    tr, view, pinFilter]);
   const onTap = (e: React.MouseEvent<HTMLCanvasElement>) => {
     if ((dragRef.current?.moved ?? 0) > 6) return; // was a pan
     const rect = e.currentTarget.getBoundingClientRect();
@@ -425,10 +439,18 @@ export function FullMap(props: FullMapProps): React.JSX.Element {
     const cy = ((e.clientY - rect.top) / rect.height) * 640;
     const bx = (cx - 320 - view.ox) / view.scale + 320;
     const by = (cy - 320 - view.oy) / view.scale + 320;
-    props.onWaypoint({
-      x: Math.round((bx / 640) * 680 - 340),
-      z: Math.round((by / 640) * 680 - 340),
-    });
+    const wx = Math.round((bx / 640) * 680 - 340);
+    const wz = Math.round((by / 640) * 680 - 340);
+    const pin = REGIONS.find((r) =>
+      Math.hypot(r.x - wx, r.z - wz) < Math.max(18, r.radius));
+    // Pin tap: detail card AND waypoint (GTA tap-to-mark law kept).
+    if (pin) {
+      setSelectedRegion(pin.n);
+      props.onWaypoint({ x: pin.x, z: pin.z });
+      return;
+    }
+    setSelectedRegion(null);
+    props.onWaypoint({ x: wx, z: wz });
   };
   // Pinch zoom (v2.4): two pointers scale around their midpoint;
   // one pointer pans; a pinch/pan suppresses the tap-waypoint.
@@ -539,6 +561,80 @@ export function FullMap(props: FullMapProps): React.JSX.Element {
         onPointerUp={onPointerEnd} onPointerCancel={onPointerEnd}
         onWheel={onWheel} style={{ touchAction: 'none' }}
         data-testid="world-fullmap-canvas" />
+      <div className="chip-row map-filters" data-testid="map-filters"
+        role="group" aria-label={tr ? 'İşaret süzgeçleri' : 'مرشحات العلامات'}>
+        {([
+          ['cities', '🏙️', 'Şehirler', 'المدن'],
+          ['sites', '🏴‍☠️', 'Olaylar', 'الأحداث'],
+          ['enemies', '🔴', 'Düşmanlar', 'الأعداء'],
+        ] as const).map(([id, icon, labelTr, labelAr]) => (
+          <button key={id} type="button"
+            aria-pressed={pinFilter[id]}
+            className={`filter-chip${pinFilter[id] ? ' on' : ''}`}
+            data-testid={`map-filter-${id}`}
+            onClick={() => setPinFilter((f) => ({ ...f, [id]: !f[id] }))}>
+            {icon} {tr ? labelTr : labelAr}
+          </button>
+        ))}
+        <button type="button" className="filter-chip"
+          data-testid="map-jump-hero"
+          onClick={() => {
+            const scale = 2;
+            setView({
+              scale,
+              ox: -(((props.heroX + 340) / 680 * 640) - 320) * scale,
+              oy: -(((props.heroZ + 340) / 680 * 640) - 320) * scale,
+            });
+          }}>
+          ◎ {tr ? 'Ben' : 'أنا'}
+        </button>
+        <button type="button" className="filter-chip"
+          data-testid="map-jump-base"
+          onClick={() => {
+            const scale = 2;
+            setView({
+              scale,
+              ox: -(((MAIN_ISLE.x + 340) / 680 * 640) - 320) * scale,
+              oy: -(((MAIN_ISLE.z + 340) / 680 * 640) - 320) * scale,
+            });
+          }}>
+          🏠 {tr ? 'Üs' : 'القاعدة'}
+        </button>
+      </div>
+      {selectedRegion !== null && (() => {
+        const r = REGIONS.find((x) => x.n === selectedRegion);
+        if (!r) return null;
+        const prog = props.regionProgress?.[r.n];
+        const travelable = visitedSet.has(r.n)
+          && (!props.territoryCtx || canTravelTo(
+            r.x, r.z + r.radius * 0.5, props.territoryCtx));
+        return (
+          <div className="map-pin-card" data-testid="map-pin-card">
+            <strong>{r.n}. {tr ? r.nameTr : r.nameAr}</strong>
+            <span>
+              {visitedSet.has(r.n)
+                ? (tr ? 'Keşfedildi' : 'مكتشفة')
+                : (tr ? 'Henüz keşfedilmedi' : 'غير مكتشفة بعد')}
+              {prog ? ` · 📚 ${prog.mastered}/${prog.total}` : ''}
+              {' · '}{Math.round(Math.hypot(
+                r.x - props.heroX, r.z - props.heroZ))}m
+            </span>
+            <button type="button" className="world-action"
+              data-testid="map-pin-travel" disabled={!travelable}
+              onClick={() => props.onTravelRegion(r.n)}>
+              {travelable
+                ? (tr ? 'Hızlı git' : 'سفر سريع')
+                : (tr ? 'Kilitli: önce yürü ve keşfet'
+                  : 'مقفل: امش واكتشف أولا')}
+            </button>
+            <button type="button" className="world-tool"
+              data-testid="map-pin-waypoint"
+              onClick={() => props.onWaypoint({ x: r.x, z: r.z })}>
+              📍 {tr ? 'İşaret koy' : 'ضع علامة'}
+            </button>
+          </div>
+        );
+      })()}
       <div className="world-fullmap-legend" data-testid="world-fullmap-legend">
         <span data-testid="fullmap-territory">
           ⭕ {territoryName(props.ringsPassed ?? 0, props.lang)}
@@ -566,15 +662,21 @@ export function FullMap(props: FullMapProps): React.JSX.Element {
             oy: v.scale / 1.35 <= 1 ? 0 : v.oy }))}>−</button>
       </div>
       <div className="world-fullmap-travel">
-        {REGIONS.map((r) => (
-          <button key={r.id} type="button"
-            data-testid={`fullmap-travel-${r.n}`}
-            disabled={!visitedSet.has(r.n)}
-            title={tr ? r.nameTr : r.nameAr}
-            onClick={() => props.onTravelRegion(r.n)}>
-            {visitedSet.has(r.n) ? r.n : '🔒'}
-          </button>
-        ))}
+        {REGIONS.map((r) => {
+          const travelable = visitedSet.has(r.n)
+            && (!props.territoryCtx || canTravelTo(
+              r.x, r.z + r.radius * 0.5, props.territoryCtx));
+          return (
+            <button key={r.id} type="button"
+              data-testid={`fullmap-travel-${r.n}`}
+              disabled={!travelable}
+              title={tr ? r.nameTr : r.nameAr}
+              onClick={() => props.onTravelRegion(r.n)}>
+              {travelable ? r.n
+                : visitedSet.has(r.n) ? '⭕' : '🔒'}
+            </button>
+          );
+        })}
         <button type="button" data-testid="fullmap-clear-waypoint"
           onClick={() => props.onWaypoint(null)}>
           📍✖

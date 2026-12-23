@@ -5,6 +5,10 @@ import {
   Eye, EyeOff, ListOrdered, Search, Wand2, X, Zap,
 } from 'lucide-react';
 import { Tex } from '../components/Tex';
+import { WhyCard } from '../components/WhyCard';
+import { UnderstandCheck } from '../components/UnderstandCheck';
+import { LESSON_WHY_BY_ID, whyCoverageStats } from '../lib/why';
+import { nextCheck, understandingState } from '../lib/understanding';
 import { masteryFraction } from '../lib/chain';
 import { t } from '../lib/i18n';
 import {
@@ -39,6 +43,8 @@ function LessonRow({ lesson, onOpen }: {
   const mastery = useGame((s) => s.mastery);
   const chainRules = useGame((s) => s.chain.rules);
   const progress = lessonProgress(lesson, mastery, chainRules);
+  const understanding = useGame((s) => s.understanding[lesson.id]);
+  const uState = understandingState(understanding);
   const pct = Math.round(progress.fraction * 100);
   const coverage = coverageOf(lesson);
   const title = lang === 'tr' ? lesson.titleTr : lesson.titleAr;
@@ -63,6 +69,14 @@ function LessonRow({ lesson, onOpen }: {
               : <CheckCircle2 size={13} aria-hidden="true" />}
             {coverageLabel(lang, coverage)}
           </span>
+          {uState !== 'unseen' && (
+            <span className="lesson-chip lesson-chip-why"
+              data-testid={`lesson-understanding-${lesson.id}`}>
+              {uState === 'understood'
+                ? (lang === 'tr' ? 'Anlaşıldı ✓' : 'فهم ✓')
+                : (lang === 'tr' ? 'Nedeni görüldü' : 'رئي السبب')}
+            </span>
+          )}
           <span className="lesson-row-pct">
             {progress.source === 'none'
               ? t(lang, 'lessonNotStarted')
@@ -88,13 +102,22 @@ function LessonSheet({ lesson, onClose, onNavigate }: {
   const lang = useGame((s) => s.lang);
   const go = useGame((s) => s.go);
   const chainRules = useGame((s) => s.chain.rules);
+  const understanding = useGame((s) => s.understanding[lesson.id]);
+  const recordWhyView = useGame((s) => s.recordWhyView);
+  const recordUnderstandingCheck = useGame(
+    (s) => s.recordUnderstandingCheck);
   const [covered, setCovered] = useState(false);
+  const [proveKey, setProveKey] = useState(0);
+  const whyCard = LESSON_WHY_BY_ID[lesson.id];
+  const proveCheck = whyCard ? nextCheck(whyCard, understanding) : null;
   const sheetRef = useRef<HTMLDivElement>(null);
 
   // Parent keys this sheet by lesson.id, so `covered` resets per
   // lesson; here we only scroll the fresh sheet to the top.
   useEffect(() => {
     sheetRef.current?.scrollTo({ top: 0 });
+    recordWhyView(lesson.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lesson.id]);
 
   useEffect(() => {
@@ -160,6 +183,35 @@ function LessonSheet({ lesson, onClose, onNavigate }: {
 
         <h3 className="lesson-sheet-h">{t(lang, 'lessonWhy')}</h3>
         <p className="lesson-why">{lang === 'tr' ? lesson.whyTr : lesson.whyAr}</p>
+
+        {whyCard && (
+          <>
+            <h3 className="lesson-sheet-h">
+              {'🧠 '}
+              {understandingState(understanding) === 'understood'
+                ? (lang === 'tr' ? 'Anlaşıldı ✓' : 'فهم ✓')
+                : (lang === 'tr' ? 'Anlama kaydı ayrı tutulur'
+                  : 'يسجل الفهم منفصلا')}
+            </h3>
+            <WhyCard card={whyCard} lang={lang} hideGeometry />
+            {proveCheck && (
+              <>
+                <h3 className="lesson-sheet-h">
+                  {lang === 'tr' ? 'Kanıtla (üret)' : 'أثبت بالإنتاج'}
+                </h3>
+                <UnderstandCheck
+                  key={`${proveCheck.id}-${proveKey}`}
+                  check={proveCheck} lang={lang}
+                  seen={understanding?.seen ?? 0}
+                  onResult={(correct) => {
+                    recordUnderstandingCheck(
+                      lesson.id, proveCheck.kind, correct);
+                    setProveKey((k) => k + 1);
+                  }} />
+              </>
+            )}
+          </>
+        )}
 
         <div className="lesson-formulas-head">
           <h3 className="lesson-sheet-h">{t(lang, 'lessonFormulas')}</h3>
@@ -299,7 +351,10 @@ export function Lessons() {
             {' · '}
             {stats.partial} {t(lang, 'lessonCoveragePartial')}
             {' · '}
-            {stats.teachOnly} {t(lang, 'lessonCoverageTeach')}</span>
+            {stats.teachOnly} {t(lang, 'lessonCoverageTeach')}
+            {' · '}
+            {whyCoverageStats().total}{' '}
+            {lang === 'tr' ? 'neden kartı' : 'بطاقة سبب'}</span>
           </p>
         </div>
       </header>

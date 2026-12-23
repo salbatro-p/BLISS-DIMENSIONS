@@ -6,11 +6,11 @@ import {
   BOSS_CHECKLIST, MISSION_DEFS, RELICS, bossPhases, castScore,
   districtMastery, draftOptions, isMastered, missionProgress,
   nextChainNode, orbitAngle, orbitBall, orbitComboMult, orbitHit,
-  orbitTolerance, planWave, pursuerStep, rng, shuffle, teachQuestion,
+  orbitTolerance, planWave, pursuerStep, rng, shuffle, campfireRule,
   FAMILY_SWIPE, GAME_IDENTITY, masteryFraction, RHYTHM_LANES, RHYTHM_SEQUENCE, RHYTHM_TRAP,
   swipeDirection, unlockedEvolutions, waveType,
   type BossPhase, type DraftOption, type SwipeDir,
-  type SpawnPlan, type TeachQuestion,
+  type SpawnPlan,
 } from '../lib/chain';
 import type { TrapCategory } from '../lib/types';
 import type { StringKey } from '../lib/i18n';
@@ -28,6 +28,8 @@ import { useGame } from '../lib/store';
 import { t } from '../lib/i18n';
 import { sfx } from '../lib/sound';
 import { haptics } from '../lib/haptics';
+import { WhyCard } from '../components/WhyCard';
+import { RULE_WHY_BY_ID } from '../lib/why';
 import { Tex } from '../components/Tex';
 
 /**
@@ -78,7 +80,7 @@ export function ChainReaction() {
   const [particles, setParticles] = useState<Particle[]>([]);
   const [floaters, setFloaters] = useState<Floater[]>([]);
   const [draft, setDraft] = useState<DraftOption[]>([]);
-  const [teach, setTeach] = useState<TeachQuestion | null>(null);
+  const [teach, setTeach] = useState<{ ruleId: string } | null>(null);
   const [teachDone, setTeachDone] = useState<boolean | null>(null);
   const [checks, setChecks] = useState<string[]>([]);
   const [boss, setBoss] = useState<BossPhase[]>([]);
@@ -292,7 +294,7 @@ export function ChainReaction() {
     if (enemies.length === 0 && queueRef.current.length === 0 && hp > 0) {
       const timer = window.setTimeout(() => {
         if (wave % 4 === 2) {
-          setTeach(teachQuestion(useGame.getState().chain.rules, rng(Date.now() % 99991)));
+          setTeach(campfireRule(useGame.getState().chain.rules, rng(Date.now() % 99991)));
           setTeachDone(null);
           setBuilt([]);
           setPhase('campfire');
@@ -780,6 +782,9 @@ export function ChainReaction() {
             {' — '}{t(lang, 'chainTeachQ')}
           </p>
           <p className="input-hint">{lang === 'tr' ? rule?.whyTr : rule?.whyAr}</p>
+          {rule && RULE_WHY_BY_ID[rule.id] && (
+            <WhyCard card={RULE_WHY_BY_ID[rule.id]!} lang={lang} compact />
+          )}
           <div className="prompt-tex" dir="ltr"><Tex tex={rule?.instances[0]?.promptTex ?? ''} block /></div>
           <div className="cast-built" dir="ltr">
             {built.map((tile, i) => (

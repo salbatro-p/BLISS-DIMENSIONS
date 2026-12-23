@@ -190,7 +190,7 @@ export function Title() {
           </button>
         </motion.nav>
 
-        <footer className="title-version" dir="ltr">v2.5.0</footer>
+        <footer className="title-version" dir="ltr">v2.6.0</footer>
       </div>
 
       {panel && (
@@ -229,7 +229,7 @@ export function Title() {
             {panel === 'credits' && (
               <div className="title-panel-body">
                 <p>{t(lang, 'worldCreditsNote')}</p>
-                <p dir="ltr">Math Universes v2.5.0</p>
+                <p dir="ltr">Math Universes v2.6.0</p>
               </div>
             )}
             {panel === 'newgame' && (

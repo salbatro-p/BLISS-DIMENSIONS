@@ -9,6 +9,7 @@ import { t } from '../lib/i18n';
 import { ProblemView, type AnswerResult } from '../components/ProblemView';
 import { MethodPhase } from '../components/MethodPhase';
 import { sfx } from '../lib/sound';
+import { bossPhaseFor, bossShielded } from '../lib/summonCombat';
 
 /**
  * Mode 2 — Calc-Chess Elo & Boss Arena.
@@ -17,6 +18,9 @@ import { sfx } from '../lib/sound';
  */
 export function Boss() {
   const { lang, go, elo, adjustElo, recordAnswer, bossesDefeated, defeatBoss } = useGame();
+  const partner = useGame((s) => s.world.partner);
+  const spendPartnerCharge = useGame((s) => s.spendPartnerCharge);
+  const [shieldBroken, setShieldBroken] = useState(false);
   const [topicId, setTopicId] = useState<string | null>(null);
   const [bossHp, setBossHp] = useState(100);
   const [playerHp, setPlayerHp] = useState(100);
@@ -54,6 +58,7 @@ export function Boss() {
     setTopicId(id); setBossHp(100); setPlayerHp(100); setIdx(0);
     setFinisher(false); setResult(null); setEloDelta(0);
     setWarmup(true); setMethodCorrect(false); setFinisherRetryUsed(false);
+    setShieldBroken(false);
   };
 
   const endBattle = (win: boolean) => {
@@ -150,6 +155,29 @@ export function Boss() {
         </div>
       </div>
       {finisher && <div className="finisher-banner">{t(lang, 'finisher')}</div>}
+      {bossShielded(bossHp, 100) && !shieldBroken && (
+        <div className="boss-shield" data-testid="boss-shield" role="status">
+          <p>{lang === 'tr'
+            ? `🛡️ Boss kalkanı: ${bossPhaseFor(bossHp / 100).shield} ailesi. Kılıcın bitiremez; yoldaş becerisi (3⚡) kalkanı kırar, sonra yazılı üretim bitirir.`
+            : `🛡️ درع الزعيم: عائلة ${bossPhaseFor(bossHp / 100).shield}. سيفك لا ينهيه، مهارة الرفيق (3⚡) تكسر الدرع ثم الإنتاج المكتوب ينهي.`}</p>
+          <button type="button" className="btn-primary"
+            data-testid="boss-partner-finisher"
+            disabled={!partner.summonedId || partner.charge < 3}
+            onClick={() => {
+              if (spendPartnerCharge()) {
+                setShieldBroken(true);
+                setBossHp((hp) => Math.max(1, hp - 20));
+                sfx.victory();
+              }
+            }}>
+            {partner.summonedId
+              ? (lang === 'tr' ? '🐾 Yoldaş becerisi: kalkanı kır (3⚡)'
+                : '🐾 مهارة الرفيق: اكسر الدرع (3⚡)')
+              : (lang === 'tr' ? 'Önce dünyada yoldaş çağır'
+                : 'استدع رفيقا في العالم أولا')}
+          </button>
+        </div>
+      )}
       {problem && warmup && (
         <MethodPhase
           key={`warm-${problem.id}`} problem={problem} lang={lang}

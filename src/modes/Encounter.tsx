@@ -11,6 +11,11 @@ import {
 import { sfx } from '../lib/sound';
 import type { RuleProgress } from '../lib/chain';
 import type { Rule } from '../lib/rules';
+import { RULE_WHY_BY_ID } from '../lib/why';
+import { WhyCard } from '../components/WhyCard';
+import { UnderstandCheck } from '../components/UnderstandCheck';
+import { diagnoseWrongTiles, repairCheck } from '../lib/understanding';
+import { useGame } from '../lib/store';
 
 /**
  * Memorization encounter overlay: flash -> recite/produce.
@@ -26,13 +31,15 @@ export interface EncounterResult {
   /** Modifier bonus earned on success (v2.5), paid by the shell. */
   bonusInsight?: number;
   bonusTokens?: number;
+  comboTiles?: number;
+  understanding?: { ruleId: string; kind: string; correct: boolean };
 }
 
 type Phase = 'flash' | 'produce' | 'done';
 
 export function EncounterOverlay({ type, rules, progress, lang, firstEver,
   extraFlashRounds = 0, flashRoundsOverride, difficulty = 1,
-  isNight = false, helpBanner, onFinish }: {
+  isNight = false, helpBanner, onCorrectTile, onFinish }: {
   type: EncounterType;
   rules: Rule[];
   progress: Record<string, RuleProgress>;
@@ -47,6 +54,7 @@ export function EncounterOverlay({ type, rules, progress, lang, firstEver,
   flashRoundsOverride?: number;
   /** Visible companion-help label (e.g. mushroom extra flash). */
   helpBanner?: string;
+  onCorrectTile?: () => void;
   onFinish: (result: EncounterResult) => void;
 }) {
   const tr = lang === 'tr';
@@ -75,6 +83,11 @@ export function EncounterOverlay({ type, rules, progress, lang, firstEver,
   const [usedBank, setUsedBank] = useState<ReadonlySet<number>>(new Set());
   const [timeLeft, setTimeLeft] = useState(timerTotal);
   const [wrongAttempts, setWrongAttempts] = useState(0);
+  const [repairDone, setRepairDone] = useState(false);
+  const understanding = useGame((s) => s.understanding);
+  const recordWhyView = useGame((s) => s.recordWhyView);
+  const recordUnderstandingCheck = useGame(
+    (s) => s.recordUnderstandingCheck);
   const [won, setWon] = useState<boolean | null>(null);
   const finished = useRef(false);
   const conditionMet = useRef<string[]>([]);
@@ -131,8 +144,14 @@ export function EncounterOverlay({ type, rules, progress, lang, firstEver,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, timeLeft, timerTotal]);
 
-  const finish = (success: boolean) => {
+  const finish = (success: boolean, skipRepair = false) => {
     if (finished.current) return;
+    if (!success && !skipRepair && !repairDone
+      && RULE_WHY_BY_ID[rule.id]) {
+      setWon(false);
+      setPhase('done');
+      return;
+    }
     if (success && plan.conditionTile
       && !conditionMet.current.includes(rule.id)) {
       conditionMet.current.push(rule.id);
@@ -153,6 +172,7 @@ export function EncounterOverlay({ type, rules, progress, lang, firstEver,
           ? plan.modifierRewardBonus?.insight ?? 0 : 0,
         bonusTokens: success
           ? plan.modifierRewardBonus?.tokens ?? 0 : 0,
+        comboTiles: correctPrefix(plan, assembled),
       });
     }, 1600);
   };
@@ -188,6 +208,19 @@ export function EncounterOverlay({ type, rules, progress, lang, firstEver,
         {timerTotal > 0 && phase === 'produce'
           && ` · ⏱️ ${t(lang, 'encTimeLeft')} ${timeLeft}s`}
       </p>
+      {RULE_WHY_BY_ID[rule.id]
+        && (understanding[rule.id]?.seen ?? 0) === 0
+        && phase === 'flash' && (
+        <div className="encounter-why-ribbon"
+          data-testid="encounter-why-ribbon">
+          <WhyCard card={RULE_WHY_BY_ID[rule.id]!} lang={lang} compact />
+          <button type="button" className="world-tool"
+            data-testid="encounter-why-seen"
+            onClick={() => recordWhyView(rule.id)}>
+            {tr ? 'Anladım, üretime geç' : 'فهمت، إلى الإنتاج'}
+          </button>
+        </div>
+      )}
       {modifiers.length > 0 && (
         <div className="encounter-modifiers" data-testid="encounter-modifiers">
           {modifiers.map((m) => (
@@ -285,6 +318,7 @@ export function EncounterOverlay({ type, rules, progress, lang, firstEver,
                   const after = correctPrefix(plan, next);
                   if (after > before) {
                     sfx.correct();
+                    onCorrectTile?.();
                     const refund = modifiers.reduce(
                       (sum, m) => sum + m.secondsPerCorrectTile, 0);
                     if (refund > 0 && timerTotal > 0) {
@@ -331,6 +365,39 @@ export function EncounterOverlay({ type, rules, progress, lang, firstEver,
             <p>{t(lang, 'encStolen')}</p>
           )}
           <div dir="ltr"><Tex tex={plan.fullAnswer} block /></div>
+          {!won && RULE_WHY_BY_ID[rule.id] && !repairDone && (
+            <div className="encounter-repair"
+              data-testid="encounter-repair">
+              {diagnoseWrongTiles(
+                RULE_WHY_BY_ID[rule.id]!, assembled, plan.parts) && (
+                <p data-testid="encounter-diagnosis"
+                  data-category={
+                    RULE_WHY_BY_ID[rule.id]!.misconception.category}>
+                  {tr ? 'Tuzağa düştün; onarım kartı aşağıda.'
+                    : 'وقعت في الفخ، وبطاقة الإصلاح في الأسفل.'}
+                </p>
+              )}
+              <WhyCard card={RULE_WHY_BY_ID[rule.id]!}
+                lang={lang} compact />
+              <UnderstandCheck
+                check={repairCheck(RULE_WHY_BY_ID[rule.id]!)}
+                lang={lang}
+                seen={understanding[rule.id]?.seen ?? 0}
+                onResult={(correct) => {
+                  const chk = repairCheck(RULE_WHY_BY_ID[rule.id]!);
+                  recordUnderstandingCheck(rule.id, chk.kind, correct);
+                  setRepairDone(true);
+                  finish(false, true);
+                }} />
+              <button type="button" className="world-tool"
+                data-testid="encounter-repair-skip"
+                onClick={() => {
+                  setRepairDone(true); finish(false, true);
+                }}>
+                {tr ? 'Şimdilik geç (geri çekil)' : 'تخط الآن وانسحب'}
+              </button>
+            </div>
+          )}
         </div>
       )}
     </section>
