@@ -190,7 +190,7 @@ export function Title() {
           </button>
         </motion.nav>
 
-        <footer className="title-version" dir="ltr">v2.4.0</footer>
+        <footer className="title-version" dir="ltr">v2.5.0</footer>
       </div>
 
       {panel && (
@@ -229,7 +229,7 @@ export function Title() {
             {panel === 'credits' && (
               <div className="title-panel-body">
                 <p>{t(lang, 'worldCreditsNote')}</p>
-                <p dir="ltr">Math Universes v2.4.0</p>
+                <p dir="ltr">Math Universes v2.5.0</p>
               </div>
             )}
             {panel === 'newgame' && (
@@ -370,6 +370,24 @@ function SettingsPanel() {
           })}
         />
       </label>
+
+      <div className="setting-row">
+        <span>{lang === 'tr'
+          ? 'Mini harita: yön yukarı' : 'الخريطة المصغرة: الاتجاه إلى الأعلى'}</span>
+        <button
+          type="button"
+          className={`toggle ${settings.minimapHeadingUp ? 'toggle-on' : ''}`}
+          data-testid="settings-minimap-heading"
+          aria-pressed={settings.minimapHeadingUp}
+          aria-label={lang === 'tr'
+            ? 'Mini harita yön yukarı' : 'الخريطة المصغرة الاتجاه إلى الأعلى'}
+          onClick={() => setSettings({
+            minimapHeadingUp: !settings.minimapHeadingUp,
+          })}
+        >
+          <span className="toggle-knob" />
+        </button>
+      </div>
 
       <div className="setting-danger">
         {resetDone ? (

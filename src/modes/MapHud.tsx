@@ -8,6 +8,9 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Map as MapIcon } from 'lucide-react';
 import { DISTRICTS } from '../lib/rules';
 import { GATE_SITE, MAIN_ISLE, REGIONS } from '../lib/regions';
+import {
+  RINGS, currentRing, territoryName, unlockedRadius,
+} from '../lib/rings';
 
 export interface MapPoint { x: number; z: number }
 /** Enemy ping (v2.4): alert 0 calm, 1 suspicious, 2 aggro. */
@@ -288,6 +291,8 @@ interface FullMapProps {
   sites?: { x: number; z: number; icon: string }[];
   enemies?: EnemyPing[];
   objective?: MapPoint | null;
+  /** Concentric lesson rings passed (player level). */
+  ringsPassed?: number;
 }
 
 /** Pause-style full map: tap = waypoint, unlocked regions travel. */
@@ -315,6 +320,30 @@ export function FullMap(props: FullMapProps): React.JSX.Element {
     ctx.fillRect(px(245), pz(-330), px(335) - px(245), pz(330) - pz(-330));
     ctx.fillStyle = '#2a7fa8';
     ctx.fillRect(px(205), pz(-330), px(245) - px(205), pz(330) - pz(-330));
+    // Concentric lesson rings around Main: unlocked territory is
+    // named by current level HERE on the map (never in world).
+    const passed = props.ringsPassed ?? 0;
+    const unlocked = unlockedRadius(passed);
+    for (const ring of RINGS) {
+      if (ring.radius > unlocked + 90) break;
+      ctx.beginPath();
+      ctx.arc(px(0), pz(0), (ring.radius / 680) * S * view.scale,
+        0, Math.PI * 2);
+      ctx.strokeStyle = ring.index < passed
+        ? 'rgba(46,230,168,0.35)'
+        : ring.index === passed
+          ? (ring.kind === 'review' ? '#ffd166' : '#2ee6a8')
+          : 'rgba(184,199,255,0.4)';
+      ctx.lineWidth = ring.index === passed ? 3 : 1.4;
+      ctx.stroke();
+      if (ring.index <= passed + 2) {
+        ctx.fillStyle = '#fff';
+        ctx.font = `bold ${Math.max(10, S / 42)}px sans-serif`;
+        ctx.fillText(ring.kind === 'review'
+          ? `↺1–${ring.lessonTo}` : `${ring.lessonTo}.L`,
+          px(0), pz(-ring.radius));
+      }
+    }
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     for (const r of REGIONS) {
@@ -511,7 +540,12 @@ export function FullMap(props: FullMapProps): React.JSX.Element {
         onWheel={onWheel} style={{ touchAction: 'none' }}
         data-testid="world-fullmap-canvas" />
       <div className="world-fullmap-legend" data-testid="world-fullmap-legend">
-        <span>🏠 {tr ? 'Ana Ada' : 'الجزيرة الرئيسية'}</span>
+        <span data-testid="fullmap-territory">
+          ⭕ {territoryName(props.ringsPassed ?? 0, props.lang)}
+          {currentRing(props.ringsPassed ?? 0)
+            ? '' : ''}
+        </span>
+        <span>🏠 {tr ? 'Ana Ada (Main)' : 'الجزيرة الرئيسية'}</span>
         <span>1–15 {tr ? 'Ders Şehirleri' : 'مدن الدروس'}</span>
         <span>⛩️ GATE</span>
         <span>📍 {tr ? 'İşaret' : 'العلامة'}</span>

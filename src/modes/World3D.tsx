@@ -25,8 +25,9 @@ import {
   buildFinalWar, gateCheck, regionAt,
 } from '../lib/regions';
 import {
-  setCombatLayer, setMusicMode, setRainAmbience, sfx,
+  setCombatLayer, setListenerHeading, setMusicMode, setRainAmbience, sfx,
 } from '../lib/sound';
+import { forgettingField, forgettingText } from '../lib/forgetting';
 import { haptics } from '../lib/haptics';
 import { WorldEngine } from '../world/engine';
 import { buildLayout } from '../world/terrain';
@@ -45,8 +46,18 @@ import {
 } from '../lib/challenges';
 import { TUTORIAL_TEXT } from '../lib/tutorial';
 import {
-  COMPANION_ABILITIES, PARTNER_SKILL_COST, WILD_GUIDES,
-  canUsePartnerSkill, companionEncounterHelp,
+  RINGS, clampToUnlocked, currentRing, effectivePassed,
+  isBeyondUnlocked, ringGateRuleIds, territoryName, unlockedRadius,
+} from '../lib/rings';
+import {
+  BOND_TEXT, COMPANION_ABILITIES, PARTNER_SKILL_COST,
+  PERSONALITY_TEXT, RARITY_TEXT, STARTER_BENEFIT_CARDS, WILD_GUIDES,
+  WORK_STATION, bondLevel, bondSkillRefund, canSummon,
+  canUsePartnerSkill, companionBark, companionEncounterHelp,
+  companionHelpLabel, companionJournal, companionNeeds,
+  companionPersonality, companionRarity, normalizeTeam,
+  partnerChargeText, starterBenefitCard, summonText,
+  type BarkKind, type CompanionHelpKind,
 } from '../lib/companions';
 import {
   SHOP_ITEMS, SHOP_BY_ID, buyCheck, ownsShip, shipSpeed, type ShopKind,
@@ -183,12 +194,19 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
   const setPartnerFlags = useGame((s) => s.setPartnerFlags);
   const toggleWishlist = useGame((s) => s.toggleWishlist);
   const addPartnerCharge = useGame((s) => s.addPartnerCharge);
+  const summonPartner = useGame((s) => s.summonPartner);
+  const recallPartner = useGame((s) => s.recallPartner);
+  const feedPartner = useGame((s) => s.feedPartner);
+  const setTeamMember = useGame((s) => s.setTeamMember);
+  const markIntroduced = useGame((s) => s.markIntroduced);
+  const passRing = useGame((s) => s.passRing);
   const setPlayerPosition = useGame((s) => s.setPlayerPosition);
   const waypoint = world.continent?.waypoint ?? null;
   const setWaypoint = useGame((s) => s.setWaypoint);
   const [fullMapOpen, setFullMapOpen] = useState(false);
   const [radarZoom, setRadarZoom] = useState(45);
-  const [headingUp, setHeadingUp] = useState(false);
+  const headingUp = settings.minimapHeadingUp ?? true;
+  const setSettings = useGame((st) => st.setSettings);
   const [crouchUi, setCrouchUi] = useState(false);
   // Damage vignette flash (onHeroHit) + last enemy-event ping.
   const [hitFlash, setHitFlash] = useState<{
@@ -221,7 +239,7 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
   const encounterGentle = useRef(false);
   const encounterExtraFlash = useRef(0);
   const encounterRulesOverride = useRef<typeof RULES | null>(null);
-  const tutorialEncounter = useRef<'produce' | 'ambush' | null>(null);
+  const tutorialEncounter = useRef<'produce' | 'ambush' | 'mushroom' | 'ring' | null>(null);
   const spatialSuccess = useRef<boolean | null>(null);
   interface ChallengeRun {
     typeId: EncounterTypeId; kind: ChallengeKind; plan: ChallengePlan;
@@ -336,16 +354,49 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
         showToast(`🎁 ${t(lang, 'worldMaterialsGained')}: ${gained} · 🧰 ${total}`);
       } else if (ev.type === 'captured') {
         const sp = CREATURE_BY_ID[ev.speciesId];
-        if (sp) showToast(`${sp.icon} ${t(lang, 'worldCaptured')} ${
-          tr ? sp.stageNamesTr[0] : sp.stageNamesAr[0]}`);
+        if (sp) {
+          const capturedAt = useGame.getState().world
+            .creatures[ev.speciesId]?.capturedAt ?? Date.now();
+          const rarity = companionRarity(ev.speciesId, capturedAt);
+          const ability = COMPANION_ABILITIES[sp.job];
+          setCaptureDrama({
+            icon: sp.icon,
+            name: tr ? sp.stageNamesTr[0] : sp.stageNamesAr[0],
+            sub: `${ability.icon} ${tr ? ability.nameTr : ability.nameAr} · ${
+              tr ? ability.benefitTr : ability.benefitAr}`,
+            rarity: `${RARITY_TEXT[rarity].icon} ${
+              tr ? RARITY_TEXT[rarity].tr : RARITY_TEXT[rarity].ar}`,
+            color: RARITY_TEXT[rarity].color,
+          });
+          sfx.victory();
+          window.setTimeout(() => setCaptureDrama(null), 5200);
+        }
       } else if (ev.type === 'evolved') {
         const sp = CREATURE_BY_ID[ev.speciesId];
-        if (sp) showToast(`✨ ${t(lang, 'worldEvolved')} ${
-          tr ? sp.stageNamesTr[ev.stage - 1] : sp.stageNamesAr[ev.stage - 1]}`);
+        if (sp) {
+          setCaptureDrama({
+            icon: sp.icon,
+            name: (tr ? sp.stageNamesTr[ev.stage - 1]
+              : sp.stageNamesAr[ev.stage - 1]) ?? sp.icon,
+            sub: tr ? 'Evrim! Daha güçlü, daha büyük.'
+              : 'تطور! أقوى وأكبر.',
+            rarity: `⭐ ${ev.stage}/3`, color: '#ffd166',
+          });
+          sfx.victory();
+          window.setTimeout(() => setCaptureDrama(null), 5200);
+        }
       } else if (ev.type === 'hybrid') {
         const hy = HYBRIDS.find((h) => h.id === ev.hybridId);
-        if (hy) showToast(`${hy.icon} ${t(lang, 'worldHybrid')} ${
-          tr ? hy.nameTr : hy.nameAr}`);
+        if (hy) {
+          setCaptureDrama({
+            icon: hy.icon,
+            name: tr ? hy.nameTr : hy.nameAr,
+            sub: tr ? hy.descTr : hy.descAr,
+            rarity: tr ? '🧬 Füzyon' : '🧬 اندماج', color: '#c77dff',
+          });
+          sfx.victory();
+          window.setTimeout(() => setCaptureDrama(null), 5200);
+        }
       } else if (ev.type === 'built') {
         const b = BUILDING_BY_ID[ev.buildingId];
         showToast(`${b.icon} ${t(lang, 'worldBuilt')} ${
@@ -376,6 +427,69 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
   const revenge = useMemo(
     () => xpLossReimposes(chain.rules), [chain.rules]);
   const gate = seaGateCheck(power, ownsShip(world.economy));
+  // Forgetting field (v2.5): FSRS decay as spatial weather. Night
+  // amplifies staging only; decayXp mirrors power.decay exactly.
+  const forgetting = useMemo(
+    () => forgettingField(chain.rules, world.fsrs, Date.now(), musicNight),
+    [chain.rules, world.fsrs, musicNight]);
+  const forgettingCopy = forgettingText(forgetting, lang);
+  const needs = useMemo(() => companionNeeds({
+    forgetting: forgetting.intensity,
+    vitality: album.find((e) => e.captured)?.vitality.vitality ?? 1,
+    charge: world.partner.charge,
+    masteredFraction: power.totalRules > 0
+      ? power.masteredCount / power.totalRules : 0,
+  }), [forgetting.intensity, album, world.partner.charge,
+    power.masteredCount, power.totalRules]);
+  const [bark, setBark] = useState<string | null>(null);
+  // On-screen label at the exact moment a companion helps (v2.5):
+  // the benefit must be impossible to miss, not buried in a panel.
+  const [helpLabel, setHelpLabel] = useState<string | null>(null);
+  const helpLabelTimer = useRef<number>(0);
+  const [introCard, setIntroCard] = useState<string | null>(null);
+  const [captureDrama, setCaptureDrama] = useState<{
+    icon: string; name: string; sub: string; rarity: string;
+    color: string;
+  } | null>(null);
+  const showHelpLabel = useCallback((kind: CompanionHelpKind) => {
+    setHelpLabel(companionHelpLabel(kind, lang));
+    window.clearTimeout(helpLabelTimer.current);
+    helpLabelTimer.current = window.setTimeout(
+      () => setHelpLabel(null), 6500);
+  }, [lang]);
+  const barkAt = useRef(0);
+  useEffect(() => {
+    engineRef.current?.setForgetting(forgetting.intensity);
+    engineRef.current?.setCompanionSense({
+      forgetting: forgetting.intensity, alert: enemyAlert,
+      charge: world.partner.charge, vitality: needs.energy,
+    });
+  }, [forgetting.intensity, enemyAlert, world.partner.charge,
+    needs.energy, heroReady]);
+  // Companion bark: real state, throttled, never during overlay.
+  useEffect(() => {
+    if (!heroReady || encounter || challenge) return;
+    const now = Date.now();
+    if (now - barkAt.current < 45_000) return;
+    let kind: BarkKind | null = null;
+    if (enemyAlert >= 2) kind = 'warn';
+    else if (forgetting.level === 'fog' || forgetting.level === 'storm') {
+      kind = 'demand-review';
+    } else if (needs.dominant === 'energy' && needs.energy < 0.45) {
+      kind = 'rest';
+    } else if (musicNight && forgetting.overdueCount > 0) kind = 'night';
+    if (!kind) return;
+    barkAt.current = now;
+    const weakest = forgetting.weakestRuleIds[0]
+      ? RULE_BY_ID[forgetting.weakestRuleIds[0]] : undefined;
+    setBark(companionBark(kind, lang,
+      weakest ? (tr ? weakest.nameTr : weakest.nameAr) : undefined));
+    sfx.spatial('bark', 3, (stats?.heading ?? Math.PI) + 0.7);
+    const timer = window.setTimeout(() => setBark(null), 5200);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [heroReady, encounter, challenge, enemyAlert, forgetting.level,
+    needs.dominant, musicNight, lang]);
   const claimedPois = useMemo(
     () => new Set(world.continent?.claimedPois ?? []),
     [world.continent]);
@@ -392,6 +506,24 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
   const tutorial = world.tutorial;
   const tutorialActive = tutorial.status === 'active';
   const partner = world.partner;
+  useEffect(() => {
+    engineRef.current?.setSummoned(partner.summonedId ?? null);
+  }, [partner.summonedId, heroReady]);
+  // Concentric lesson rings: player level, not place.
+  const ringsPassed = effectivePassed(
+    world.ringsPassed ?? 0, chain.rules,
+    world.continent?.visitedRegions ?? []);
+  const ringsPassedRef = useRef(ringsPassed);
+  ringsPassedRef.current = ringsPassed;
+  const ringWallToastAt = useRef(0);
+  useEffect(() => {
+    const ring = currentRing(ringsPassed);
+    const next = RINGS[ringsPassed + 1];
+    engineRef.current?.setRings(
+      ringsPassed, unlockedRadius(ringsPassed),
+      next ? next.radius : unlockedRadius(ringsPassed),
+      ring?.kind === 'review');
+  }, [ringsPassed, heroReady]);
   const activeSpecies = partner.activeId
     ? CREATURE_BY_ID[partner.activeId] : undefined;
   const activeJob = partner.activeId
@@ -611,7 +743,10 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
             const st = lastStats.current;
             const dist = st
               ? Math.hypot(x - st.heroX, z - st.heroZ) : null;
-            sfx.enemyEvent(kind, dist);
+            const bearing = st
+              ? Math.atan2(x - st.heroX, z - st.heroZ) : null;
+            if (st) setListenerHeading(st.heading);
+            sfx.enemyEvent(kind, dist, bearing);
             const k = kind.toLowerCase();
             // Engine: alert = pack entered combat (aggro), horror =
             // night stalker; flee/stagger are not alert raises.
@@ -1133,6 +1268,20 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
     }
     travel.x = st.heroX;
     travel.z = st.heroZ;
+    // Ring wall: locked territory beyond current level ring.
+    // Sea/continent/sailing are outside Island-1 ring law.
+    if (st.region === 'first-map' && !st.sailing
+      && isBeyondUnlocked(st.heroX, st.heroZ, ringsPassedRef.current)) {
+      const clamped = clampToUnlocked(
+        st.heroX, st.heroZ, ringsPassedRef.current);
+      engineRef.current?.teleport(clamped.x, clamped.z);
+      if (nowMs - ringWallToastAt.current > 6000) {
+        ringWallToastAt.current = nowMs;
+        showToast(tr
+          ? `⭕ Halka kapalı: ${territoryName(ringsPassedRef.current, lang)} testini geç, toprak genişlesin.`
+          : `⭕ الحلقة مغلقة: انجح في اختبار ${territoryName(ringsPassedRef.current, lang)} لتتوسع الأرض.`);
+      }
+    }
 
     // Tutorial spatial beats: walk to the ring / look around.
     const tut = useGame.getState().world.tutorial;
@@ -1267,6 +1416,13 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
         sfx.receipt();
         showToast(`${MICRO_BEAT_TEXT[micro.beat].icon} ${
           tr ? 'Bulduk! Yoldaşın sevindi.' : 'وجدنا! فرح رفيقك.'}`);
+        if (micro.beat === 'sparkle') showHelpLabel('gather-collected');
+        const tutNow = useGame.getState().world.tutorial;
+        if (tutNow.status === 'active' && tutNow.step === 'blob-help') {
+          recallPartner();
+          engineRef.current?.setSummoned(null);
+          advanceTutorialState();
+        }
       }
     }
 
@@ -1353,7 +1509,9 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
     }
     const outcome = recordEncounter(
       encounter, result.success, result.ruleIds[0] ?? 'power',
-      { training, gentle: encounterGentle.current });
+      { training, gentle: encounterGentle.current,
+        bonus: { insight: result.bonusInsight ?? 0,
+          tokens: result.bonusTokens ?? 0 } });
     if (result.success && outcome.recoveredInsight > 0) {
       showToast(`🏴‍☠️ ${t(lang, 'encRecovered')} +${outcome.recoveredInsight}✨`);
     }
@@ -1361,7 +1519,9 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
     showToast(training
       ? `${type.icon} ${t(lang, 'encTraining')}`
       : result.success
-        ? `${type.icon} ${t(lang, 'encWin')} +${type.rewardInsight}✨ +10🪙 · 🪙 ${
+        ? `${type.icon} ${t(lang, 'encWin')} +${type.rewardInsight
+          + (result.bonusInsight ?? 0)}✨ +${10
+          + (result.bonusTokens ?? 0)}🪙 · 🪙 ${
           useGame.getState().world.economy.tokens}`
         : `${type.icon} ${t(lang, 'encLose')}`);
     // Director grace + pity, companion reaction, spatial bonus
@@ -1374,9 +1534,19 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
     spatialSuccess.current = null;
     encounterRulesOverride.current = null;
     if (tutorialEncounter.current === 'produce' && result.success) {
+      addPartnerCharge(2); // test passed = summon charge earned
       advanceTutorialState();
-    } else if (tutorialEncounter.current === 'ambush') {
+    } else if (tutorialEncounter.current === 'ambush'
+      || tutorialEncounter.current === 'mushroom') {
       advanceTutorialState();
+    } else if (tutorialEncounter.current === 'ring'
+      && result.success) {
+      passRing();
+      const nextPassed = ringsPassedRef.current + 1;
+      showToast(tr
+        ? `⭕ Halka açıldı! Toprak genişledi: ${territoryName(nextPassed, lang)}`
+        : `⭕ فتحت الحلقة! توسعت الأرض: ${territoryName(nextPassed, lang)}`);
+      sfx.victory();
     }
     tutorialEncounter.current = null;
     setEncounter(null);
@@ -1457,6 +1627,36 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
         startRef.current('lost-traveler');
         break;
       }
+      case 'blob-help': {
+        // Live loop: test passed -> summon blob -> it marks a
+        // sparkle -> collect -> recall into capsule.
+        if (!doSummon('wild-blob')) break;
+        const st = lastStats.current;
+        const hx = st?.heroX ?? 0; const hz = st?.heroZ ?? 0;
+        const target = {
+          beat: 'sparkle' as MicroBeatKind,
+          x: hx + 9, z: hz - 9, until: Date.now() + 180_000,
+        };
+        microRef.current = target;
+        setMicroTarget(target);
+        setWaypoint({ x: Math.round(target.x), z: Math.round(target.z) });
+        engineRef.current?.setChallengeMarker({
+          x: target.x, z: target.z, color: '#2ee6a8', icon: '✨',
+        });
+        engineRef.current?.companionReact('celebrate');
+        showHelpLabel('gather-marked');
+        break;
+      }
+      case 'mushroom-help': {
+        // Summon mushroom first; its song = extra flash round.
+        if (!doSummon('wild-mushnub')) break;
+        setPartnerFlags({ extraFlashNext: true });
+        tutorialEncounter.current = 'mushroom';
+        const powerRule = RULE_BY_ID.power;
+        if (powerRule) encounterRulesOverride.current = [powerRule];
+        startRef.current('lost-traveler');
+        break;
+      }
       case 'bond':
         if (!useGame.getState().world.partner.activeId) {
           setActivePartner('wild-blob');
@@ -1504,7 +1704,7 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
         break;
     }
   }, [advanceTutorialState, album, capturedCount, layout, setActivePartner,
-    setWaypoint, showToast, tr]);
+    setWaypoint, showToast, showHelpLabel, setPartnerFlags, tr]);
   // Auto-advance: campfire built / wishlist chosen / map opened.
   useEffect(() => {
     if (tutorialActive && tutorial.step === 'campfire'
@@ -1532,17 +1732,65 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
     }
   }, [tutorialActive, tutorial.step, heroReady, challenge, microTarget]);
 
+  // Summon law: capsule -> throw -> help -> recall. Charge comes
+  // ONLY from correct production (memorization test passed).
+  const doSummon = useCallback((id?: string): boolean => {
+    if (id) setTeamMember(id);
+    const before = useGame.getState().world.partner;
+    if (!before.activeId && !id) return false;
+    if (!summonPartner()) {
+      sfx.denied();
+      showToast(`🔮 ${summonText(lang,
+        useGame.getState().world.partner.charge)}`);
+      return false;
+    }
+    const activeId = useGame.getState().world.partner.activeId;
+    engineRef.current?.setSummoned(activeId);
+    engineRef.current?.throwRelease(
+      activeId === 'wild-mushnub' ? '#ff8fab' : '#2ee6a8');
+    sfx.victory();
+    if (activeId
+      && !(useGame.getState().world.partner.introduced ?? [])
+        .includes(activeId)) {
+      setIntroCard(activeId);
+      markIntroduced(activeId);
+    }
+    return true;
+  }, [setTeamMember, summonPartner, markIntroduced, showToast, lang]);
+  const doRecall = useCallback(() => {
+    recallPartner();
+    engineRef.current?.setSummoned(null);
+    sfx.tap();
+    showToast(tr
+      ? '🔮 Kapsüle döndü. Gerektiğinde yine çağır.'
+      : '🔮 عاد إلى الكبسولة. استدعه عند الحاجة.');
+  }, [recallPartner, showToast, tr]);
+
   // Partner skill: charged by correct production, never answers.
   const usePartnerSkill = useCallback(() => {
-    if (!canUsePartnerSkill(useGame.getState().world.partner)) {
+    const partnerNow = useGame.getState().world.partner;
+    if (!partnerNow.summonedId) {
+      // Stored in capsule: tapping summons first (bring out when needed).
+      doSummon();
+      return;
+    }
+    if (!canUsePartnerSkill(partnerNow)) {
       sfx.denied();
-      showToast(`🐾 ${tr
-        ? `Yetenek için ${PARTNER_SKILL_COST} doğru üretim gerek`
-        : `المهارة تحتاج ${PARTNER_SKILL_COST} إنتاجات صحيحة`}`);
+      showToast(`🐾 ${partnerChargeText(lang,
+        useGame.getState().world.partner.charge)}`);
       return;
     }
     if (!spendPartnerCharge()) return;
     const job = activeJobRef.current ?? 'gather';
+    const affected = engineRef.current?.partnerSkillFx(job) ?? 0;
+    if (affected > 0) {
+      showToast(tr
+        ? `⚔️ Yoldaşın savaşa girdi: ${affected} düşman etkilendi!`
+        : `⚔️ دخل رفيقك القتال: تأثر ${affected} عدو!`);
+    }
+    const refund = bondSkillRefund(
+      useGame.getState().world.partner.bond ?? 0);
+    if (refund > 0) addPartnerCharge(refund);
     engineRef.current?.companionReact('celebrate');
     sfx.victory();
     if (job === 'scout' || job === 'gather') {
@@ -1562,6 +1810,7 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
           x: nearest.x, z: nearest.z, color: '#ffd166',
           icon: ENCOUNTER_BY_ID[nearest.typeId].icon,
         });
+        showHelpLabel(job === 'gather' ? 'gather-marked' : 'scout-marked');
         showToast(`${COMPANION_ABILITIES[job].icon} ${
           tr ? COMPANION_ABILITIES[job].skillTr
             : COMPANION_ABILITIES[job].skillAr} 📍`);
@@ -1571,14 +1820,17 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
       engineRef.current?.setCompanionGuard(true);
       window.setTimeout(
         () => engineRef.current?.setCompanionGuard(false), 3000);
+      showHelpLabel('guard-shield');
       showToast(`🛡️ ${tr ? COMPANION_ABILITIES.guard.skillTr
         : COMPANION_ABILITIES.guard.skillAr}`);
     } else if (job === 'sing') {
       setPartnerFlags({ extraFlashNext: true });
+      showHelpLabel('sing-flash');
       showToast(`🎵 ${tr ? COMPANION_ABILITIES.sing.skillTr
         : COMPANION_ABILITIES.sing.skillAr}`);
     } else if (job === 'craft') {
       setPanel('build');
+      showHelpLabel('craft-open');
       showToast(`🔨 ${tr ? COMPANION_ABILITIES.craft.skillTr
         : COMPANION_ABILITIES.craft.skillAr}`);
     } else {
@@ -1924,6 +2176,47 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
               ? ` ${Math.round(nearestEnemyDist)}m` : ''}
           </div>
         )}
+        {forgetting.intensity > 0.08 && (
+          <div className="forgetting-vignette" aria-hidden="true"
+            data-testid="forgetting-vignette"
+            style={{ opacity: Math.min(0.9, forgetting.intensity) }} />
+        )}
+        {forgettingCopy && !encounter && (
+          <button type="button" className="forgetting-chip"
+            data-testid="forgetting-chip"
+            data-level={forgetting.level}
+            style={{ position: 'absolute',
+              top: 'calc(148px + var(--safe-top, 0px))', insetInlineStart: 10,
+              zIndex: 6 }}
+            onClick={() => {
+              const typeId = forgetting.level === 'storm'
+                ? 'asymptote-stalker' as const
+                : forgetting.level === 'fog'
+                  ? 'echo-mimic' as const : 'bandit-ambush' as const;
+              const remaining = cooldownRemainingMs(
+                useGame.getState().world.encounters, typeId);
+              if (remaining > 0) {
+                sfx.denied();
+                showToast(`⏳ ${t(lang, 'encCooldown')}: ${
+                  Math.ceil(remaining / 1000)}s`);
+                return;
+              }
+              startEncounter(typeId);
+            }}>
+            <span aria-hidden="true">🌫️</span>
+            <span>{forgettingCopy.title}
+              <small>{forgettingCopy.body}</small>
+            </span>
+          </button>
+        )}
+        {bark && !encounter && (
+          <div className="companion-bark" data-testid="companion-bark"
+            style={{ position: 'absolute',
+              bottom: 'calc(196px + var(--safe-bottom, 0px))',
+              insetInlineStart: 14, zIndex: 6 }}>
+            🐾 {bark}
+          </div>
+        )}
         {/* Damage flash + horror/low-HP heartbeat vignettes. */}
         <div className="world-damage-vignette" aria-hidden="true"
           data-testid="world-damage-vignette"
@@ -1945,18 +2238,15 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
           heading={stats?.heading ?? Math.PI}
           visited={visitedRegions} waypoint={waypoint}
           objective={objectiveTarget}
-          caption={objectiveTarget
-            ? `${waypoint ? '📍' : '⚔️'} ${Math.round(Math.hypot(
-              objectiveTarget.x - (stats?.heroX ?? 0),
-              objectiveTarget.z - (stats?.heroZ ?? 0)))}m`
-            : region === 'sea' ? '🌊'
-              : region === 'continent' ? '⚔️'
-                : (currentRegion
-                  ? `${currentRegion.n}/15`
-                  : (tr ? 'Ana Ada' : 'الجزيرة الرئيسية'))}
+          caption={region === 'sea' ? '🌊'
+            : region === 'continent' ? '⚔️'
+              : `⭕ ${currentRing(ringsPassed)?.kind === 'review' ? `↺1–${currentRing(ringsPassed)?.lessonTo}.L` : `${currentRing(ringsPassed)?.lessonTo ?? '✓'}.L`}${objectiveTarget
+                ? ` · ${Math.round(Math.hypot(
+                  objectiveTarget.x - (stats?.heroX ?? 0),
+                  objectiveTarget.z - (stats?.heroZ ?? 0)))}m` : ''}`}
           zoom={radarZoom} lang={lang} sites={siteMarkers}
           headingUp={headingUp} enemies={enemyPings}
-          onToggleHeadingUp={() => setHeadingUp((h) => !h)}
+          onToggleHeadingUp={() => setSettings({ minimapHeadingUp: !headingUp })}
           onToggleZoom={() => setRadarZoom((z) => (z <= 60 ? 110 : 45))}
           onOpenMap={() => setFullMapOpen(true)} />
         {!overlayOpen && toastQueue[0] && (
@@ -1975,6 +2265,28 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
               🐾 {tr ? TUTORIAL_TEXT[tutorial.step].guideTr
                 : TUTORIAL_TEXT[tutorial.step].guideAr}
             </p>
+            {(tutorial.step === 'companion'
+              || tutorial.step === 'blob-help'
+              || tutorial.step === 'mushroom-help') && (
+              <div className="benefit-cards">
+                {STARTER_BENEFIT_CARDS.filter((card) =>
+                  tutorial.step === 'companion'
+                  || (tutorial.step === 'blob-help'
+                    && card.id === 'wild-blob')
+                  || (tutorial.step === 'mushroom-help'
+                    && card.id === 'wild-mushnub')).map((card) => (
+                  <article key={card.id} className="benefit-card"
+                    data-testid={`companion-benefit-${card.id}`}>
+                    <strong>{card.icon} {tr ? card.nameTr : card.nameAr}
+                      {' · '}{tr ? card.jobTr : card.jobAr}</strong>
+                    <p>{tr ? card.benefitTr : card.benefitAr}</p>
+                  </article>
+                ))}
+                <p className="benefit-charge">
+                  {partnerChargeText(lang, partner.charge)}
+                </p>
+              </div>
+            )}
             <div className="tutorial-actions">
               {(tr ? TUTORIAL_TEXT[tutorial.step].actionTr
                 : TUTORIAL_TEXT[tutorial.step].actionAr) && (
@@ -1997,6 +2309,12 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
                 {tr ? 'Biliyorum, atla' : 'أعرف هذا، تخط'}
               </button>
             </div>
+          </div>
+        )}
+        {helpLabel && !encounter && (
+          <div className="companion-help-label"
+            data-testid="companion-help-label" role="status">
+            {helpLabel}
           </div>
         )}
         {challenge && !encounter && (
@@ -2031,14 +2349,105 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
             )}
           </div>
         )}
+        {currentRing(ringsPassed) && !encounter
+          && Math.hypot(stats?.heroX ?? 0, stats?.heroZ ?? 0)
+            > unlockedRadius(ringsPassed) - 14 && (
+          <button type="button" className="ring-gate-btn"
+            data-testid="ring-gate-test"
+            onClick={() => {
+              const ruleIds = ringGateRuleIds(ringsPassed);
+              const rules = ruleIds
+                .map((id) => RULE_BY_ID[id])
+                .filter((r): r is NonNullable<typeof r> => !!r);
+              if (rules.length > 0) {
+                encounterRulesOverride.current = rules;
+              }
+              tutorialEncounter.current = 'ring';
+              startRef.current(currentRing(ringsPassed)?.kind === 'review'
+                ? 'storm-shelter' : 'lost-traveler');
+            }}>
+            ⭕ {tr
+              ? `Halka testi: ${territoryName(ringsPassed, lang)}`
+              : `اختبار الحلقة: ${territoryName(ringsPassed, lang)}`}
+          </button>
+        )}
+        {/* Capsule bar: companions stored, summoned when needed */}
+        <div className="capsule-bar" data-testid="capsule-bar">
+          {(partner.team && partner.team.length > 0
+            ? partner.team : ['wild-blob', 'wild-mushnub']).map((id) => {
+            const guide = WILD_GUIDES[id];
+            const sp = CREATURE_BY_ID[id];
+            const icon = guide?.icon ?? sp?.icon ?? '🐾';
+            const name = guide
+              ? (tr ? guide.nameTr : guide.nameAr)
+              : sp ? (tr ? sp.stageNamesTr[0] : sp.stageNamesAr[0]) : id;
+            const out = partner.summonedId === id;
+            return (
+              <button key={id} type="button"
+                className={`capsule-btn${out ? ' out' : ''}`}
+                data-testid={`capsule-${id}`}
+                data-out={out ? '1' : '0'}
+                aria-label={name}
+                onClick={() => (out ? doRecall() : doSummon(id))}>
+                <span>{icon}</span>
+                <small>{out
+                  ? (tr ? 'Dışarıda · geri çağır' : 'خارج · أعد')
+                  : (tr ? 'Kapsülde · çağır (1⚡)' : 'في الكبسولة · استدع')}</small>
+              </button>
+            );
+          })}
+          <span className="capsule-charge" data-testid="capsule-charge">
+            ⚡{partner.charge}
+          </span>
+        </div>
+        {captureDrama && (
+          <div className="capture-drama" data-testid="capture-drama"
+            role="status" style={{ borderColor: captureDrama.color }}>
+            <div className="capture-sphere" aria-hidden="true">🔮</div>
+            <div className="capture-icon">{captureDrama.icon}</div>
+            <strong>{captureDrama.name}</strong>
+            <span style={{ color: captureDrama.color }}>
+              {captureDrama.rarity}
+            </span>
+            <p>{captureDrama.sub}</p>
+            <button type="button" className="world-action"
+              data-testid="capture-drama-close"
+              onClick={() => setCaptureDrama(null)}>
+              {tr ? 'Takıma katıldı!' : 'انضم إلى الفريق!'}
+            </button>
+          </div>
+        )}
+        {introCard && starterBenefitCard(introCard) && (
+          <div className="capture-drama" data-testid="intro-card"
+            role="status">
+            <div className="capture-icon">
+              {starterBenefitCard(introCard)?.icon}
+            </div>
+            <strong>
+              {tr ? starterBenefitCard(introCard)?.nameTr
+                : starterBenefitCard(introCard)?.nameAr}
+              {' · '}
+              {tr ? starterBenefitCard(introCard)?.jobTr
+                : starterBenefitCard(introCard)?.jobAr}
+            </strong>
+            <p>{tr ? starterBenefitCard(introCard)?.benefitTr
+              : starterBenefitCard(introCard)?.benefitAr}</p>
+            <button type="button" className="world-action"
+              data-testid="intro-card-close"
+              onClick={() => setIntroCard(null)}>
+              {tr ? 'Anladım, yardım et!' : 'فهمت، ساعدني!'}
+            </button>
+          </div>
+        )}
         {partner.activeId && activeJob && (
           <button type="button"
             className={`partner-skill-btn${
               canUsePartnerSkill(partner) ? ' ready' : ''}`}
             data-testid="partner-skill"
             data-charge={partner.charge}
-            aria-label={tr ? COMPANION_ABILITIES[activeJob].skillTr
-              : COMPANION_ABILITIES[activeJob].skillAr}
+            aria-label={`${partnerChargeText(lang, partner.charge)} ${
+              tr ? COMPANION_ABILITIES[activeJob].benefitTr
+                : COMPANION_ABILITIES[activeJob].benefitAr}`}
             onClick={usePartnerSkill}>
             <span>{COMPANION_ABILITIES[activeJob].icon}</span>
             <small>
@@ -2046,6 +2455,19 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
               {'○'.repeat(Math.max(0,
                 PARTNER_SKILL_COST - partner.charge))}
             </small>
+            <em className="partner-skill-caption"
+              data-testid="partner-skill-label">
+              {!partner.summonedId
+                ? (tr ? 'Kapsülde · bas çağır (1⚡)'
+                  : 'في الكبسولة · اضغط للاستدعاء')
+                : canUsePartnerSkill(partner)
+                ? (tr ? 'Hazır! Bas: yardım etsin'
+                  : 'جاهز! اضغط ليساعدك')
+                : `${tr ? COMPANION_ABILITIES[activeJob].nameTr
+                  : COMPANION_ABILITIES[activeJob].nameAr} ${
+                  Math.min(partner.charge, PARTNER_SKILL_COST)}/${
+                  PARTNER_SKILL_COST}`}
+            </em>
           </button>
         )}
         <div className="world-bottom-end">
@@ -2706,6 +3128,134 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
                   ? 'Yoldaşlar sana yardım eder ama cevabı asla onlar vermez. Doğru üretim aktif yoldaşın yeteneğini doldurur (3 dolunca düğmeye bas). Ailesinin kurallarını ürettikçe beslenir ve büyür; tekrar gecikirse uyur, uyanmak için tekrar et.'
                   : 'الرفاق يساعدونك لكنهم لا يعطون الجواب أبدا. الإنتاج الصحيح يملأ مهارة الرفيق النشط (عند ٣ اضغط الزر). يتغذى ويكبر بإنتاج قواعد عائلته؛ إن تأخرت المراجعة نام، وراجع ليستيقظ.'}
               </p>
+              <p className="world-note" data-testid="partner-charge-note">
+                🐾 {partnerChargeText(lang, partner.charge)}
+                {' '}{summonText(lang, partner.charge)}
+              </p>
+              {/* Team slots (3) + bond/feed */}
+              <div className="team-slots" data-testid="team-slots">
+                {normalizeTeam(partner.team ?? [],
+                  partner.activeId).map((id, i) => (
+                  <div key={i} className="team-slot"
+                    data-testid={`team-slot-${i}`}>
+                    {id ? (
+                      <>
+                        <span>{WILD_GUIDES[id]?.icon
+                          ?? CREATURE_BY_ID[id]?.icon ?? '🐾'}</span>
+                        <small>{partner.summonedId === id
+                          ? (tr ? 'Dışarıda' : 'خارج')
+                          : (tr ? 'Kapsülde' : 'في الكبسولة')}</small>
+                        <button type="button" className="world-tool"
+                          data-testid={`team-summon-${id}`}
+                          onClick={() => (partner.summonedId === id
+                            ? doRecall() : doSummon(id))}>
+                          {partner.summonedId === id
+                            ? (tr ? 'Geri çağır' : 'أعد')
+                            : (tr ? 'Çağır (1⚡)' : 'استدع')}
+                        </button>
+                      </>
+                    ) : (
+                      <small>{tr ? 'Boş yuva: yakala ve ekle'
+                        : 'مكان فارغ: امسك وأضف'}</small>
+                    )}
+                  </div>
+                ))}
+              </div>
+              <div className="bond-row" data-testid="bond-meter">
+                <span>💛 {tr ? 'Bağ' : 'الرابطة'} {partner.bond ?? 0}/100
+                  {' · '}{tr
+                    ? BOND_TEXT[bondLevel(partner.bond ?? 0)]?.tr
+                    : BOND_TEXT[bondLevel(partner.bond ?? 0)]?.ar}</span>
+                <div className="world-progress">
+                  <div style={{ width: `${partner.bond ?? 0}%` }} />
+                </div>
+                <button type="button" className="world-action"
+                  data-testid="feed-partner"
+                  disabled={!canSummon(partner)
+                    && !partner.summonedId}
+                  onClick={() => {
+                    if (feedPartner()) {
+                      engineRef.current?.companionReact('celebrate');
+                      showToast(tr
+                        ? '🍖 Besledin! Bağ +12. Güçlü bağ = yetenek daha kolay dolar.'
+                        : '🍖 أطعمته! الرابطة +١٢. الرابطة القوية تملأ المهارة أسرع.');
+                    } else {
+                      sfx.denied();
+                      showToast(tr
+                        ? 'Beslemek için 1 köz gerek (üretimden kazan).'
+                        : 'الإطعام يحتاج جمرة واحدة (تكسبها بالإنتاج).');
+                    }
+                  }}>
+                  {tr ? '🍖 Besle (1 köz)' : '🍖 أطعم (جمرة)'}
+                </button>
+              </div>
+              {/* Fusion depth: parents + required rules */}
+              <div data-testid="fusion-list">
+                <h3>{tr ? '🧬 Füzyonlar' : '🧬 الاندماجات'}</h3>
+                {HYBRIDS.map((hy) => {
+                  const owned = world.hybrids.includes(hy.id);
+                  return (
+                    <article key={hy.id} className="world-card"
+                      data-testid={`fusion-${hy.id}`}>
+                      <div className="world-card-main">
+                        <span className="world-card-icon">{hy.icon}</span>
+                        <div>
+                          <strong>{tr ? hy.nameTr : hy.nameAr}
+                            {owned ? ' ✅' : ' 🔒'}</strong>
+                          <p>{tr ? hy.descTr : hy.descAr}</p>
+                          <p>{hy.requiresRules.map((rid) => {
+                            const rule = RULE_BY_ID[rid];
+                            const done = (chain.rules[rid]
+                              ?.correctSessions.length ?? 0) >= 3;
+                            return `${done ? '✅' : '⬜'} ${
+                              rule ? (tr ? rule.nameTr : rule.nameAr) : rid}`;
+                          }).join(' + ')}</p>
+                          <p>{tr
+                            ? 'İki kuralı da ustalaş + iki ebeveyni yakala = füzyon doğar.'
+                            : 'أتقن القاعدتين وامسك الوالدين = يولد الاندماج.'}</p>
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+              <div className="benefit-cards">
+                {STARTER_BENEFIT_CARDS.map((card) => (
+                  <article key={card.id} className="benefit-card"
+                    data-testid={`panel-benefit-${card.id}`}>
+                    <strong>{card.icon} {tr ? card.nameTr : card.nameAr}
+                      {' · '}{tr ? card.jobTr : card.jobAr}</strong>
+                    <p>{tr ? card.benefitTr : card.benefitAr}</p>
+                  </article>
+                ))}
+              </div>
+              <div data-testid="companion-journal">
+                <div className="needs-row" data-testid="companion-needs">
+                  <span>{tr ? 'Enerji' : 'الطاقة'} {Math.round(needs.energy * 100)}%</span>
+                  <span>{tr ? 'Neşe' : 'الفرح'} {Math.round(needs.joy * 100)}%</span>
+                  <span>{tr ? 'Güven' : 'الثقة'} {Math.round(needs.trust * 100)}%</span>
+                </div>
+                {companionJournal({
+                  masteredCount: power.masteredCount,
+                  totalRules: power.totalRules,
+                  overdueCount: forgetting.overdueCount,
+                  weakestRuleNameTr: forgetting.weakestRuleIds[0]
+                    ? RULE_BY_ID[forgetting.weakestRuleIds[0]]?.nameTr ?? null
+                    : null,
+                  weakestRuleNameAr: forgetting.weakestRuleIds[0]
+                    ? RULE_BY_ID[forgetting.weakestRuleIds[0]]?.nameAr ?? null
+                    : null,
+                  charge: partner.charge,
+                  partnerNameTr: tr ? activeName : null,
+                  partnerNameAr: tr ? null : activeName,
+                }).map((entry) => (
+                  <article key={entry.id} className="journal-entry"
+                    data-journal={entry.id}>
+                    <strong>{entry.icon} {tr ? entry.titleTr : entry.titleAr}</strong>
+                    <p>{tr ? entry.bodyTr : entry.bodyAr}</p>
+                  </article>
+                ))}
+              </div>
               {partner.activeId && activeJob && (
                 <p className="world-note" data-testid="active-partner">
                   ⭐ {tr ? 'Aktif yoldaş' : 'الرفيق النشط'}: {activeName}
@@ -2729,6 +3279,8 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
                               : COMPANION_ABILITIES[guide.job].descAr}</p>
                           <p>⭐ {tr ? COMPANION_ABILITIES[guide.job].skillTr
                             : COMPANION_ABILITIES[guide.job].skillAr}</p>
+                          <p>{tr ? COMPANION_ABILITIES[guide.job].benefitTr
+                            : COMPANION_ABILITIES[guide.job].benefitAr}</p>
                         </div>
                       </div>
                       <div className="world-card-actions">
@@ -2799,6 +3351,47 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
                         <p>⭐ {tr
                           ? COMPANION_ABILITIES[state?.job ?? sp.job].skillTr
                           : COMPANION_ABILITIES[state?.job ?? sp.job].skillAr}</p>
+                        <p>{tr
+                          ? COMPANION_ABILITIES[state?.job ?? sp.job].benefitTr
+                          : COMPANION_ABILITIES[state?.job ?? sp.job].benefitAr}</p>
+                        {entry.captured && state && (
+                          <>
+                            <p style={{ color: RARITY_TEXT[
+                              companionRarity(sp.id, state.capturedAt)].color }}>
+                              {RARITY_TEXT[companionRarity(
+                                sp.id, state.capturedAt)].icon}{' '}
+                              {tr ? RARITY_TEXT[companionRarity(
+                                sp.id, state.capturedAt)].tr
+                                : RARITY_TEXT[companionRarity(
+                                  sp.id, state.capturedAt)].ar}
+                              {' · '}
+                              {PERSONALITY_TEXT[companionPersonality(
+                                sp.id, state.capturedAt)].icon}{' '}
+                              {tr ? PERSONALITY_TEXT[companionPersonality(
+                                sp.id, state.capturedAt)].tr
+                                : PERSONALITY_TEXT[companionPersonality(
+                                  sp.id, state.capturedAt)].ar}
+                              {' — '}
+                              {tr ? PERSONALITY_TEXT[companionPersonality(
+                                sp.id, state.capturedAt)].idleTr
+                                : PERSONALITY_TEXT[companionPersonality(
+                                  sp.id, state.capturedAt)].idleAr}
+                            </p>
+                            <p>{WORK_STATION[state.job].icon}{' '}
+                              {tr ? WORK_STATION[state.job].tr
+                                : WORK_STATION[state.job].ar}
+                              {' · '}
+                              {tr ? WORK_STATION[state.job].outputTr
+                                : WORK_STATION[state.job].outputAr}
+                            </p>
+                            <button type="button" className="world-tool"
+                              data-testid={`team-add-${sp.id}`}
+                              onClick={() => doSummon(sp.id)}>
+                              {tr ? 'Takıma al + çağır (1⚡)'
+                                : 'أضف للفريق واستدع'}
+                            </button>
+                          </>
+                        )}
                       </div>
                     </div>
                     {entry.captured && state && (
@@ -3052,11 +3645,18 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
             chain.rules, ENCOUNTER_BY_ID[encounter].ruleCount,
             `${encounter}|${today}`)}
           extraFlashRounds={encounterExtraFlash.current}
+          helpBanner={encounterExtraFlash.current > 0
+            ? companionHelpLabel('sing-flash', lang) : undefined}
           flashRoundsOverride={tutorialEncounter.current === 'produce'
             ? 1 : undefined}
           progress={chain.rules}
           lang={lang}
           firstEver={(world.encounters.completed[encounter] ?? 0) === 0}
+          difficulty={Math.min(3, challengeDifficulty(
+            power.masteredCount,
+            Object.values(world.encounters.completed)
+              .reduce((a, b) => a + b, 0)))}
+          isNight={musicNight}
           onFinish={finishEncounter}
         />
       )}
@@ -3066,6 +3666,7 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
           heading={stats?.heading ?? Math.PI}
           visited={visitedRegions} waypoint={waypoint} lang={lang}
           sites={siteMarkers} enemies={enemyPings}
+          ringsPassed={ringsPassed}
           objective={objectiveTarget}
           onWaypoint={(p) => {
             setWaypoint(p);

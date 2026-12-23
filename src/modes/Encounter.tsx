@@ -3,9 +3,12 @@ import { Tex } from '../components/Tex';
 import { t } from '../lib/i18n';
 import type { Lang } from '../lib/types';
 import {
-  buildFlashPlan, checkProduction, flashRoundsFor,
-  type EncounterType, type FlashPlan,
+  CREATURE_STAGING, asymptoteDistance, buildFlashPlan,
+  checkModifiedProduction, correctPrefix, creaturePressure,
+  flashRoundsFor, modifierFlashRounds, selectModifiersForPlan,
+  spiderLegs, type EncounterType, type FlashPlan,
 } from '../lib/encounters';
+import { sfx } from '../lib/sound';
 import type { RuleProgress } from '../lib/chain';
 import type { Rule } from '../lib/rules';
 
@@ -20,38 +23,58 @@ export interface EncounterResult {
   ruleIds: string[];
   /** Rules whose authored condition tile was actually produced. */
   conditionRuleIds: string[];
+  /** Modifier bonus earned on success (v2.5), paid by the shell. */
+  bonusInsight?: number;
+  bonusTokens?: number;
 }
 
 type Phase = 'flash' | 'produce' | 'done';
 
 export function EncounterOverlay({ type, rules, progress, lang, firstEver,
-  extraFlashRounds = 0, flashRoundsOverride, onFinish }: {
+  extraFlashRounds = 0, flashRoundsOverride, difficulty = 1,
+  isNight = false, helpBanner, onFinish }: {
   type: EncounterType;
   rules: Rule[];
   progress: Record<string, RuleProgress>;
   lang: Lang;
   firstEver: boolean;
+  /** Modifier difficulty 1..3 (v2.5 staging; first-ever = gentle). */
+  difficulty?: number;
+  isNight?: boolean;
   /** Partner-skill (sing) bonus flash rounds; never the answer. */
   extraFlashRounds?: number;
   /** Tutorial guided production: exactly this many flash rounds. */
   flashRoundsOverride?: number;
+  /** Visible companion-help label (e.g. mushroom extra flash). */
+  helpBanner?: string;
   onFinish: (result: EncounterResult) => void;
 }) {
   const tr = lang === 'tr';
   const [ruleIndex, setRuleIndex] = useState(0);
   const rule = rules[ruleIndex] ?? (rules[0] as Rule);
-  const plan: FlashPlan = useMemo(
-    () => buildFlashPlan(rule, ruleIndex, type, `${type.id}|${ruleIndex}`),
-    [rule, ruleIndex, type]);
+  const plan: FlashPlan = useMemo(() => {
+    const seed = `${type.id}|${ruleIndex}|${rule.id}`;
+    const base = buildFlashPlan(rule, ruleIndex, type, seed);
+    if (firstEver || flashRoundsOverride !== undefined) return base;
+    const mods = selectModifiersForPlan(base, type, seed,
+      Math.min(3, Math.max(1, difficulty)), { isNight, firstEver });
+    return mods.length > 0
+      ? buildFlashPlan(rule, ruleIndex, type, seed, mods) : base;
+  }, [rule, ruleIndex, type, firstEver, flashRoundsOverride,
+    difficulty, isNight]);
+  const modifiers = plan.modifiers ?? [];
   const rounds = flashRoundsOverride
-    ?? flashRoundsFor(type, progress, rule.id, firstEver)
-    + extraFlashRounds;
+    ?? modifierFlashRounds(
+      flashRoundsFor(type, progress, rule.id, firstEver)
+      + extraFlashRounds, modifiers);
+  const timerTotal = plan.modifierTimerSec ?? type.timerSec;
   const [phase, setPhase] = useState<Phase>('flash');
   const [flashStep, setFlashStep] = useState(0);
   const [assembled, setAssembled] = useState<string[]>(() =>
     plan.parts.filter((_, i) => plan.prefilledIndices.includes(i)));
   const [usedBank, setUsedBank] = useState<ReadonlySet<number>>(new Set());
-  const [timeLeft, setTimeLeft] = useState(type.timerSec);
+  const [timeLeft, setTimeLeft] = useState(timerTotal);
+  const [wrongAttempts, setWrongAttempts] = useState(0);
   const [won, setWon] = useState<boolean | null>(null);
   const finished = useRef(false);
   const conditionMet = useRef<string[]>([]);
@@ -60,6 +83,8 @@ export function EncounterOverlay({ type, rules, progress, lang, firstEver,
   useEffect(() => {
     setPhase('flash');
     setFlashStep(0);
+    setWrongAttempts(0);
+    setTimeLeft(timerTotal);
     setAssembled(plan.parts.filter(
       (_, i) => plan.prefilledIndices.includes(i)));
     setUsedBank(new Set());
@@ -96,7 +121,7 @@ export function EncounterOverlay({ type, rules, progress, lang, firstEver,
 
   // Production timer (storm/herd/rival/wolves): timeout = failure.
   useEffect(() => {
-    if (phase !== 'produce' || type.timerSec <= 0) return;
+    if (phase !== 'produce' || timerTotal <= 0) return;
     if (timeLeft <= 0) {
       finish(false);
       return;
@@ -104,7 +129,7 @@ export function EncounterOverlay({ type, rules, progress, lang, firstEver,
     const timer = window.setTimeout(() => setTimeLeft((s) => s - 1), 1000);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phase, timeLeft, type.timerSec]);
+  }, [phase, timeLeft, timerTotal]);
 
   const finish = (success: boolean) => {
     if (finished.current) return;
@@ -124,6 +149,10 @@ export function EncounterOverlay({ type, rules, progress, lang, firstEver,
       onFinish({
         success, ruleIds: rules.map((r) => r.id),
         conditionRuleIds: conditionMet.current,
+        bonusInsight: success
+          ? plan.modifierRewardBonus?.insight ?? 0 : 0,
+        bonusTokens: success
+          ? plan.modifierRewardBonus?.tokens ?? 0 : 0,
       });
     }, 1600);
   };
@@ -147,12 +176,62 @@ export function EncounterOverlay({ type, rules, progress, lang, firstEver,
         </div>
         <span className="world-pill"><bdi>{stakeText}</bdi></span>
       </header>
+      {helpBanner && (
+        <p className="encounter-help-label"
+          data-testid="encounter-help-label" role="status">
+          {helpBanner}
+        </p>
+      )}
       <p className="encounter-rule">
         {tr ? rule.nameTr : rule.nameAr}
         {rules.length > 1 && ` · ${ruleIndex + 1}/${rules.length}`}
-        {type.timerSec > 0 && phase === 'produce'
+        {timerTotal > 0 && phase === 'produce'
           && ` · ⏱️ ${t(lang, 'encTimeLeft')} ${timeLeft}s`}
       </p>
+      {modifiers.length > 0 && (
+        <div className="encounter-modifiers" data-testid="encounter-modifiers">
+          {modifiers.map((m) => (
+            <span key={m.id} className="world-pill"
+              data-modifier={m.id}>
+              {m.icon} {tr ? m.telegraphTr : m.telegraphAr}
+            </span>
+          ))}
+        </div>
+      )}
+      {CREATURE_STAGING[type.id] && phase !== 'done' && (
+        <div className="encounter-creature" data-testid="encounter-creature"
+          data-creature={type.id}
+          data-pressure={creaturePressure(plan, assembled, wrongAttempts)
+            .toFixed(2)}>
+          <span className="encounter-creature-icon">{type.icon}</span>
+          <div className="encounter-creature-body">
+            <p>{tr
+              ? CREATURE_STAGING[type.id]?.stageTr
+              : CREATURE_STAGING[type.id]?.stageAr}</p>
+            <div className="encounter-pressure" aria-hidden="true">
+              <span style={{
+                width: `${Math.round(creaturePressure(
+                  plan, assembled, wrongAttempts) * 100)}%`,
+              }} />
+            </div>
+            <small>
+              {type.id === 'denominator-spider'
+                ? `${'🦵'.repeat(spiderLegs(plan, assembled))} `
+                  + `${spiderLegs(plan, assembled)}/8 `
+                  + `${tr ? 'bacak' : 'أرجل'}`
+                : type.id === 'asymptote-stalker'
+                  ? `${tr ? 'mesafe' : 'المسافة'} `
+                    + `1/${1 + correctPrefix(plan, assembled)} = `
+                    + asymptoteDistance(plan, assembled).toFixed(2)
+                  : type.id === 'derivative-hound'
+                    ? `${tr ? 'tazı hızı' : 'سرعة الكلب'}: `
+                      + `${Math.max(1, 6 - correctPrefix(plan, assembled))}`
+                    : `${tr ? 'doğru karo' : 'قطع صحيحة'}: `
+                      + `${correctPrefix(plan, assembled)}/${plan.parts.length}`}
+            </small>
+          </div>
+        </div>
+      )}
       <div className="encounter-prompt" dir="ltr">
         <Tex tex={plan.promptTex} block />
       </div>
@@ -201,7 +280,21 @@ export function EncounterOverlay({ type, rules, progress, lang, firstEver,
                 data-testid="encounter-bank-tile"
                 data-tile-value={tile}
                 onClick={() => {
-                  setAssembled((a) => [...a, tile]);
+                  const before = correctPrefix(plan, assembled);
+                  const next = [...assembled, tile];
+                  const after = correctPrefix(plan, next);
+                  if (after > before) {
+                    sfx.correct();
+                    const refund = modifiers.reduce(
+                      (sum, m) => sum + m.secondsPerCorrectTile, 0);
+                    if (refund > 0 && timerTotal > 0) {
+                      setTimeLeft((tLeft) => tLeft + refund);
+                    }
+                  } else if (next.length > plan.prefilledIndices.length) {
+                    setWrongAttempts((w) => w + 1);
+                    sfx.wrong();
+                  }
+                  setAssembled(next);
                   setUsedBank((u) => new Set(u).add(i));
                 }}>
                 <Tex tex={tile} />
@@ -220,7 +313,7 @@ export function EncounterOverlay({ type, rules, progress, lang, firstEver,
             </button>
             <button type="button" className="world-action"
               data-testid="encounter-submit"
-              onClick={() => finish(checkProduction(plan, assembled))}>
+              onClick={() => finish(checkModifiedProduction(plan, assembled))}>
               {t(lang, 'encSubmit')}
             </button>
           </div>
