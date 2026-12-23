@@ -28,10 +28,14 @@ import {
   WORLD_SEED, classifyBiome, type PoiSite,
 } from './terrain';
 import { EnemyAgents } from './agents';
+import {
+  chooseCompanionIntent, steerArrive, steerSeparation,
+  type CompanionIntent,
+} from '../lib/brain';
 import { clamp, lerp, mulberry32 } from './noise';
 import {
   blobShadow, buildBoat, buildCreature, buildGate, buildHero,
-  buildHorse, buildRuin, buildStructure, disposeObject, labelSprite,
+  buildHorse, buildRuin, buildStructure, disposeObject,
   lambert, textSprite, type HeroRig,
 } from './primitives';
 import { cloneModel, fetchManifest, loadModel, pickClip } from './assets';
@@ -60,6 +64,8 @@ interface CompanionEntity {
   spec: CompanionSpec;
   group: THREE.Group;
   phase: number;
+  vx: number; vz: number;
+  intent: CompanionIntent; intentTimer: number;
   sleepSprite: THREE.Sprite;
   mixer: THREE.AnimationMixer | null;
   actions: { idle?: THREE.AnimationAction; walk?: THREE.AnimationAction };
@@ -111,6 +117,17 @@ export class WorldEngine {
   private companionReactUntil = 0;
   private companionReactKind: 'celebrate' | 'encourage' | 'warn' = 'celebrate';
   private companionGuard = false;
+  // Summon law (v2.5): companions live in capsules, NOT glued
+  // following. Only the summoned one is out; work-state companions
+  // are out at base. Throw/release drama reuses one sphere+ring.
+  private summonedId: string | null = null;
+  private throwFx: {
+    mesh: THREE.Mesh; ring: THREE.Mesh; t: number;
+    from: THREE.Vector3; to: THREE.Vector3;
+  } | null = null;
+  private partnerFxKind = '';
+  private ringGroup: THREE.Group | null = null;
+  private ringPassed = -1;
   // Locomotion / physics state (v2.2)
   private readonly physics = new WorldPhysics();
   private vy = 0;
@@ -182,7 +199,7 @@ export class WorldEngine {
   private lastSeaGateDeniedAt = -99;
   private gateMarkers: THREE.Sprite[] = [];
   private regionLabels: {
-    label: THREE.Sprite; ring: THREE.Mesh; x: number; z: number; radius: number;
+    label: THREE.Object3D; ring: THREE.Mesh; x: number; z: number; radius: number;
   }[] = [];
   private shadowProxies: {
     inst: THREE.InstancedMesh; subset: THREE.Matrix4[]; primM: THREE.Matrix4;
@@ -238,6 +255,17 @@ export class WorldEngine {
   private exhausted = false;
   private climbSlipTimer = 3;
   private deathTimer = 0;
+  /** Forgetting-field intensity 0..1 (staging only, lib/forgetting). */
+  private forgettingIntensity = 0;
+  private companionSense = { forgetting: 0, alert: 0, charge: 0, vitality: 1 };
+  private heroBreathPhase = 0;
+  private statsTick = 0;
+  // Preallocated palette temps: applyPalette runs every frame and
+  // must not allocate (GC hitches on A55 WebView).
+  private readonly tmpColorA = new THREE.Color();
+  private readonly tmpColorB = new THREE.Color();
+  private readonly tmpSunDir = new THREE.Vector3();
+  private readonly tmpFocus = new THREE.Vector3();
   private lastDamageAt = -99;
   private lastDodgeThroughAt = -99;
   private animLockUntil = 0;
@@ -278,7 +306,8 @@ export class WorldEngine {
     this.renderer = new THREE.WebGLRenderer({
       antialias: true, powerPreference: 'high-performance',
     });
-    this.basePixelRatio = Math.min(window.devicePixelRatio || 1, 1.75);
+    // M12 fill budget: cap 1.5 (was 1.75); adaptive ladder scales down.
+    this.basePixelRatio = Math.min(window.devicePixelRatio || 1, 1.5);
     this.renderer.setPixelRatio(this.basePixelRatio * this.resolutionScale);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -620,6 +649,7 @@ export class WorldEngine {
       this.companionGroup.add(group);
       const entity: CompanionEntity = {
         spec, group, phase: i * 1.7, sleepSprite, mixer: null, actions: {},
+        vx: 0, vz: 0, intent: 'follow', intentTimer: i * 0.07,
         workAngle: (i / Math.max(1, specs.length)) * Math.PI * 2,
       };
       const key = spec.assetKey ?? `creature-${spec.id}`;
@@ -794,6 +824,116 @@ export class WorldEngine {
   }
   /** Guard companion steps between hero and threat (telegraph). */
   setCompanionGuard(on: boolean): void { this.companionGuard = on; }
+  /** Summon/recall: only the summoned companion is out of capsule. */
+  setSummoned(id: string | null): void {
+    this.summonedId = id;
+    for (const c of this.companions) {
+      c.group.visible = c.spec.id === id || c.spec.state === 'work';
+    }
+  }
+  summoned(): string | null { return this.summonedId; }
+  /**
+   * Throw/release drama: sphere arcs from hero, bursts into a ring,
+   * companion pops out celebrating at the landing point.
+   */
+  throwRelease(color = '#2ee6a8'): void {
+    const target = this.companions.find(
+      (c) => c.spec.id === this.summonedId)?.group.position
+      ?? this.companions[0]?.group.position
+      ?? new THREE.Vector3(this.heroPos.x + 3, 0, this.heroPos.z + 3);
+    if (this.throwFx) this.scene.remove(this.throwFx.mesh, this.throwFx.ring);
+    const mesh = new THREE.Mesh(
+      new THREE.SphereGeometry(0.28, 14, 10),
+      new THREE.MeshBasicMaterial({ color }));
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(0.5, 0.85, 28),
+      new THREE.MeshBasicMaterial({
+        color, transparent: true, opacity: 0,
+        side: THREE.DoubleSide, depthWrite: false,
+      }));
+    ring.rotation.x = -Math.PI / 2;
+    this.scene.add(mesh, ring);
+    this.throwFx = {
+      mesh, ring, t: 0,
+      from: new THREE.Vector3(this.heroPos.x,
+        this.terrain.heightAt(this.heroPos.x, this.heroPos.z) + 1.7,
+        this.heroPos.z),
+      to: target.clone(),
+    };
+    this.companionReact('celebrate');
+  }
+  /**
+   * Concentric lesson-ring boundaries around Main (0,0): unlocked
+   * boundary glows green (gold for review), next locked ring is a
+   * faint mist line. Terrain-following ribbons, rebuilt on pass.
+   */
+  setRings(passed: number, unlockedR: number, nextR: number,
+    isReview: boolean): void {
+    if (passed === this.ringPassed) return;
+    this.ringPassed = passed;
+    if (this.ringGroup) {
+      this.scene.remove(this.ringGroup);
+      this.ringGroup.traverse((o) => {
+        const mesh = o as THREE.Mesh;
+        mesh.geometry?.dispose();
+        (mesh.material as THREE.Material)?.dispose();
+      });
+    }
+    const group = new THREE.Group();
+    const ribbon = (radius: number, color: string, opacity: number,
+      width: number) => {
+      const seg = 128;
+      const pos: number[] = [];
+      const idx: number[] = [];
+      for (let i = 0; i <= seg; i++) {
+        const a = (i / seg) * Math.PI * 2;
+        for (const r of [radius - width, radius + width]) {
+          const x = Math.cos(a) * r; const z = Math.sin(a) * r;
+          pos.push(x, Math.max(this.terrain.heightAt(x, z),
+            WATER_LEVEL) + 0.22, z);
+        }
+        if (i < seg) {
+          const b = i * 2;
+          idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
+        }
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position',
+        new THREE.Float32BufferAttribute(pos, 3));
+      geo.setIndex(idx);
+      const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
+        color, transparent: true, opacity,
+        side: THREE.DoubleSide, depthWrite: false,
+      }));
+      group.add(mesh);
+    };
+    ribbon(unlockedR, isReview ? '#ffd166' : '#2ee6a8', 0.85, 0.55);
+    if (nextR > unlockedR) ribbon(nextR, '#b8c7ff', 0.28, 0.4);
+    this.ringGroup = group;
+    this.scene.add(group);
+  }
+  /** Partner skill active in combat/world by job. Returns affected. */
+  partnerSkillFx(job: string): number {
+    this.partnerFxKind = job;
+    const colors: Record<string, string> = {
+      guard: '#4da3ff', sing: '#ff8fab', gather: '#2ee6a8',
+      scout: '#ffd166', craft: '#ff9f43', cook: '#ff6b6b',
+    };
+    this.throwRelease(colors[job] ?? '#2ee6a8');
+    return this.agents.partnerSkillFx(job, this.heroPos.x, this.heroPos.z);
+  }
+  /** Forgetting field staging: fog thickens, never extra punishment. */
+  setForgetting(intensity: number): void {
+    this.forgettingIntensity = clamp(intensity, 0, 1);
+  }
+  /** Companion-brain sense inputs from React (derived state). */
+  setCompanionSense(sense: {
+    forgetting: number; alert: number; charge: number; vitality: number;
+  }): void { this.companionSense = sense; }
+  /** Current companion intents (QA dataset / bark sync). */
+  companionIntents(): string {
+    return this.companions.map((c) => `${c.spec.id}:${c.intent}`).join(' ');
+  }
   /**
    * Visible encounter-site markers: one instanced ground ring
    * (radius = trigger radius) + one instanced light pillar, so
@@ -1201,13 +1341,10 @@ export class WorldEngine {
       ring.rotation.x = -Math.PI / 2;
       ring.position.set(r.x, y, r.z);
       this.regionGroup.add(ring);
-      const label = labelSprite(r.label, r.color);
-      label.position.set(r.x, y + 6.4, r.z);
-      label.scale.set(7.2, 1.8, 1);
-      this.regionGroup.add(label);
-      this.bobbers.push({ obj: label, baseY: y + 6.4, phase: r.n });
+      // No floating place/lesson name in world (owner law):
+      // names live on the side map only. Ring stays as a marker.
       this.regionLabels.push(
-        { label, ring, x: r.x, z: r.z, radius: r.radius });
+        { label: ring, ring, x: r.x, z: r.z, radius: r.radius });
     }
     const gate = this.opts.gateSite;
     if (!gate) return;
@@ -1244,10 +1381,7 @@ export class WorldEngine {
     portal.renderOrder = 5;
     portal.rotation.y = Math.PI;
     this.gateGroup.add(portal);
-    const sign = labelSprite('GATE', '#ffd166');
-    sign.position.set(-7.5, 16.5, 0);
-    sign.scale.set(8, 2, 1);
-    this.gateGroup.add(sign);
+    // No floating GATE name: side map only (owner law).
     // Glowing circuit lines (effect) from portal to 8 sockets.
     const linePts: number[] = [];
     for (let i = 0; i < 8; i++) {
@@ -2091,13 +2225,7 @@ export class WorldEngine {
       site.add(gate);
       // Lesson City gate sign: localized name on a banner-coloured
       // pill over the gate (district colour = city banner colour).
-      const sign = labelSprite(
-        `${d.icon} ${this.cityLabels[d.id] ?? d.id}`, d.color);
-      sign.name = 'city-sign';
-      sign.position.set(0, 6.9, 0);
-      sign.scale.set(7.2, 1.8, 1);
-      site.add(sign);
-      this.bobbers.push({ obj: sign, baseY: 6.9, phase: d.x + d.z });
+      // No floating city/lesson name (side map only, owner law).
       gate.traverse((o) => {
         if (o.name === 'gate-ring') this.gateRings.push(o as THREE.Mesh);
         if (o.name === 'gate-icon') {
@@ -2921,6 +3049,26 @@ export class WorldEngine {
   // -------------------------------------------------------------- frame
   private frame(dt: number): void {
     this.elapsed += dt;
+    if (this.throwFx) {
+      const fx = this.throwFx;
+      fx.t += dt / 0.85;
+      if (fx.t >= 1.6) {
+        this.scene.remove(fx.mesh, fx.ring);
+        this.throwFx = null;
+      } else if (fx.t < 1) {
+        fx.mesh.position.lerpVectors(fx.from, fx.to, fx.t);
+        fx.mesh.position.y += Math.sin(fx.t * Math.PI) * 3.2 + 0.4;
+        fx.mesh.rotation.x += dt * 9;
+      } else {
+        const k = (fx.t - 1) / 0.6;
+        fx.mesh.visible = false;
+        fx.ring.position.set(fx.to.x,
+          this.terrain.heightAt(fx.to.x, fx.to.z) + 0.15, fx.to.z);
+        const sc = 1 + k * 5;
+        fx.ring.scale.set(sc, sc, sc);
+        (fx.ring.material as THREE.MeshBasicMaterial).opacity = 0.9 * (1 - k);
+      }
+    }
     if (this.dayLengthSec > 0) {
       this.timeOfDay = (this.timeOfDay + dt / this.dayLengthSec) % 1;
     }
@@ -2953,34 +3101,47 @@ export class WorldEngine {
       if (t >= p.t && t <= q.t) { a = p; b = q; break; }
     }
     const f = b.t === a.t ? 0 : (t - a.t) / (b.t - a.t);
-    const mix = (x: string, y: string) =>
-      new THREE.Color(x).lerp(new THREE.Color(y), f);
-    (this.skyMat.uniforms.top as { value: THREE.Color }).value = mix(a.top, b.top);
-    (this.skyMat.uniforms.bottom as { value: THREE.Color }).value =
-      mix(a.bottom, b.bottom);
-    (this.scene.fog as THREE.Fog).color.copy(mix(a.fog, b.fog));
-    this.sun.color.copy(mix(a.sun, b.sun));
+    const mixInto = (target: THREE.Color, x: string, y: string) => {
+      target.set(x).lerp(this.tmpColorB.set(y), f);
+      return target;
+    };
+    mixInto((this.skyMat.uniforms.top as { value: THREE.Color }).value,
+      a.top, b.top);
+    mixInto((this.skyMat.uniforms.bottom as { value: THREE.Color }).value,
+      a.bottom, b.bottom);
+    mixInto((this.scene.fog as THREE.Fog).color, a.fog, b.fog);
+    // Forgetting field: fog takes a violet-grey cast as overdue
+    // rules manifest. Staging only — decay law lives in power.ts.
+    if (this.forgettingIntensity > 0.02) {
+      (this.scene.fog as THREE.Fog).color.lerp(
+        this.tmpColorA.set('#4a4460'), this.forgettingIntensity * 0.45);
+    }
+    mixInto(this.sun.color, a.sun, b.sun);
     this.sun.intensity = lerp(a.sunI, b.sunI, f);
     this.hemi.intensity = lerp(a.hemiI, b.hemiI, f) * 0.62;
     const starO = lerp(a.stars, b.stars, f);
     (this.stars.material as THREE.PointsMaterial).opacity = starO;
     this.stars.visible = starO > 0.03;
     // Rain dims the world a little.
+    const fog = this.scene.fog as THREE.Fog;
     if (this.weather === 'rain') {
       this.sun.intensity *= 0.55;
       this.hemi.intensity *= 0.8;
-      (this.scene.fog as THREE.Fog).near = 34;
-      (this.scene.fog as THREE.Fog).far = 150;
+      fog.near = 34; fog.far = 150;
     } else {
-      (this.scene.fog as THREE.Fog).near = 72;
-      (this.scene.fog as THREE.Fog).far = 235;
+      // Forgetting fog closes in (min far 120: cities stay findable,
+      // the field pressures staging, never navigation fairness).
+      const k = this.forgettingIntensity;
+      fog.near = 72 - k * 34;
+      fog.far = Math.max(120, 235 - k * 95);
     }
     const ang = (t - 0.25) * Math.PI * 2;
-    const sunDir = new THREE.Vector3(Math.cos(ang), Math.sin(ang), 0.35).normalize();
+    const sunDir = this.tmpSunDir
+      .set(Math.cos(ang), Math.sin(ang), 0.35).normalize();
     // Shadow camera follows the hero, snapped to texel-ish steps so
     // edges do not shimmer while walking.
     const snap = 1.5;
-    const focus = new THREE.Vector3(
+    const focus = this.tmpFocus.set(
       Math.round(this.heroPos.x / snap) * snap, 0,
       Math.round(this.heroPos.z / snap) * snap);
     this.sun.position.copy(focus).addScaledVector(sunDir, 110);
@@ -3001,9 +3162,10 @@ export class WorldEngine {
     this.stars.position.copy(this.heroPos);
     if (this.cloudMat) {
       const dark = lerp(a.stars, b.stars, f);
-      this.cloudMat.color.set('#ffffff').lerp(new THREE.Color('#2c3a5e'), dark);
+      this.cloudMat.color.set('#ffffff')
+        .lerp(this.tmpColorA.set('#2c3a5e'), dark);
       this.cloudMat.emissive.set('#cfe2f2')
-        .lerp(new THREE.Color('#141c33'), dark);
+        .lerp(this.tmpColorA.set('#141c33'), dark);
       this.cloudMat.opacity = 0.78 - dark * 0.25;
     }
     if (this.heroLight) {
@@ -3577,7 +3739,19 @@ export class WorldEngine {
       : state === 'slide' ? 0.82 : state === 'climb' ? 0.95 : 1;
     this.heroScaleYSmooth += (targetScaleY - this.heroScaleYSmooth)
       * Math.min(1, dt * 10);
-    this.heroGroup.scale.set(1, this.heroScaleYSmooth, 1);
+    // Procedural life: breathing when idle/slow, weight-shift sway.
+    // Look-at is heading-level (head bone rotation would fight the
+    // mixer); blink lives on companions/agents with eye sprites.
+    this.heroBreathPhase += dt * (this.speed > 2 ? 3.2 : 1.6);
+    const breath = this.speed < 0.4
+      ? 1 + Math.sin(this.heroBreathPhase) * 0.012 : 1;
+    this.heroGroup.scale.set(1, this.heroScaleYSmooth * breath, 1);
+    if (state === 'idle' || this.speed < 0.4) {
+      this.heroGroup.rotation.z =
+        Math.sin(this.heroBreathPhase * 0.5) * 0.008;
+    } else {
+      this.heroGroup.rotation.z = 0;
+    }
     if (this.heroBlob) {
       this.heroBlob.position.set(
         this.heroPos.x, groundY + 0.05, this.heroPos.z);
@@ -3615,38 +3789,119 @@ export class WorldEngine {
 
   private updateCompanions(dt: number): void {
     const { base } = this.terrain.layout;
+    const night = this.timeOfDay >= 0.8 || this.timeOfDay < 0.2;
     this.companions.forEach((c, i) => {
+      c.group.visible = c.spec.id === this.summonedId
+        || c.spec.state === 'work';
       c.phase += dt * 3.2;
+      // Companion brain v1: utility intent at 5Hz staggered.
+      c.intentTimer -= dt;
+      const anchor0 = this.companionAnchor(i);
+      const anchorDist = Math.hypot(
+        anchor0.x - c.group.position.x, anchor0.z - c.group.position.z);
+      if (c.intentTimer <= 0) {
+        c.intentTimer = 0.2;
+        c.intent = c.spec.state === 'sleep' ? 'rest'
+          : chooseCompanionIntent({
+            anchorDist,
+            forgetting: this.companionSense.forgetting,
+            vitality: this.companionSense.vitality,
+            alert: this.companionSense.alert,
+            charge: this.companionSense.charge,
+            night,
+            justProduced: this.elapsed < this.companionReactUntil
+              && this.companionReactKind === 'celebrate',
+          }, c.intent).id;
+      }
       let tx = c.group.position.x;
       let tz = c.group.position.z;
       let face = c.group.rotation.y;
+      let maxSpeed = 8.2;
       if (c.spec.state === 'follow') {
-        const anchor = this.companionAnchor(i);
+        const anchor = anchor0;
         tx = anchor.x; tz = anchor.z;
+        // Intent flavours the loose follow (never glued):
+        if (c.intent === 'hide') {
+          // Behind the hero, trembling toward the threat (radar).
+          const fx = Math.sin(this.heading);
+          const fz = Math.cos(this.heading);
+          tx = this.heroPos.x - fx * 1.6;
+          tz = this.heroPos.z - fz * 1.6;
+          maxSpeed = 6.5;
+        } else if (c.intent === 'warn') {
+          // Step forward, face outward: visible help/telegraph.
+          const fx = Math.sin(this.heading);
+          const fz = Math.cos(this.heading);
+          tx = this.heroPos.x + fx * 3.4;
+          tz = this.heroPos.z + fz * 3.4;
+          face = this.heading;
+          maxSpeed = 7.5;
+        } else if (c.intent === 'demand-review'
+          || c.intent === 'hint') {
+          // Circle the hero slowly, begging for a review session.
+          const ang = this.elapsed * 0.9 + i * 2.4;
+          tx = this.heroPos.x + Math.sin(ang) * 2.6;
+          tz = this.heroPos.z + Math.cos(ang) * 2.6;
+          face = Math.atan2(
+            this.heroPos.x - c.group.position.x,
+            this.heroPos.z - c.group.position.z);
+          maxSpeed = 4.2;
+        } else if (c.intent === 'rest') {
+          maxSpeed = 2.2;
+        }
         // Hard guarantee: if a companion ever ends up far (teleport
         // races, knockback), snap instead of trekking past camera.
         if (Math.hypot(tx - c.group.position.x, tz - c.group.position.z) > 26) {
           c.group.position.x = tx; c.group.position.z = tz;
+          c.vx = 0; c.vz = 0;
         }
       } else if (c.spec.state === 'work') {
         const a = c.workAngle + Math.sin(this.elapsed * 0.35 + i) * 0.5;
         tx = base.x + Math.cos(a) * 5.6;
         tz = base.z + Math.sin(a) * 5.6;
         face = Math.atan2(base.x - tx, base.z - tz);
+        maxSpeed = 3.2;
       } else {
         const a = c.workAngle;
         tx = base.x + Math.cos(a) * 8.6;
         tz = base.z + Math.sin(a) * 8.6;
+        maxSpeed = 2.4;
       }
       const dx = tx - c.group.position.x;
       const dz = tz - c.group.position.z;
       const dist = Math.hypot(dx, dz);
-      // Deadzone + capped catch-up: companions trail, not glued.
-      if (dist > 0.85 && c.spec.state !== 'sleep') {
-        const step = Math.min(dist - 0.4, dt * clamp(dist * 1.7, 1.9, 8.2));
-        c.group.position.x += (dx / dist) * step;
-        c.group.position.z += (dz / dist) * step;
-        face = Math.atan2(dx, dz);
+      // Loose steering: arrive (decelerate into the anchor) +
+      // separation from other companions, velocity-smoothed so
+      // they trail like animals instead of riding a rigid anchor.
+      if (dist > 0.35 && c.spec.state !== 'sleep') {
+        const arrive = steerArrive(
+          { x: c.group.position.x, z: c.group.position.z },
+          { x: tx, z: tz }, maxSpeed, 3.2);
+        const sep = steerSeparation(
+          { x: c.group.position.x, z: c.group.position.z },
+          this.companions.filter((o) => o !== c)
+            .map((o) => ({ x: o.group.position.x, z: o.group.position.z })),
+          1.7);
+        const wantX = arrive.x + sep.x;
+        const wantZ = arrive.z + sep.z;
+        const k = Math.min(1, dt * 4.5);
+        c.vx += (wantX - c.vx) * k;
+        c.vz += (wantZ - c.vz) * k;
+        c.group.position.x += c.vx * dt;
+        c.group.position.z += c.vz * dt;
+        if (Math.hypot(c.vx, c.vz) > 0.4
+          && c.intent !== 'warn' && c.intent !== 'demand-review') {
+          face = Math.atan2(c.vx, c.vz);
+        }
+      } else {
+        c.vx *= Math.max(0, 1 - dt * 5);
+        c.vz *= Math.max(0, 1 - dt * 5);
+        // Idle look-at: watch the hero (saccade-ish stepped turns).
+        if (c.spec.state === 'follow') {
+          face = Math.atan2(
+            this.heroPos.x - c.group.position.x,
+            this.heroPos.z - c.group.position.z);
+        }
       }
       let diff = face - c.group.rotation.y;
       while (diff > Math.PI) diff -= Math.PI * 2;
@@ -3656,24 +3911,32 @@ export class WorldEngine {
         c.group.position.x, c.group.position.z);
       const reacting = this.elapsed < this.companionReactUntil
         && c.spec.state === 'follow';
+      const tremble = c.intent === 'hide'
+        ? Math.abs(Math.sin(this.elapsed * 17 + c.phase)) * 0.06 : 0;
       const hop = c.spec.state === 'sleep'
         ? Math.sin(this.elapsed * 1.4 + c.phase) * 0.03
         : reacting
           ? Math.abs(Math.sin(this.elapsed * 11 + c.phase))
             * (this.companionReactKind === 'celebrate' ? 0.55 : 0.3)
-          : Math.abs(Math.sin(c.phase)) * (dist > 0.9 ? 0.22 : 0.07);
+          : Math.abs(Math.sin(c.phase)) * (dist > 0.9 ? 0.22 : 0.07)
+            + tremble;
       c.group.position.y = groundY + hop;
       c.group.rotation.z = c.spec.state === 'sleep'
-        ? 0.32 + Math.sin(this.elapsed * 1.4 + c.phase) * 0.04 : 0;
+        ? 0.32 + Math.sin(this.elapsed * 1.4 + c.phase) * 0.04
+        : Math.sin(c.phase * 0.5) * 0.02; // idle sway
       c.sleepSprite.visible = c.spec.state === 'sleep';
       if (c.sleepSprite.visible) {
         c.sleepSprite.position.y = 2.7
           + Math.sin(this.elapsed * 1.4 + c.phase) * 0.12;
       }
-      // Camera-near guard: shrink if somehow between camera and hero.
+      // Camera-near guard + breathing scale (desynced per companion).
       const camD = c.group.position.distanceTo(this.camera.position);
       const nearFade = clamp((camD - 2.2) / 2.4, 0.3, 1);
-      c.group.scale.setScalar((c.spec.scale ?? 1) * 0.46 * nearFade);
+      const breath = 1 + Math.sin(
+        this.elapsed * (c.spec.state === 'sleep' ? 1.1 : 2.0)
+        + c.phase) * 0.02;
+      const baseScale = (c.spec.scale ?? 1) * 0.46 * nearFade;
+      c.group.scale.set(baseScale, baseScale * breath, baseScale);
       if (c.mixer) {
         c.mixer.update(dt);
         const moving = dist > 0.4 && c.spec.state !== 'sleep';
@@ -3885,6 +4148,12 @@ export class WorldEngine {
       ds.heroState = this.heroStateStr;
       ds.heroHp = String(Math.round(this.heroHp));
       ds.enemyAlert = String(this.agents.alertLevel());
+      ds.forgetting = this.forgettingIntensity.toFixed(2);
+      ds.companionIntents = this.companionIntents();
+      ds.summoned = this.summonedId ?? '';
+      ds.partnerFx = this.partnerFxKind;
+      ds.ringsPassed = String(this.ringPassed);
+      ds.pixelRatio = this.renderer.getPixelRatio().toFixed(2);
       ds.nearestEnemy = this.agents.nearestDist(
         this.heroPos.x, this.heroPos.z).toFixed(1);
       ds.agents = String(this.agents.count);
@@ -3920,7 +4189,8 @@ export class WorldEngine {
         });
         return n;
       };
-      ds.visibleMeshes = [
+      this.statsTick += 1;
+      if (this.statsTick % 8 === 1) ds.visibleMeshes = [
         `decor:${countVisible(this.decorGroup)}`,
         `poi:${countVisible(this.poiGroup)}`,
         `district:${countVisible(this.districtGroup)}`,
@@ -3943,9 +4213,9 @@ export class WorldEngine {
       };
       for (const obj of this.poiGroup.children) {
         const d = distTo(obj);
-        obj.visible = d < 100;
+        obj.visible = d < 88;
         if (obj.visible) {
-          gateShadow(obj, d < 48
+          gateShadow(obj, d < 42
             && obj.userData.poiKind !== 'chest'
             && obj.userData.poiKind !== 'risk');
           for (const child of obj.children) {
@@ -3956,9 +4226,9 @@ export class WorldEngine {
       }
       for (const obj of this.decorGroup.children) {
         const d = distTo(obj);
-        obj.visible = d < 100 || obj.userData.backdrop === true;
+        obj.visible = d < 88 || obj.userData.backdrop === true;
         if (obj.visible) {
-          gateShadow(obj, d < 48 && obj.userData.castOk === true);
+          gateShadow(obj, d < 42 && obj.userData.castOk === true);
         }
       }
       for (const obj of this.districtGroup.children) {
@@ -3976,30 +4246,13 @@ export class WorldEngine {
         }
       }
       for (const obj of this.placementGroup.children) {
-        gateShadow(obj, distTo(obj) < 48);
+        gateShadow(obj, distTo(obj) < 42);
       }
       const camDir = new THREE.Vector3();
       this.camera.getWorldDirection(camDir);
       for (const r of this.regionLabels) {
         const d = Math.hypot(r.x - this.heroPos.x, r.z - this.heroPos.z);
         r.ring.visible = d < 130;
-        // Label: hidden inside its own region, fades in on approach,
-        // fades out far, and hides when well off the view axis so a
-        // giant pill never clips at the frame edge.
-        const toLabel = new THREE.Vector3(
-          r.x - this.camera.position.x, 0, r.z - this.camera.position.z)
-          .normalize();
-        const facing = toLabel.dot(
-          new THREE.Vector3(camDir.x, 0, camDir.z).normalize());
-        const ndc = r.label.getWorldPosition(new THREE.Vector3())
-          .project(this.camera);
-        const edgeFade = clamp((0.82 - Math.abs(ndc.x)) / 0.22, 0, 1)
-          * clamp((0.96 - Math.abs(ndc.y)) / 0.24, 0, 1);
-        const fade = clamp((d - r.radius * 0.85) / 14, 0, 1)
-          * clamp((98 - d) / 26, 0, 1)
-          * clamp((facing - 0.35) / 0.3, 0, 1) * edgeFade;
-        r.label.visible = fade > 0.02;
-        (r.label.material as THREE.SpriteMaterial).opacity = fade;
       }
       for (const m of this.gateMarkers) {
         // Sea-gate ⛔ markers also respect the gate state.

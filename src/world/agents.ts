@@ -23,10 +23,18 @@ import { clamp, mulberry32 } from './noise';
 import { buildCreature, textSprite } from './primitives';
 import { cloneModel, loadModel, pickClip } from './assets';
 import type { AssetManifest } from './types';
+import {
+  chooseEnemyIntent, combineSteering, leashTarget, memoryStrength,
+  steerArrive, steerFlee, steerPursuit, steerSeek, steerSeparation,
+  steerWander, type EnemyIntent,
+} from '../lib/brain';
 
 export type AgentKind =
   | 'brute' | 'stalker' | 'thief' | 'splitter' | 'shielded'
-  | 'mirror' | 'horror' | 'minion';
+  | 'mirror' | 'horror' | 'minion'
+  // v2.5 creative kinds (production counters in encounters.ts):
+  | 'echo-mimic' | 'asymptote-stalker' | 'denominator-spider'
+  | 'derivative-hound';
 
 export type AgentMode =
   | 'patrol' | 'hide' | 'investigate' | 'chase' | 'attack'
@@ -63,47 +71,88 @@ interface KindSpec {
   vision: number; scale: number; color: string; assets: string[];
   /** Flees below this hp fraction (0 = never). */
   fleeAt: number;
+  /** Utility personality 0..1 (brain.ts). */
+  aggression: number; cowardice: number;
 }
 const KINDS: Record<AgentKind, KindSpec> = {
   brute: {
     hp: 90, speed: 3.4, dmg: 14, attackRange: 2.5, vision: 24,
     scale: 1.25, color: '#8d3b3b', fleeAt: 0,
+    aggression: 0.9, cowardice: 0.05,
     assets: ['enemy-monster', 'enemy-giant', 'enemy-zombie'],
   },
   stalker: {
     hp: 45, speed: 4.6, dmg: 9, attackRange: 2.1, vision: 28,
     scale: 0.95, color: '#4a6741', fleeAt: 0.22,
+    aggression: 0.7, cowardice: 0.35,
     assets: ['enemy-predator', 'enemy-spider', 'enemy-snake'],
   },
   thief: {
     hp: 35, speed: 5.4, dmg: 0, attackRange: 1.9, vision: 24,
     scale: 0.9, color: '#b8860b', fleeAt: 0.3,
+    aggression: 0.35, cowardice: 0.8,
     assets: ['enemy-elf', 'enemy-skeleton-minion'],
   },
   splitter: {
     hp: 55, speed: 3.8, dmg: 8, attackRange: 2.2, vision: 25,
     scale: 1.05, color: '#6b4a8d', fleeAt: 0.18,
+    aggression: 0.6, cowardice: 0.4,
     assets: ['enemy-skeleton-mage', 'enemy-monster'],
   },
   shielded: {
     hp: 70, speed: 3.6, dmg: 11, attackRange: 2.3, vision: 25,
     scale: 1.05, color: '#5a6b7d', fleeAt: 0.15,
+    aggression: 0.65, cowardice: 0.3,
     assets: ['enemy-skeleton-warrior', 'enemy-zombie'],
   },
   mirror: {
     hp: 50, speed: 4.4, dmg: 10, attackRange: 2.2, vision: 26,
     scale: 0.95, color: '#3b7d8d', fleeAt: 0.2,
+    aggression: 0.75, cowardice: 0.25,
     assets: ['enemy-elf', 'enemy-skeleton-minion'],
   },
   horror: {
     hp: 65, speed: 5.0, dmg: 16, attackRange: 2.4, vision: 36,
     scale: 1.1, color: '#1c1c28', fleeAt: 0,
+    aggression: 0.95, cowardice: 0.0,
     assets: ['enemy-snake', 'enemy-spider', 'enemy-zombie'],
   },
   minion: {
     hp: 22, speed: 4.9, dmg: 5, attackRange: 1.8, vision: 24,
     scale: 0.62, color: '#7d5a8d', fleeAt: 0.25,
+    aggression: 0.55, cowardice: 0.6,
     assets: ['enemy-skeleton-minion', 'enemy-spider'],
+  },
+  // Echo Mimic: copies hero heading, advances only while hero is
+  // still/silent (weeping-angel rule), counter = produce true sign.
+  'echo-mimic': {
+    hp: 48, speed: 4.2, dmg: 10, attackRange: 2.1, vision: 30,
+    scale: 0.98, color: '#3b7d8d', fleeAt: 0.18,
+    aggression: 0.72, cowardice: 0.3,
+    assets: ['enemy-elf', 'enemy-skeleton-mage'],
+  },
+  // Asymptote Stalker: approach speed decays as 1/dist — it never
+  // quite arrives while you keep moving/producing limit steps.
+  'asymptote-stalker': {
+    hp: 60, speed: 5.2, dmg: 12, attackRange: 2.3, vision: 34,
+    scale: 1.12, color: '#2c3e70', fleeAt: 0,
+    aggression: 0.88, cowardice: 0.05,
+    assets: ['enemy-snake', 'enemy-zombie'],
+  },
+  // Denominator Spider: scuttling strafe bursts; correct
+  // simplification folds its legs (overlay), wrong regrows them.
+  'denominator-spider': {
+    hp: 52, speed: 4.7, dmg: 9, attackRange: 2.2, vision: 27,
+    scale: 1.0, color: '#5a3b8d', fleeAt: 0.2,
+    aggression: 0.68, cowardice: 0.38,
+    assets: ['enemy-spider'],
+  },
+  // Derivative Hound: predictive pursuit — reads hero velocity.
+  'derivative-hound': {
+    hp: 44, speed: 5.6, dmg: 10, attackRange: 2.0, vision: 32,
+    scale: 0.92, color: '#8d5a3b', fleeAt: 0.22,
+    aggression: 0.85, cowardice: 0.28,
+    assets: ['enemy-predator', 'enemy-spider'],
   },
 };
 
@@ -233,7 +282,11 @@ interface Agent {
   hpBg: THREE.Sprite; hpFg: THREE.Sprite;
   eyes: THREE.Sprite | null;
   flashT: number; deadT: number; chaseEventAt: number; scaleMul: number;
+  /** Partner-skill slow (sing) expiry, elapsed seconds. */
+  slowUntil: number;
   rand: () => number;
+  /** v2.5 utility intent (flavour inside BT hard states). */
+  intent: EnemyIntent; wanderAngle: number; breathPhase: number;
 }
 
 const BT_DEFINITION = `
@@ -276,6 +329,9 @@ export class EnemyAgents {
   };
   private night = false;
   private disposed = false;
+  /** Hero velocity estimate for predictive pursuit (hound). */
+  private heroVelX = 0; private heroVelZ = 0;
+  private prevHeroX = 0; private prevHeroZ = 0;
 
   constructor(terrain: TerrainField, hooks: AgentHooks) {
     this.terrain = terrain;
@@ -357,8 +413,11 @@ export class EnemyAgents {
       iconKind: '',
       hpBg: this.makeBar('#1c1c28', 0.85),
       hpFg: this.makeBar('#57cc5e', 0.95),
-      eyes: kind === 'horror' ? this.makeEyes() : null,
-      flashT: 0, deadT: 0, chaseEventAt: -99, scaleMul: 1,
+      eyes: kind === 'horror' || kind === 'asymptote-stalker'
+        || kind === 'echo-mimic' ? this.makeEyes() : null,
+      flashT: 0, deadT: 0, chaseEventAt: -99, scaleMul: 1, slowUntil: 0,
+      intent: 'patrol', wanderAngle: this.nextId * 1.37,
+      breathPhase: this.nextId * 0.83,
       rand: mulberry32(hashStr(`${kind}:${Math.round(x)}:${Math.round(z)}:${this.nextId}`)),
     };
     agent.bt = new BehaviourTree(BT_DEFINITION, this.btFacade(agent));
@@ -543,6 +602,14 @@ export class EnemyAgents {
 
   // ------------------------------------------------------------ update
   update(dt: number, hero: HeroSense, timeOfDay: number): void {
+    if (dt > 0) {
+      const vx = (hero.x - this.prevHeroX) / dt;
+      const vz = (hero.z - this.prevHeroZ) / dt;
+      // Smooth + clamp: teleports must not launch the hound.
+      this.heroVelX += (clamp(vx, -9, 9) - this.heroVelX) * 0.35;
+      this.heroVelZ += (clamp(vz, -9, 9) - this.heroVelZ) * 0.35;
+    }
+    this.prevHeroX = hero.x; this.prevHeroZ = hero.z;
     this.hero = hero;
     this.night = isNight(timeOfDay);
     if (hero.frozen) {
@@ -563,7 +630,22 @@ export class EnemyAgents {
         const tickDt = Math.max(this.elapsed - a.lastTickAt, BT_TICK);
         a.lastTickAt = this.elapsed;
         this.perceive(a, tickDt);
-        if (a.mode !== 'dead') a.bt.step();
+        if (a.mode !== 'dead') {
+          a.intent = chooseEnemyIntent({
+            dist: Math.hypot(hero.x - a.x, hero.z - a.z),
+            meter: a.meter, hpFrac: a.hp / a.maxHp,
+            heroSpeed: hero.speed, night: this.night,
+            aggression: a.spec.aggression, cowardice: a.spec.cowardice,
+            sinceSeen: this.elapsed - a.lastSeenAt,
+            packmates: this.agents.filter((o) => o !== a
+              && o.mode !== 'dead'
+              && Math.hypot(o.x - a.x, o.z - a.z) < 32).length,
+          }, a.intent).id;
+          if (a.intent === 'call-pack' && a.meter >= 1) {
+            this.shout(a);
+          }
+          a.bt.step();
+        }
       }
       this.stepAgent(a, dt);
     }
@@ -630,15 +712,32 @@ export class EnemyAgents {
     a.meter = Math.max(a.meter, 1);
     a.hidden = false;
     this.hooks.onEvent('alert', a.x, a.z);
-    // Call allies: packmates within 32m join the fight.
+    this.shout(a);
+  }
+
+  /**
+   * Shout/alert propagation (DCSS pattern): near packmates join at
+   * once, farther ones only hear *where* to investigate — the alert
+   * reads as a wave, not telepathy. Memory of the shout position
+   * decays like any last-seen position (brain.memoryStrength).
+   */
+  private shout(a: Agent): void {
     for (const other of this.agents) {
       if (other === a || other.mode === 'dead' || other.meter >= 1) continue;
-      if (Math.hypot(other.x - a.x, other.z - a.z) < 32) {
+      const d = Math.hypot(other.x - a.x, other.z - a.z);
+      if (d < 17) {
         other.meter = 1;
         other.hidden = false;
         other.lastKnownX = this.hero.x;
         other.lastKnownZ = this.hero.z;
         other.lastSeenAt = this.elapsed;
+      } else if (d < 34) {
+        other.meter = Math.max(other.meter, 0.62);
+        other.hidden = false;
+        other.lastKnownX = this.hero.x;
+        other.lastKnownZ = this.hero.z;
+        other.lastSeenAt = this.elapsed
+          - (1 - memoryStrength(0)) * 0; // fresh shout, full memory
       }
     }
   }
@@ -742,6 +841,37 @@ export class EnemyAgents {
           tx = a.lastSeenAt > this.elapsed - 1.2 ? hero.x : a.lastKnownX;
           tz = a.lastSeenAt > this.elapsed - 1.2 ? hero.z : a.lastKnownZ;
         }
+        // v2.5 kind/intent flavour inside the chase.
+        if (a.kind === 'echo-mimic') {
+          // Weeping-angel rule: advances while hero is still/silent,
+          // freezes when he moves; copies his heading like a mirror.
+          a.heading = hero.heading;
+          tx = hero.x; tz = hero.z;
+          speed *= hero.speed > 1.2 ? 0.06 : 1;
+        } else if (a.kind === 'asymptote-stalker') {
+          // 1/x approach: speed decays as it nears, never quite
+          // arriving while the hero keeps producing/moving away.
+          tx = hero.x; tz = hero.z;
+          speed *= clamp((distHero - 2.0) / 9, 0.14, 1);
+        } else if (a.kind === 'denominator-spider') {
+          // Scuttle bursts: lateral strafe sine over the approach.
+          const px = Math.cos(hero.heading);
+          const pz = -Math.sin(hero.heading);
+          const strafe = Math.sin(this.elapsed * 5.2 + a.id * 2.1) * 2.6;
+          tx = hero.x + px * strafe; tz = hero.z + pz * strafe;
+          speed *= 0.85 + Math.abs(Math.sin(this.elapsed * 2.6 + a.id)) * 0.45;
+        } else if (a.intent === 'circle' && distHero > 4.2) {
+          const ang = Math.atan2(a.x - hero.x, a.z - hero.z)
+            + a.orbitDir * dt * 0.7;
+          tx = hero.x + Math.sin(ang) * 5.6;
+          tz = hero.z + Math.cos(ang) * 5.6;
+        } else if (a.intent === 'stalk' && distHero < 8) {
+          // Hold the ring, watching: scarier than charging.
+          const ang = Math.atan2(a.x - hero.x, a.z - hero.z);
+          tx = hero.x + Math.sin(ang) * 8.5;
+          tz = hero.z + Math.cos(ang) * 8.5;
+          speed *= 0.55;
+        }
         if (a.lunging > 0) {
           a.lunging -= dt;
           tx = hero.x; tz = hero.z;
@@ -768,24 +898,51 @@ export class EnemyAgents {
       default:
         break;
     }
-    // Steering: seek + separation + knockback decay.
-    let vx = 0; let vz = 0;
-    const dx = tx - a.x; const dz = tz - a.z;
-    const d = Math.hypot(dx, dz);
-    if (speed > 0 && d > 0.25) {
-      vx = (dx / d) * speed;
-      vz = (dz / d) * speed;
-    }
-    for (const other of this.agents) {
-      if (other === a || other.mode === 'dead') continue;
-      const sx = a.x - other.x; const sz = a.z - other.z;
-      const sd = Math.hypot(sx, sz);
-      if (sd > 0.01 && sd < 2.1) {
-        const push = (2.1 - sd) * 2.4;
-        vx += (sx / sd) * push;
-        vz += (sz / sd) * push;
+    // Steering (v2.5 Reynolds): prioritised forces — separation
+    // first, then the mode behaviour, wander as idle flavour.
+    // Leash: site figures give up at the territory edge.
+    if (a.siteId && a.mode === 'chase') {
+      const leashed = leashTarget(
+        { x: a.x, z: a.z }, { x: a.homeX, z: a.homeZ },
+        { x: tx, z: tz }, 58);
+      if (leashed.leashed) {
+        tx = leashed.target.x; tz = leashed.target.z;
+        speed = Math.min(speed, 2.8);
+        if (a.meter >= 1) a.meter = 0.62; // lost him at the border
       }
     }
+    const pos = { x: a.x, z: a.z };
+    const neighbours = this.agents
+      .filter((o) => o !== a && o.mode !== 'dead')
+      .map((o) => ({ x: o.x, z: o.z }));
+    if (this.elapsed < a.slowUntil) speed *= 0.45; // sing slow
+    let behaviour = { x: 0, z: 0 };
+    if (speed > 0) {
+      if (a.mode === 'flee') {
+        behaviour = steerFlee(pos, { x: hero.x, z: hero.z }, speed, 26);
+      } else if (a.kind === 'derivative-hound' && a.mode === 'chase') {
+        behaviour = steerPursuit(pos, { x: hero.x, z: hero.z },
+          { x: this.heroVelX, z: this.heroVelZ }, speed);
+      } else if (a.mode === 'patrol' || a.mode === 'investigate') {
+        behaviour = steerArrive(pos, { x: tx, z: tz }, speed, 2.6);
+        if (a.mode === 'patrol' && a.meter <= 0.15) {
+          a.wanderAngle += (a.rand() - 0.5) * dt * 2.4;
+          const w = steerWander(pos, a.heading, a.wanderAngle, speed * 0.5);
+          behaviour = {
+            x: behaviour.x * 0.72 + w.x * 0.28,
+            z: behaviour.z * 0.72 + w.z * 0.28,
+          };
+        }
+      } else {
+        behaviour = steerSeek(pos, { x: tx, z: tz }, speed);
+      }
+    }
+    const combined = speed > 0
+      ? combineSteering(
+        [steerSeparation(pos, neighbours), behaviour],
+        Math.max(speed, 1.2))
+      : { x: 0, z: 0 };
+    let vx = combined.x; let vz = combined.z;
     // Keep off the hero's toes (no model overlap while attacking).
     if (distHero > 0.01 && distHero < 1.15 && a.mode !== 'hide') {
       vx += ((a.x - hero.x) / distHero) * (1.15 - distHero) * 5;
@@ -830,12 +987,23 @@ export class EnemyAgents {
       * Math.min(1, dt * 10);
     const squash = a.hidden ? 0.62 : 1;
     const flash = a.flashT > 0 ? 1.12 : 1;
+    // Procedural life: breathing (desynced per agent), spider scuttle
+    // roll, asymptote sway. Sine math only, no extra draw calls.
+    a.breathPhase += dt * (a.meter >= 1 ? 3.4 : 1.7);
+    const breath = 1 + Math.sin(a.breathPhase) * 0.025;
     a.group.scale.set(
       a.spec.scale * a.scaleMul * flash,
-      a.spec.scale * a.scaleMul * squash * flash,
+      a.spec.scale * a.scaleMul * squash * flash * breath,
       a.spec.scale * a.scaleMul * flash);
+    a.group.rotation.z = a.kind === 'denominator-spider'
+      ? Math.sin(this.elapsed * 7 + a.id) * 0.07
+      : a.kind === 'asymptote-stalker'
+        ? Math.sin(this.elapsed * 1.3 + a.id) * 0.05 : 0;
     if (a.mixer) {
-      a.mixer.update(dt);
+      // Mixer distance gate: far agents hold pose (M12 budget);
+      // near agents animate at full rate.
+      if (distHero < 46) a.mixer.update(dt);
+      else if ((this.elapsed * 10 + a.id) % 4 < 1) a.mixer.update(dt * 4);
       if (a.attackPhase === 'none' && a.staggerT <= 0) {
         this.setAnim(a, moveSpeed > 3.4 ? 'run'
           : moveSpeed > 0.35 ? 'walk' : 'idle');
@@ -862,6 +1030,11 @@ export class EnemyAgents {
     a.alertIcon.visible = icon !== '';
     if (a.alertIcon.visible) {
       a.alertIcon.position.y = 2.6 + Math.sin(this.elapsed * 5 + a.id) * 0.08;
+      // Alert readability: aggro icon pulses larger/faster than '?'.
+      const pulse = alert === 2
+        ? 1.18 + Math.sin(this.elapsed * 9 + a.id) * 0.16
+        : 0.92 + Math.sin(this.elapsed * 4 + a.id) * 0.07;
+      a.alertIcon.scale.set(0.85 * pulse, 0.85 * pulse, 1);
     }
     const showHp = a.hp < a.maxHp;
     a.hpBg.visible = showHp;
@@ -873,7 +1046,12 @@ export class EnemyAgents {
       (a.hpFg.material as THREE.SpriteMaterial).color.set(
         frac > 0.5 ? '#57cc5e' : frac > 0.25 ? '#ffd166' : '#ff5252');
     }
-    if (a.eyes) a.eyes.visible = this.night || a.meter >= 1;
+    if (a.eyes) {
+      a.eyes.visible = this.night || a.meter >= 1;
+      // Blink: brief scale-y collapse on a desynced cycle.
+      const blink = (this.elapsed * 0.37 + a.id * 0.61) % 1;
+      a.eyes.scale.y = blink > 0.965 ? 0.08 : 0.55;
+    }
   }
 
   private resolveStrike(a: Agent): void {
@@ -905,6 +1083,39 @@ export class EnemyAgents {
    * Returns how many were hit. Shielded frontal hits are blocked
    * unless dodgeThrough (attack right after rolling through them).
    */
+  /**
+   * Partner skill in combat (v2.5): guard = knockback + break chase,
+   * sing = slow field, scout/gather = mark (investigate the hero's
+   * decoy point away from him). Returns affected count.
+   */
+  partnerSkillFx(
+    job: string, x: number, z: number, radius = 16,
+  ): number {
+    let affected = 0;
+    for (const a of this.agents) {
+      if (a.mode === 'dead') continue;
+      const d = Math.hypot(a.x - x, a.z - z);
+      if (d > radius) continue;
+      affected++;
+      if (job === 'guard') {
+        const inv = 1 / Math.max(d, 0.5);
+        a.knockX += (a.x - x) * inv * 14;
+        a.knockZ += (a.z - z) * inv * 14;
+        a.meter = Math.min(a.meter, 0.55);
+        a.mode = 'investigate';
+        a.lastKnownX = a.x; a.lastKnownZ = a.z;
+      } else if (job === 'sing') {
+        a.slowUntil = this.elapsed + 5;
+        a.flashT = Math.max(a.flashT, 0.3);
+      } else if (job === 'scout' || job === 'gather') {
+        a.mode = 'investigate';
+        a.meter = Math.min(a.meter, 0.6);
+        a.lastKnownX = x + 18; a.lastKnownZ = z - 18;
+      }
+    }
+    return affected;
+  }
+
   hitArc(
     x: number, z: number, heading: number,
     range = 2.7, arcRad = 1.9, dmg = 26,
@@ -977,6 +1188,9 @@ export class EnemyAgents {
       ['splitter', 'mirror', 'stalker'],
       ['stalker', 'shielded', 'thief'],
       ['mirror', 'brute', 'stalker'],
+      ['derivative-hound', 'stalker', 'thief'],
+      ['denominator-spider', 'splitter', 'stalker'],
+      ['echo-mimic', 'mirror', 'stalker'],
     ];
     const kinds = rotations[h % rotations.length] as AgentKind[];
     const size = site.kind === 'camp' ? 2 : continent ? 3 : 2 + (h % 2);
@@ -1054,7 +1268,10 @@ export class EnemyAgents {
         const x = clamp(hero.x + Math.sin(ang) * r, -330, 330);
         const z = clamp(hero.z + Math.cos(ang) * r, -330, 330);
         if (this.terrain.heightAt(x, z) < WATER_LEVEL + 0.3) continue;
-        const a = this.spawnAt('horror', x, z, { homeX: x, homeZ: z });
+        const nightKind: AgentKind = i === 1
+          ? (Math.random() < 0.5 ? 'asymptote-stalker' : 'echo-mimic')
+          : 'horror';
+        const a = this.spawnAt(nightKind, x, z, { homeX: x, homeZ: z });
         if (a) {
           a.meter = 0.55; // they know where you are; you hear them first
           a.lastKnownX = hero.x; a.lastKnownZ = hero.z;
