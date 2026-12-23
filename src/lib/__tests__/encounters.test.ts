@@ -170,13 +170,17 @@ describe('director determinism and cooldowns', () => {
     const a = encounterSites();
     const b = encounterSites();
     expect(a).toEqual(b);
-    expect(a).toHaveLength(24);
+    expect(a).toHaveLength(28); // 4 authored + 24 seeded
     expect(new Set(a.map((s) => s.typeId)).size).toBe(12);
     for (const site of a) {
       expect(Math.abs(site.x)).toBeLessThan(210);
       expect(Math.abs(site.z)).toBeLessThan(210);
-      expect(Math.hypot(site.x, site.z)).toBeGreaterThan(45);
     }
+    // Authored training anchor: visible challenge 15-25m from spawn.
+    const anchor = a[0] as typeof a[number];
+    const anchorDist = Math.hypot(anchor.x, anchor.z - 9);
+    expect(anchorDist).toBeGreaterThanOrEqual(15);
+    expect(anchorDist).toBeLessThanOrEqual(25);
     const first = a[0] as typeof a[number];
     expect(nearestSite(a, first.x, first.z)?.id).toBe(first.id);
     expect(nearestSite(a, 0, 0)).toBeNull();
@@ -193,8 +197,8 @@ describe('director determinism and cooldowns', () => {
 
   it('travel ambush needs distance and is deterministic', () => {
     expect(travelAmbush(10, 0, false)).toBeNull();
-    const a = travelAmbush(80, 3, false);
-    expect(a).toBe(travelAmbush(80, 3, false));
+    const a = travelAmbush(120, 3, false);
+    expect(a).toBe(travelAmbush(120, 3, false));
     expect(a).not.toBeNull();
   });
 });
@@ -260,5 +264,132 @@ describe('economy', () => {
     expect(isProductionEvent(false, 3)).toBe(false);
     expect(isProductionEvent(true, 2, 'campfire')).toBe(false);
     expect(isProductionEvent(true, 2, 'draft')).toBe(false);
+  });
+});
+
+describe('v2.3 semantic tiles + KaTeX parse gate (AUDIT Bug 3)', () => {
+  it('every part/bank/prompt/fullAnswer parses as standalone TeX', async () => {
+    const katex = (await import('katex')).default;
+    const parse = (tex: string) =>
+      katex.renderToString(tex, { throwOnError: true, trust: false });
+    for (const type of ENCOUNTER_TYPES) {
+      for (const rule of RULES) {
+        for (let i = 0; i < rule.instances.length; i++) {
+          const plan = buildFlashPlan(rule, i, type, 'parse-gate');
+          for (const part of plan.parts) {
+            expect(() => parse(part), `${rule.id}[${i}] part ${part}`)
+              .not.toThrow();
+            expect(part.startsWith('^')).toBe(false);
+            expect(part.startsWith('_')).toBe(false);
+          }
+          for (const tile of plan.bank) {
+            expect(() => parse(tile), `${rule.id}[${i}] bank ${tile}`)
+              .not.toThrow();
+          }
+          expect(() => parse(plan.promptTex)).not.toThrow();
+          expect(() => parse(plan.fullAnswer)).not.toThrow();
+        }
+      }
+    }
+  });
+
+  it('fragmentTile never chops a command or a brace group', () => {
+    expect(fragmentTile('\\cos x')).toEqual(['\\cos', ' x']);
+    expect(fragmentTile('-\\sin x')).toEqual(['-', '\\sin', ' x']);
+    expect(fragmentTile('\\sec^2 x')).toEqual(['\\sec^2', ' x']);
+    expect(fragmentTile('\\infty')).toEqual(['\\infty']);
+    expect(fragmentTile('\\frac{1}{2\\sqrt{x}}'))
+      .toEqual(['\\frac{1}{2\\sqrt{x}}']);
+    expect(fragmentTile('-\\frac{1}{x^2}'))
+      .toEqual(['-', '\\frac{1}{x^2}']);
+    expect(fragmentTile('5x^4')).toEqual(['5', 'x^4']);
+    expect(fragmentTile('e^x')).toEqual(['e^x']);
+    for (const tex of ['\\cos x', '-\\csc^2 x', '2^x\\ln 2', '-2\\sin x']) {
+      expect(fragmentTile(tex).join('')).toBe(tex);
+    }
+  });
+
+  it('condition tiles are true per rule, absent when unneeded', async () => {
+    const { conditionTileFor } = await import('../encounters');
+    const byId = Object.fromEntries(RULES.map((r) => [r.id, r]));
+    // Old family table demanded cos x != 0 for sin/cos: false teaching.
+    expect(conditionTileFor(byId['sin']!, 0)).toBeNull();
+    expect(conditionTileFor(byId['cos']!, 0)).toBeNull();
+    expect(conditionTileFor(byId['tan']!, 0)).toBe('\\cos x\\ne 0');
+    expect(conditionTileFor(byId['tan']!, 1)).toBe('\\sin x\\ne 0');
+    expect(conditionTileFor(byId['sqrt']!, 0)).toBe('x>0');
+    expect(conditionTileFor(byId['ln']!, 0)).toBe('x>0');
+    expect(conditionTileFor(byId['ln']!, 1)).toBe('x\\ne 0');
+    expect(conditionTileFor(byId['arcsin']!, 0)).toBe('-1<x<1');
+    expect(conditionTileFor(byId['int-sin']!, 0)).toBe('+C');
+    // FTC / improper integrals must not demand +C.
+    expect(conditionTileFor(byId['ftc']!, 0)).toBeNull();
+    expect(conditionTileFor(byId['improper-p']!, 0)).toBeNull();
+    expect(conditionTileFor(byId['power']!, 0)).toBeNull();
+    // Guardian plan separates the condition from the answer.
+    const guardian = ENCOUNTER_BY_ID['ruins-guardian'];
+    const plan = buildFlashPlan(byId['tan']!, 0, guardian, 'cond');
+    expect(plan.fullAnswer).toContain(',\\quad \\cos x\\ne 0');
+    const sinPlan = buildFlashPlan(byId['sin']!, 0, guardian, 'cond');
+    expect(sinPlan.conditionTile).toBeNull();
+    expect(sinPlan.fullAnswer).toBe('\\cos x');
+  });
+});
+
+describe('v2.3 economy farm closure: catalogue training + cooldowns', () => {
+  it('training resolution moves no tokens/insight/materials either way', () => {
+    const sage = ENCOUNTER_BY_ID['wandering-sage']; // stake-0 farm target
+    const ledger = {
+      ...freshLedger(), stolenInsight: 30, stolenTokens: 12,
+    };
+    const win = resolveEncounter(
+      ledger, sage, true,
+      { insight: 50, tokens: 50, materials: { ember: 3 } },
+      'ember', 1_000_000, { training: true });
+    expect(win.tokensDelta).toBe(0);
+    expect(win.insightDelta).toBe(0);
+    expect(win.materialsDelta).toEqual({});
+    expect(win.ledger.stolenInsight).toBe(30); // pool untouched
+    expect(win.ledger.stolenTokens).toBe(12);
+    expect(win.ledger.completed['wandering-sage']).toBe(1);
+    expect(win.ledger.lastAt['wandering-sage']).toBe(1_000_000);
+
+    const bandit = ENCOUNTER_BY_ID['bandit-ambush'];
+    const seeded = {
+      ...freshLedger(), completed: { 'bandit-ambush': 3 },
+    };
+    const loss = resolveEncounter(
+      seeded, bandit, false,
+      { insight: 50, tokens: 50, materials: { ember: 3 } },
+      'ember', 2_000_000, { training: true });
+    expect(loss.tokensDelta).toBe(0);
+    expect(loss.insightDelta).toBe(0);
+    expect(loss.ledger.stolenTokens).toBe(0);
+  });
+
+  it('real (road) stake-0 wins still pay; cooldown remaining is exact', async () => {
+    const { cooldownRemainingMs, ENCOUNTER_COOLDOWN_MS } =
+      await import('../encounters');
+    const traveler = ENCOUNTER_BY_ID['lost-traveler'];
+    const win = resolveEncounter(
+      freshLedger(), traveler, true,
+      { insight: 0, tokens: 0, materials: {} }, 'ember', 5_000);
+    expect(win.tokensDelta).toBe(10);
+    expect(cooldownRemainingMs(win.ledger, 'lost-traveler', 5_000))
+      .toBe(ENCOUNTER_COOLDOWN_MS);
+    expect(cooldownRemainingMs(
+      win.ledger, 'lost-traveler', 5_000 + ENCOUNTER_COOLDOWN_MS)).toBe(0);
+    expect(directorAllows(win.ledger, 'lost-traveler', 6_000)).toBe(false);
+  });
+
+  it('training casts mint no materials and no mechanic evidence', async () => {
+    const { recordCast } = await import('../chain');
+    expect(isProductionEvent(true, 2, 'training-encounter-wandering-sage'))
+      .toBe(false);
+    expect(isProductionEvent(true, 2, 'encounter-bandit-ambush')).toBe(true);
+    const progress = recordCast(undefined, true, '2026-12-23', 0, {
+      mechanic: 'training-encounter-wandering-sage',
+    });
+    expect(progress.mechanics).toEqual([]);
   });
 });
