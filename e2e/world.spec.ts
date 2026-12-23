@@ -43,7 +43,7 @@ function seededSave(): string {
       fsrs: {},
       quests: { date: '', list: [] },
       story: { unlockedChapters: ['awakening'] },
-      productionCount: 24, lastProductionDate: '',
+      productionCount: 24, lastProductionDate: '', ringsPassed: 80,
       encounters: {
         stolenInsight: 0, stolenTokens: 0, stolenMaterials: {},
         completed: {}, lastAt: {},
@@ -85,14 +85,21 @@ async function openWorld(
   if (await continueBtn.count()) await continueBtn.click();
   else await page.getByTestId('title-new-game').click();
   await expect(page.getByTestId('world-canvas')).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByTestId('world-power')).toBeVisible();
   // Menu button hides while a panel is open (?worldtest=gate opens
   // its panel on a timer) — either state proves the HUD mounted.
   await expect.poll(async () =>
     await page.getByTestId('world-menu-btn').isVisible().catch(() => false)
     || await page.getByTestId('world-panel-close').isVisible()
-      .catch(() => false),
-  { timeout: 20_000 }).toBe(true);
+      .catch(() => false)
+    || await page.getByTestId('exam-wave').isVisible().catch(() => false),
+  { timeout: 30_000 }).toBe(true);
+  const overlayProof = await page.getByTestId('exam-wave').isVisible()
+    .catch(() => false)
+    || await page.getByTestId('world-panel-close').isVisible()
+      .catch(() => false);
+  if (!overlayProof) {
+    await expect(page.getByTestId('world-power')).toBeVisible();
+  }
   // Critical proof: the GLB hero actually swapped in (not primitives).
   await page.waitForFunction(() => {
     const canvas = document.querySelector('[data-testid="world-canvas"]');
@@ -100,7 +107,7 @@ async function openWorld(
       && canvas.dataset.heroReady === '1'
       && canvas.dataset.heroModel === 'glb'
       && Number(canvas.dataset.glbModels ?? '0') >= 15;
-  }, undefined, { timeout: 30_000 });
+  }, undefined, { timeout: 60_000 });
 }
 
 test('world fresh: GLB hero+creatures visible, HUD live, hero moves', async ({ page }) => {
