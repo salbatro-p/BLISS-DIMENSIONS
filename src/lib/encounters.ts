@@ -25,7 +25,9 @@ export type EncounterTypeId =
   | 'bandit-ambush' | 'merchant-caravan' | 'shrine-echoes'
   | 'storm-shelter' | 'herd-stampede' | 'ruins-guardian'
   | 'festival-lanterns' | 'rival-duel' | 'lost-traveler'
-  | 'mimic-chest' | 'night-wolves' | 'wandering-sage';
+  | 'mimic-chest' | 'night-wolves' | 'wandering-sage'
+  | 'echo-mimic' | 'asymptote-stalker' | 'denominator-spider'
+  | 'derivative-hound';
 
 export type FlashMode =
   | 'parts'      // each part flashes alone, repeatedly (bandits)
@@ -215,6 +217,54 @@ export const ENCOUNTER_TYPES: EncounterType[] = [
     timerSec: 0, stakeInsight: 0, stakeMaterials: 0, rewardInsight: 16,
     recoversStolen: false, prefilled: 0.34, conditionTile: false,
     nearMissBank: false, figureKeys: ['creature-crystal-owl'],
+  },
+  {
+    id: 'echo-mimic', icon: '🪞',
+    nameTr: 'Yankı Taklitçisi', nameAr: 'مقلد الصدى',
+    descTr: 'Taklitçi kuralını bir işareti değişmiş hâliyle tekrarlar; sessizken yaklaşır, doğru işareti ezberden üretince donar.',
+    descAr: 'يكرر المقلد قاعدتك مع تغيير إشارة واحدة؛ يقترب في الصمت ويتجمد عندما تنتج الإشارة الصحيحة من الذاكرة.',
+    demandTr: 'Ben senim… işaretim doğru, değil mi?',
+    demandAr: 'أنا أنت… إشارتي صحيحة، أليس كذلك؟',
+    flashMode: 'parts', flashRounds: 2, flashMs: 900, ruleCount: 1,
+    timerSec: 50, stakeInsight: 14, stakeMaterials: 1, rewardInsight: 24,
+    recoversStolen: true, prefilled: 0, conditionTile: false,
+    nearMissBank: true, figureKeys: ['enemy-elf'],
+  },
+  {
+    id: 'asymptote-stalker', icon: '📈',
+    nameTr: 'Asimptot Avcısı', nameAr: 'مطارد خط التقارب',
+    descTr: 'Avcı 1/x gibi yaklaşır: limit adımlarını ürettikçe asla varamaz, üretmeyi bırakırsan varır.',
+    descAr: 'يقترب المطارد مثل واحد على س: ما دمت تنتج خطوات النهاية لا يصل أبدا، وإن توقفت وصل.',
+    demandTr: 'Yaklaşıyorum… ama asla varamıyorum. Üretmeye devam et!',
+    demandAr: 'أقترب… لكن لا أصل أبدا. واصل الإنتاج!',
+    flashMode: 'sequence', flashRounds: 2, flashMs: 850, ruleCount: 1,
+    timerSec: 55, stakeInsight: 16, stakeMaterials: 1, rewardInsight: 26,
+    recoversStolen: true, prefilled: 0, conditionTile: true,
+    nearMissBank: false, figureKeys: ['enemy-snake'],
+  },
+  {
+    id: 'denominator-spider', icon: '🕷️',
+    nameTr: 'Payda Örümceği', nameAr: 'عنكبوت المقام',
+    descTr: 'Örümceğin bacakları paydadır: her doğru karo bir bacağı katlar, yanlış karo bacağı geri büyütür.',
+    descAr: 'أرجل العنكبوت هي المقام: كل قطعة صحيحة تطوي رجلا، والقطعة الخاطئة تعيد نموها.',
+    demandTr: 'Paydayı sadeleştir, bacaklarım katlansın!',
+    demandAr: 'بسط المقام لتنطوي أرجلي!',
+    flashMode: 'parts', flashRounds: 2, flashMs: 900, ruleCount: 1,
+    timerSec: 60, stakeInsight: 14, stakeMaterials: 1, rewardInsight: 24,
+    recoversStolen: true, prefilled: 0, conditionTile: true,
+    nearMissBank: true, figureKeys: ['enemy-spider'],
+  },
+  {
+    id: 'derivative-hound', icon: '🐺',
+    nameTr: 'Türev Tazısı', nameAr: 'كلب المشتقة',
+    descTr: 'Tazı hızını okur, nereye gideceğini tahmin eder; türevi üretince kapılar açılır, tazı yavaşlar.',
+    descAr: 'يقرأ الكلب سرعتك ويتنبأ بوجهتك؛ عندما تنتج المشتقة تفتح الأبواب ويبطأ الكلب.',
+    demandTr: 'Nereye koşacağını biliyorum! Türevi söyle de yavaşlayayım.',
+    demandAr: 'أعرف إلى أين ستركض! قل المشتقة لأبطئ.',
+    flashMode: 'parts', flashRounds: 1, flashMs: 800, ruleCount: 1,
+    timerSec: 40, stakeInsight: 16, stakeMaterials: 1, rewardInsight: 26,
+    recoversStolen: true, prefilled: 0, conditionTile: false,
+    nearMissBank: true, figureKeys: ['enemy-predator'],
   },
 ];
 export const ENCOUNTER_BY_ID: Record<EncounterTypeId, EncounterType> =
@@ -512,7 +562,8 @@ export function resolveEncounter(
     materials: Partial<Record<MaterialId, number>>;
   },
   familyMaterial: MaterialId, now = Date.now(),
-  opts: { training?: boolean; gentle?: boolean } = {},
+  opts: { training?: boolean; gentle?: boolean;
+    bonus?: { insight: number; tokens: number } } = {},
 ): EncounterOutcome {
   const next: EncounterLedger = {
     stolenInsight: ledger.stolenInsight,
@@ -541,6 +592,9 @@ export function resolveEncounter(
   if (success) {
     insightDelta += type.rewardInsight;
     tokensDelta += 10; // encounter win pays tokens (production-earned)
+    // Modifier bonus (v2.5): harder staging pays more, success only.
+    insightDelta += Math.max(0, opts.bonus?.insight ?? 0);
+    tokensDelta += Math.max(0, opts.bonus?.tokens ?? 0);
     if (type.recoversStolen && next.stolenTokens > 0) {
       tokensDelta += next.stolenTokens;
       next.stolenTokens = 0;
@@ -1233,4 +1287,87 @@ export function checkModifiedProduction(
   const expected = plan.productionOrder.map((i) => plan.parts[i] as string);
   return assembled.length === expected.length
     && assembled.every((tile, i) => tile === expected[i]);
+}
+
+
+// ---------------------------------------------------------------------------
+// v2.5 creature staging: how the four new kinds read in world + overlay.
+// Pressure is staging only: correct tiles push the creature back / fold
+// legs / slow the hound; wrong or idle beats let it closer. Reaching
+// max pressure never instant-fails (forgiving law); the timer/stakes
+// of the encounter type remain the only failure path.
+// ---------------------------------------------------------------------------
+export interface CreatureStaging {
+  typeId: EncounterTypeId;
+  /** Agent kind spawned in the world for this encounter family. */
+  agentKind: string;
+  stageTr: string; stageAr: string;
+  /** Unit label for the pressure track (legs, distance, speed...). */
+  unitTr: string; unitAr: string;
+}
+export const CREATURE_STAGING: Partial<Record<EncounterTypeId, CreatureStaging>> = {
+  'echo-mimic': {
+    typeId: 'echo-mimic', agentKind: 'echo-mimic',
+    stageTr: 'Sessizken yaklaşır, doğru karoda donar. İşareti ezberden üret!',
+    stageAr: 'يقترب في الصمت ويتجمد عند القطعة الصحيحة. أنتج الإشارة من الذاكرة!',
+    unitTr: 'mesafe', unitAr: 'المسافة',
+  },
+  'asymptote-stalker': {
+    typeId: 'asymptote-stalker', agentKind: 'asymptote-stalker',
+    stageTr: 'Mesafesi 1/(1+doğru karo): ürettikçe varamaz.',
+    stageAr: 'مسافته واحد على واحد زائد القطع الصحيحة: ما دمت تنتج لا يصل.',
+    unitTr: 'mesafe', unitAr: 'المسافة',
+  },
+  'denominator-spider': {
+    typeId: 'denominator-spider', agentKind: 'denominator-spider',
+    stageTr: 'Her doğru karo bir bacağı katlar.',
+    stageAr: 'كل قطعة صحيحة تطوي رجلا.',
+    unitTr: 'bacak', unitAr: 'الأرجل',
+  },
+  'derivative-hound': {
+    typeId: 'derivative-hound', agentKind: 'derivative-hound',
+    stageTr: 'Hızını tahmin eder; doğru karo onu yavaşlatır.',
+    stageAr: 'يتنبأ بسرعتك؛ القطعة الصحيحة تبطئه.',
+    unitTr: 'hız', unitAr: 'السرعة',
+  },
+};
+
+/** Correct-prefix length of an assembly (production progress). */
+export function correctPrefix(plan: FlashPlan, assembled: string[]): number {
+  const order = plan.productionOrder
+    ?? plan.parts.map((_, i) => i);
+  let n = 0;
+  for (let i = 0; i < assembled.length && i < order.length; i++) {
+    if (assembled[i] !== plan.parts[order[i] as number]) break;
+    n += 1;
+  }
+  return n;
+}
+
+/**
+ * Creature pressure 0..1 for overlay staging: starts mid, correct
+ * production pushes it down, a wrong tile lets it surge. Purely
+ * presentational — never changes stakes, timer, or correctness.
+ */
+export function creaturePressure(
+  plan: FlashPlan, assembled: string[], wrongAttempts = 0,
+): number {
+  const total = Math.max(plan.parts.length, 1);
+  const done = correctPrefix(plan, assembled) / total;
+  const wrong = Math.min(wrongAttempts, 4) * 0.09;
+  return Math.min(1, Math.max(0, 0.72 - done * 0.72 + wrong));
+}
+
+/** Spider legs remaining (8 -> 0 as production completes). */
+export function spiderLegs(plan: FlashPlan, assembled: string[]): number {
+  const total = Math.max(plan.parts.length, 1);
+  const done = correctPrefix(plan, assembled);
+  return Math.max(0, Math.ceil(8 * (1 - done / total)));
+}
+
+/** Asymptote distance: 1/(1+correct tiles), never reaches zero early. */
+export function asymptoteDistance(
+  plan: FlashPlan, assembled: string[],
+): number {
+  return 1 / (1 + correctPrefix(plan, assembled));
 }

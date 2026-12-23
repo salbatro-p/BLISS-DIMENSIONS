@@ -188,6 +188,53 @@ export function spatialGain(dist?: number | null): number {
 }
 let climbStep = 0;
 
+// --- Spatialization (v2.5): StereoPanner + distance gain ----------
+// Raw Web Audio (platform API, no library): listener heading follows
+// the hero, bearing is the world direction to the source. Pan is
+// sin(relative bearing): source on the hero's right pans right.
+// Voice cap: spatial cues steal by simply not stacking — a cue
+// inside 90ms of the previous same-kind cue is dropped.
+let listenerHeading = Math.PI;
+export function setListenerHeading(heading: number): void {
+  if (Number.isFinite(heading)) listenerHeading = heading;
+}
+/** Stereo pan -1..1 for a world bearing relative to hero heading. */
+export function panForBearing(
+  bearing: number, heading = listenerHeading,
+): number {
+  if (!Number.isFinite(bearing)) return 0;
+  // Heading convention: forward = (sin h, cos h). Right vector is
+  // (-cos h, sin h); pan = dot(sourceDir, right) clamped.
+  const sx = Math.sin(bearing); const sz = Math.cos(bearing);
+  const rx = -Math.cos(heading); const rz = Math.sin(heading);
+  return Math.min(1, Math.max(-1, sx * rx + sz * rz));
+}
+const lastSpatialAt = new Map<string, number>();
+function tonePan(
+  freq: number, start: number, dur: number, type: OscillatorType,
+  gain: number, pan: number,
+): void {
+  if (!soundOn || soundVolume <= 0) return;
+  const audio = ac();
+  if (!audio) return;
+  const osc = audio.createOscillator();
+  const g = audio.createGain();
+  osc.type = type;
+  osc.frequency.value = freq;
+  const t0 = audio.currentTime + start;
+  g.gain.setValueAtTime(gain * soundVolume, t0);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  if (typeof audio.createStereoPanner === 'function') {
+    const panner = audio.createStereoPanner();
+    panner.pan.value = Math.min(1, Math.max(-1, pan));
+    osc.connect(g).connect(panner).connect(audio.destination);
+  } else {
+    osc.connect(g).connect(audio.destination);
+  }
+  osc.start(t0);
+  osc.stop(t0 + dur);
+}
+
 export const sfx = {
   footstep(surface: FootSurface) {
     const f = FOOTSTEP[surface];
@@ -305,7 +352,46 @@ export const sfx = {
    * (substring) so engine naming can evolve without breaking audio.
    * Unknown kinds get a quiet spatial blip, never a reward sound.
    */
-  enemyEvent(kind: string, dist?: number | null) {
+  /**
+   * Spatial cue at a world bearing: panned + distance-attenuated.
+   * Kinds: alert/growl/blip/bark/whisper. Non-audio telegraphs
+   * always accompany these in the HUD (accessibility law).
+   */
+  spatial(kind: string, dist?: number | null, bearing?: number | null) {
+    const now = Date.now();
+    if (now - (lastSpatialAt.get(kind) ?? 0) < 90) return;
+    lastSpatialAt.set(kind, now);
+    const g = spatialGain(dist);
+    const pan = bearing === undefined || bearing === null
+      ? 0 : panForBearing(bearing);
+    const k = kind.toLowerCase();
+    if (k.includes('growl') || k.includes('horror')) {
+      tonePan(82, 0, 0.55, 'sawtooth', 0.07 * g, pan);
+      tonePan(65, 0.08, 0.5, 'triangle', 0.05 * g, pan);
+    } else if (k.includes('alert') || k.includes('attack')) {
+      tonePan(233, 0, 0.16, 'square', 0.06 * g, pan);
+      tonePan(349, 0.09, 0.2, 'square', 0.06 * g, pan);
+    } else if (k.includes('bark')) {
+      // Companion vocalization blip, pitch by urgency (dist proxy).
+      tonePan(740, 0, 0.09, 'sine', 0.045 * g, pan);
+      tonePan(920, 0.1, 0.11, 'sine', 0.04 * g, pan);
+    } else if (k.includes('whisper') || k.includes('fog')) {
+      tonePan(1560, 0, 0.3, 'sine', 0.02 * g, pan);
+      tonePan(1170, 0.16, 0.34, 'sine', 0.016 * g, pan);
+    } else {
+      tonePan(520, 0, 0.1, 'triangle', 0.04 * g, pan);
+    }
+  },
+  enemyEvent(kind: string, dist?: number | null, bearing?: number | null) {
+    if (bearing !== undefined && bearing !== null) {
+      const k0 = kind.toLowerCase();
+      if (k0.includes('horror') || k0.includes('growl')) {
+        sfx.spatial('growl', dist, bearing);
+      } else if (k0.includes('alert') || k0.includes('chase')
+        || k0.includes('attack') || k0.includes('aggro')) {
+        sfx.spatial('alert', dist, bearing);
+      }
+    }
     const k = kind.toLowerCase();
     // Engine kinds: alert = pack entered combat, chase, attack
     // (windup), flee, stagger, horror (night stalker).

@@ -162,6 +162,10 @@ export const CHALLENGE_FOR_ENCOUNTER: Record<EncounterTypeId, ChallengeKind> = {
   'rival-duel': 'boss-duel',
   'lost-traveler': 'escort',
   'merchant-caravan': 'gather-fishing',
+  'echo-mimic': 'boss-duel',
+  'asymptote-stalker': 'predator-escape',
+  'denominator-spider': 'tower-climb',
+  'derivative-hound': 'race-checkpoints',
 };
 
 /** Difficulty 1..5 from verified progress (mastered + completions). */

@@ -813,6 +813,8 @@ export interface WorldState {
   partner: PartnerState;
   /** Shop wishlist item ids (tutorial + long-term goal pin). */
   wishlist: string[];
+  /** Concentric lesson rings passed (player level). */
+  ringsPassed: number;
 }
 export const freshWorld = (): WorldState => ({
   materials: emptyBag(), creatures: {}, hybrids: [], buildings: {},
@@ -832,6 +834,7 @@ export const freshWorld = (): WorldState => ({
   tutorial: freshTutorial(),
   partner: freshPartner(),
   wishlist: [],
+  ringsPassed: 0,
 });
 export type WorldEvent =
   | { type: 'captured'; speciesId: string }
@@ -854,6 +857,7 @@ const cloneWorld = (w: WorldState): WorldState => ({
   tutorial: { ...(w.tutorial ?? freshTutorial()) },
   partner: { ...(w.partner ?? freshPartner()) },
   wishlist: [...(w.wishlist ?? [])],
+  ringsPassed: w.ringsPassed ?? 0,
   continent: {
     claimedWaves: [...(w.continent?.claimedWaves ?? [])],
     claimedPois: [...(w.continent?.claimedPois ?? [])],

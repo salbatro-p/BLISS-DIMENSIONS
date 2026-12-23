@@ -7,11 +7,13 @@
  * real progress are never forced through it.
  */
 export type TutorialStepId =
-  | 'move' | 'look-gate' | 'companion' | 'produce' | 'bond'
+  | 'move' | 'look-gate' | 'companion' | 'blob-help' | 'produce'
+  | 'mushroom-help' | 'bond'
   | 'campfire' | 'ambush' | 'map' | 'wishlist' | 'mayor' | 'release';
 
 export const TUTORIAL_STEPS: TutorialStepId[] = [
-  'move', 'look-gate', 'companion', 'produce', 'bond',
+  'move', 'look-gate', 'companion', 'produce', 'blob-help',
+  'mushroom-help', 'bond',
   'campfire', 'ambush', 'map', 'wishlist', 'mayor', 'release',
 ];
 
@@ -53,11 +55,19 @@ export const TUTORIAL_TEXT: Record<TutorialStepId, TutorialStepText> = {
   },
   companion: {
     icon: '🐾',
-    guideTr: 'Ben sana yardım ederim. Kuralları sen üretirsin, ben cevap vermem!',
-    guideAr: 'أساعدك، لكنك أنت تنتج القواعد، لا أجيب عنك!',
-    objectiveTr: 'Yoldaşınla tanış',
-    objectiveAr: 'تعرف على رفيقك',
+    guideTr: 'İki yoldaşın kapsüllerde bekler, peşine yapışmazlar. Ezber testini geçersen güç kazanır, gerektiğinde çağırırsın: Yeşil Damla parıltı bulur, Mantar Dost parçaları bir kez daha parlatır!',
+    guideAr: 'رفيقاك ينتظران في الكبسولات ولا يلتصقان بك. إن نجحت في اختبار الحفظ كسبت قوة واستدعيتهما عند الحاجة: القطرة الخضراء تجد البريق، وصديق الفطر يجعل الأجزاء تلمع مرة إضافية!',
+    objectiveTr: 'İki yoldaşının faydasını gör',
+    objectiveAr: 'انظر فائدة رفيقيك',
     actionTr: 'Merhaba yoldaş!', actionAr: 'مرحبا أيها الرفيق!',
+  },
+  'blob-help': {
+    icon: '🟢',
+    guideTr: 'Testi geçtin, gücün doldu! Şimdi Yeşil Damlayı kapsülden çağır: parıltıyı işaretleyecek, topla, sonra geri çağırırız.',
+    guideAr: 'نجحت في الاختبار وامتلأت قوتك! الآن استدع القطرة الخضراء من الكبسولة: ستعلم البريق، اجمعه، ثم نعيدها.',
+    objectiveTr: 'Yeşil Damla işaretlesin, parıltıyı topla',
+    objectiveAr: 'دع القطرة الخضراء تعلم، واجمع البريق',
+    actionTr: '🟢 Çağır ve işaretlet', actionAr: '🟢 استدع وعلم',
   },
   produce: {
     icon: '∑',
@@ -67,10 +77,18 @@ export const TUTORIAL_TEXT: Record<TutorialStepId, TutorialStepText> = {
     objectiveAr: 'أنتج القاعدة من الذاكرة واكسب الجمر للنار',
     actionTr: 'Başla', actionAr: 'ابدأ',
   },
+  'mushroom-help': {
+    icon: '🍄',
+    guideTr: 'Şimdi Mantar Dostu kapsülden çağır: şarkı söyleyecek, parçalar bir kez daha parlayacak. Cevabı yine sen üreteceksin!',
+    guideAr: 'الآن استدع صديق الفطر من الكبسولة: سيغني فتلمع الأجزاء مرة إضافية. وأنت تنتج الجواب بنفسك!',
+    objectiveTr: 'Mantar Dost ekstra parlama versin',
+    objectiveAr: 'دع صديق الفطر يعط لمعانا إضافيا',
+    actionTr: '🍄 Çağır, şarkıyı dinle', actionAr: '🍄 استدع واسمع الغناء',
+  },
   bond: {
     icon: '❤️',
-    guideTr: 'Ürettikçe güçleniriz. Doğru üretim yeteneğimi doldurur!',
-    guideAr: 'كلما أنتجت ازددنا قوة. الإنتاج الصحيح يملأ مهارتي!',
+    guideTr: 'Döngü bu: test geç, güç kazan, çağır, yardım al, geri çağır. Beslersen bağımız büyür!',
+    guideAr: 'هذه هي الدورة: انجح في الاختبار، اكسب قوة، استدع، خذ المساعدة، ثم أعد. وإن أطعمتني كبرت رابطتنا!',
     objectiveTr: 'Yoldaşınla bağ kur',
     objectiveAr: 'ارتبط برفيقك',
     actionTr: 'Bağ kur ❤️', actionAr: 'ارتبط ❤️',

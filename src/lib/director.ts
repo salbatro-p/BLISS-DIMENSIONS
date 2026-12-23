@@ -8,7 +8,7 @@
  *   lands at least every 60s: micro-beats every 35–50s of movement.
  * - Full encounters target every 120–180s of active travel, with a
  *   global grace after each one — never pile-ups, never idle firing.
- * - The walking pool is ALL 12 encounter types, weighted by context
+ * - The walking pool is ALL 16 encounter types, weighted by context
  *   (night/rain/near-base), no-repeat of the previous type, and a
  *   cooldown-blocked roll re-rolls instead of stalling (Bug 2.4).
  * - Safe zones (base plaza, Lesson Cities, lit campfire) never
@@ -143,12 +143,12 @@ export type DirectorEvent =
   | { kind: 'encounter'; typeId: EncounterTypeId };
 
 /**
- * Weighted pool over ALL 12 types. Context shifts weights (wolves
+ * Weighted pool over ALL 16 types. Context shifts weights (wolves
  * and storm at night/rain, merchant/sage/traveler near base,
  * festival by day); previous type and cooldown-blocked types are
  * excluded; after 2 failures the next is gentle (stake 0).
  * Deterministic per (seed, count); returns null only if every type
- * is blocked (caller then waits — with 12 types and 90s cooldowns
+ * is blocked (caller then waits — with 16 types and 90s cooldowns
  * that cannot stall the walk, micro-beats keep landing).
  */
 export function pickEncounterType(
@@ -167,6 +167,11 @@ export function pickEncounterType(
     if (type.id === 'night-wolves') w = ctx.isNight ? 26 : 2;
     if (type.id === 'storm-shelter') w = ctx.raining ? 24 : 6;
     if (type.id === 'festival-lanterns') w = ctx.isNight ? 14 : 10;
+    // v2.5 creatures: horror kinds own the night, hound the day.
+    if (type.id === 'asymptote-stalker') w = ctx.isNight ? 22 : 4;
+    if (type.id === 'echo-mimic') w = ctx.isNight ? 18 : 7;
+    if (type.id === 'derivative-hound') w = ctx.isNight ? 8 : 15;
+    if (type.id === 'denominator-spider') w = ctx.raining ? 16 : 10;
     if (ctx.nearBase
       && (type.id === 'merchant-caravan' || type.id === 'wandering-sage'
         || type.id === 'lost-traveler')) w = 18;

@@ -169,7 +169,8 @@ const WorldSchema = z.object({
   }),
   tutorial: z.object({
     status: z.enum(['not-started', 'active', 'done', 'skipped']),
-    step: z.enum(['move', 'look-gate', 'companion', 'produce', 'bond',
+    step: z.enum(['move', 'look-gate', 'companion', 'blob-help', 'produce',
+  'mushroom-help', 'bond',
       'campfire', 'ambush', 'map', 'wishlist', 'mayor', 'release']),
     guideId: z.string().nullable(),
   }).default({ status: 'not-started', step: 'move', guideId: null }),
@@ -178,10 +179,17 @@ const WorldSchema = z.object({
     charge: nnInt,
     shieldNext: z.boolean().default(false),
     extraFlashNext: z.boolean().default(false),
+    bond: nnInt.max(100).default(0),
+    team: z.array(z.string()).max(3).default([]),
+    summonedId: z.string().nullable().default(null),
+    introduced: z.array(z.string()).default([]),
   }).default({
     activeId: null, charge: 0, shieldNext: false, extraFlashNext: false,
+    bond: 0, team: [], summonedId: null, introduced: [],
   }),
   wishlist: z.array(z.string()).default([]),
+  /** Concentric lesson rings passed (player level, v2.5). */
+  ringsPassed: nnInt.default(0),
 });
 export type { WorldState };
 
@@ -236,10 +244,13 @@ export const SettingsSchema = z.object({
   volume: z.number().min(0).max(1).default(0.8),
   /** Camera-drag sensitivity multiplier. */
   sensitivity: z.number().min(0.4).max(2.5).default(1),
+  /** GTA grammar: side radar rotates with heading (v2.5 persisted). */
+  minimapHeadingUp: z.boolean().default(true),
 });
 export type Settings = z.infer<typeof SettingsSchema>;
 export const DEFAULT_SETTINGS: Settings = {
   quality: 'auto', soundOn: true, volume: 0.8, sensitivity: 1,
+  minimapHeadingUp: true,
 };
 
 /** Where Continue resumes: hero position/heading + last screen. */
@@ -379,7 +390,8 @@ interface GameState extends Omit<Persisted, 'version'> {
   /** Resolve encounter stakes (insight/materials/stolen pool). */
   recordEncounter: (
     typeId: EncounterTypeId, success: boolean, ruleId: string,
-    opts?: { training?: boolean; gentle?: boolean },
+    opts?: { training?: boolean; gentle?: boolean;
+      bonus?: { insight: number; tokens: number } },
   ) => EncounterOutcome;
   buyShopItem: (itemId: string) => BuyReason;
   equipShopItem: (itemId: string | null) => void;
@@ -406,6 +418,17 @@ interface GameState extends Omit<Persisted, 'version'> {
   }) => void;
   toggleWishlist: (itemId: string) => void;
   addPartnerCharge: (n: number) => void;
+  /** Feed active partner 1 ember: bond +12. False if no ember/partner. */
+  feedPartner: () => boolean;
+  /** Put a companion into the 3-slot team (and throw it out). */
+  setTeamMember: (id: string) => void;
+  /** Summon active partner out of capsule (costs 1 production charge). */
+  summonPartner: () => boolean;
+  /** Recall into capsule (free, always allowed). */
+  recallPartner: () => void;
+  markIntroduced: (id: string) => void;
+  /** Pass current ring gate test: territory expands one ring. */
+  passRing: () => void;
 }
 
 /** Minimal storage surface (localStorage in app, fake in tests). */
@@ -425,61 +448,108 @@ function parseSaveRaw(raw: string | null): Persisted | null {
   }
 }
 
+/** FNV-1a checksum of a raw save string (tamper/truncation guard). */
+export function saveChecksum(raw: string): string {
+  let h = 2166136261;
+  for (let i = 0; i < raw.length; i++) {
+    h ^= raw.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(16).padStart(8, '0');
+}
+
+/** All save slots (v2.5 staged/mirror hardening). */
+export const SAVE_SLOT_SUFFIXES = [
+  '', '-backup', '-quarantine', '-staged', '-mirror', '-checksum',
+] as const;
+
+function slotValid(
+  storage: StorageLike, name: string, suffix: string,
+): { raw: string; state: Persisted } | null {
+  let raw: string | null = null;
+  try { raw = storage.getItem(`${name}${suffix}`); } catch { return null; }
+  if (!raw) return null;
+  const state = parseSaveRaw(raw);
+  if (!state) return null;
+  // Checksum sidecar guards the main slot; legacy saves without a
+  // sidecar are accepted on Zod validation alone (migration-safe).
+  if (suffix === '') {
+    let sum: string | null = null;
+    try { sum = storage.getItem(`${name}-checksum`); } catch { /* ignore */ }
+    if (sum !== null && sum !== saveChecksum(raw)) return null;
+  }
+  return { raw, state };
+}
+
 /**
- * Read the save with recovery (v2.3, REVIEW §16): a corrupt main slot
- * is quarantined verbatim (never silently wiped), the last-good
- * backup slot is restored when present, and only when neither parses
- * does a fresh state start — with a notice the title screen shows.
+ * Read the save with recovery (v2.3 REVIEW §16 + v2.5 hardening):
+ * main -> staged (interrupted write) -> mirror -> backup. A corrupt
+ * main slot is quarantined verbatim (never silently wiped) and the
+ * first valid slot is promoted back to main. Only when nothing
+ * parses does a fresh state start — with a notice the title shows.
  */
 export function readSave(
   storage: StorageLike, name: string,
 ): { state: Persisted; notice: SaveNotice } {
+  const main = slotValid(storage, name, '');
+  if (main) return { state: main.state, notice: null };
   let raw: string | null = null;
   try { raw = storage.getItem(name); } catch { raw = null; }
-  const main = parseSaveRaw(raw);
-  if (main) return { state: main, notice: null };
-  let backupRaw: string | null = null;
-  try { backupRaw = storage.getItem(`${name}-backup`); } catch { /* ignore */ }
-  const backup = parseSaveRaw(backupRaw);
   if (raw !== null) {
-    // Main slot exists but does not parse: quarantine it for recovery
-    // instead of overwriting the only copy of the player's progress.
     try { storage.setItem(`${name}-quarantine`, raw); } catch { /* ignore */ }
-    if (backup && backupRaw) {
-      try { storage.setItem(name, backupRaw); } catch { /* ignore */ }
-      return { state: backup, notice: 'recovered-backup' };
-    }
-    return { state: FRESH, notice: 'corrupt-quarantined' };
   }
-  if (backup) return { state: backup, notice: 'recovered-backup' };
+  for (const suffix of ['-staged', '-mirror', '-backup'] as const) {
+    const candidate = slotValid(storage, name, suffix);
+    if (candidate) {
+      try {
+        storage.setItem(name, candidate.raw);
+        storage.setItem(`${name}-checksum`, saveChecksum(candidate.raw));
+      } catch { /* recovery still returns the state */ }
+      return { state: candidate.state, notice: 'recovered-backup' };
+    }
+  }
+  if (raw !== null) return { state: FRESH, notice: 'corrupt-quarantined' };
   return { state: FRESH, notice: null };
 }
 
 /**
- * Write the save, first copying the previous *valid* main slot to the
- * backup slot. Returns false when storage is unavailable/full.
+ * Staged write (v2.5): validate -> write staged -> read back and
+ * verify checksum -> back up previous valid main -> promote to
+ * main + checksum + mirror -> clear staged. Garbage is never
+ * promoted; a crash mid-write leaves a recoverable staged slot.
+ * Returns false when storage is unavailable/full/invalid.
  */
 export function writeSave(
   storage: StorageLike, name: string, value: string,
 ): boolean {
+  if (!parseSaveRaw(value)) return false; // never promote garbage
   try {
+    storage.setItem(`${name}-staged`, value);
+    const readBack = storage.getItem(`${name}-staged`);
+    if (readBack !== value
+      || saveChecksum(readBack) !== saveChecksum(value)) {
+      return false; // staged copy unverifiable: main untouched
+    }
     const prev = storage.getItem(name);
     if (prev && prev !== value && parseSaveRaw(prev)) {
       try { storage.setItem(`${name}-backup`, prev); } catch { /* keep going */ }
     }
     storage.setItem(name, value);
+    try { storage.setItem(`${name}-checksum`, saveChecksum(value)); }
+    catch { /* Zod validation still guards reads */ }
+    try { storage.setItem(`${name}-mirror`, value); }
+    catch { /* mirror is best-effort redundancy */ }
+    try { storage.removeItem(`${name}-staged`); } catch { /* ignore */ }
     return true;
   } catch {
     return false;
   }
 }
 
-/** Explicit New Game / reset: old backup+quarantine must not resurrect. */
+/** Explicit New Game / reset: no slot may resurrect the old save. */
 export function clearSaveSlots(storage: StorageLike, name: string): void {
-  // Main too: otherwise the next write would back up the pre-reset
-  // save and a later corruption would resurrect it.
-  for (const key of [name, `${name}-backup`, `${name}-quarantine`]) {
-    try { storage.removeItem(key); } catch { /* ignore */ }
+  for (const suffix of SAVE_SLOT_SUFFIXES) {
+    try { storage.removeItem(`${name}${suffix}`); } catch { /* ignore */ }
   }
 }
 
@@ -937,7 +1007,13 @@ export const useGame = create<GameState>()(
         set((s) => ({
           world: {
             ...s.world,
-            partner: { ...s.world.partner, activeId: id },
+            partner: {
+              ...s.world.partner, activeId: id,
+              team: id
+                ? [...new Set([id, ...(s.world.partner.team ?? [])])]
+                  .slice(0, 3)
+                : (s.world.partner.team ?? []),
+            },
             tutorial: id
               ? { ...s.world.tutorial, guideId: id } : s.world.tutorial,
           },
@@ -972,6 +1048,79 @@ export const useGame = create<GameState>()(
               ...s.world.partner,
               charge: Math.min(9, s.world.partner.charge + n),
             },
+          },
+        })),
+      feedPartner: () => {
+        const s = get();
+        if (!s.world.partner.activeId
+          || s.world.materials.ember < 1
+          || (s.world.partner.bond ?? 0) >= 100) return false;
+        set((st) => ({
+          world: {
+            ...st.world,
+            materials: {
+              ...st.world.materials,
+              ember: st.world.materials.ember - 1,
+            },
+            partner: {
+              ...st.world.partner,
+              bond: Math.min(100, (st.world.partner.bond ?? 0) + 12),
+            },
+          },
+        }));
+        return true;
+      },
+      setTeamMember: (id) =>
+        set((s) => ({
+          world: {
+            ...s.world,
+            partner: {
+              ...s.world.partner, activeId: id,
+              team: [...new Set([id, ...(s.world.partner.team ?? [])])]
+                .slice(0, 3),
+            },
+          },
+        })),
+      summonPartner: () => {
+        const s = get();
+        const partner = s.world.partner;
+        if (!partner.activeId || partner.charge < 1) return false;
+        if (partner.summonedId === partner.activeId) return true;
+        set((st) => ({
+          world: {
+            ...st.world,
+            partner: {
+              ...st.world.partner,
+              charge: st.world.partner.charge - 1,
+              summonedId: st.world.partner.activeId,
+            },
+          },
+        }));
+        return true;
+      },
+      recallPartner: () =>
+        set((s) => ({
+          world: {
+            ...s.world,
+            partner: { ...s.world.partner, summonedId: null },
+          },
+        })),
+      markIntroduced: (id) =>
+        set((s) => ({
+          world: {
+            ...s.world,
+            partner: {
+              ...s.world.partner,
+              introduced: [...new Set(
+                [...(s.world.partner.introduced ?? []), id])],
+            },
+          },
+        })),
+      passRing: () =>
+        set((s) => ({
+          world: {
+            ...s.world,
+            ringsPassed: (s.world.ringsPassed ?? 0) + 1,
           },
         })),
       recordChainRun: (wave, insight, relics) =>
