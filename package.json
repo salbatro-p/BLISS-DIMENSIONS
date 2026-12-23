@@ -1,7 +1,7 @@
 {
   "name": "math-universes",
   "private": true,
-  "version": "2.5.0",
+  "version": "2.6.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -11,7 +11,9 @@
     "test": "vitest run --exclude \"e2e/**\"",
     "typecheck": "tsc -b",
     "verify-bank": "python3 tools/verify_bank.py",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "verify-why": "python3 tools/verify_why.py",
+    "gen-why": "python3 tools/gen_why.py"
   },
   "dependencies": {
     "@capacitor/android": "9.2.0",

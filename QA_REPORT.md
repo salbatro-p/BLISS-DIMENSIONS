@@ -195,3 +195,20 @@ See docs/RESEARCH_v25_oss.md, docs/TAKE_LIST_v25.md,
 docs/REVIEW_v25.md. versionCode 9. No APK binary built in this
 run; no new dependency/asset. Galaxy M12 playtest pending —
 nothing final until owner says it grips him.
+
+## v2.6.0 — ring seal, why, summon combat, Palworld UI grammar (2026-12-23)
+See docs/REVIEW_v26.md (19 angles + 3 lenses, bottleneck audit,
+verification matrix), docs/PLAN_v26_ui_swim_physics.md,
+docs/PLAN_v26_understand_summon.md, docs/AUDIT_v26_ring_escape.md.
+Slice 1: ring territory sealed (verdict at every entry point),
+rigidbody collision profiles, swim look. Slice 2: understanding-why
+cards (108, verified) + summon as core combat. Slice 3: HUD corner
+clusters + centre-band queue (no stacking), party/capsule bar,
+equipped slot, persistent tab shell (Bag/Companions/Build/Quests/
+Shop/Codex/Story/Options/Credits), bag grid, creature box 3-pane,
+build categories + base workers, map filters/pin card, codex
+next-unlocks ladder, pause that freezes the simulation, options,
+deterministic capture readout (exact mastery %, no RNG) + shake
+rehearsal naming the missing rule. versionCode 10. No APK binary
+built in this run; no new dependency/asset in slice 3. Galaxy M12
+playtest pending — nothing final until owner says it grips him.
