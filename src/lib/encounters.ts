@@ -235,6 +235,27 @@ export interface FlashPlan {
   /** Indices pre-filled for faded production. */
   prefilledIndices: number[];
   conditionTile: string | null;
+  /**
+   * v2.4 creative modifiers attached to this plan (optional and
+   * backwards-compatible: absent = plain v2.3 encounter). See the
+   * modifier pool at the end of this file; modifiers never change
+   * `parts`/`fullAnswer`, only how production is staged.
+   */
+  modifiers?: EncounterModifier[];
+  /**
+   * Casting order as part indices when a modifier reorders
+   * production (shielded: condition tile first). The final written
+   * statement always stays in canonical `parts` order.
+   */
+  productionOrder?: number[];
+  /** Tile-thief: index into `parts` held hostage until the rest is recited. */
+  stolenTileIndex?: number | null;
+  /** Splitter: production rounds as part-index groups, in order. */
+  splitRounds?: number[][];
+  /** Timer after modifiers (timer curse); absent = type timer rules. */
+  modifierTimerSec?: number;
+  /** Extra reward for beating modifiers (bonus only, never extra stake). */
+  modifierRewardBonus?: { insight: number; tokens: number };
 }
 
 /**
@@ -377,6 +398,7 @@ export function conditionTileFor(
  */
 export function buildFlashPlan(
   rule: Rule, instanceIndex: number, type: EncounterType, seedKey: string,
+  modifiers?: readonly EncounterModifier[],
 ): FlashPlan {
   const inst = rule.instances[instanceIndex % rule.instances.length]
     ?? (rule.instances[0] as Rule['instances'][number]);
@@ -404,10 +426,16 @@ export function buildFlashPlan(
   const prefilledCount = Math.floor(parts.length * type.prefilled);
   const prefilledIndices = Array.from(
     { length: prefilledCount }, (_, i) => i);
-  return {
+  const plan: FlashPlan = {
     ruleId: rule.id, promptTex: inst.promptTex, parts, fullAnswer,
     bank, prefilledIndices, conditionTile,
   };
+  // v2.4: optional modifier layer. Omitted/empty = exact v2.3 plan.
+  return modifiers && modifiers.length > 0
+    ? applyModifiersToPlan(plan, modifiers, {
+      seedKey, baseTimerSec: type.timerSec,
+    })
+    : plan;
 }
 
 /** Exact-sequence production check (order matters, no partial credit). */
@@ -655,4 +683,554 @@ export function travelAmbush(
     roll -= w;
   }
   return 'bandit-ambush';
+}
+
+// ---------------------------------------------------------------------------
+// v2.4 creative encounter modifiers (additive layer, production only).
+//
+// A modifier is a surprising twist staged AROUND the same flash ->
+// produce core: it never changes the correct answer, never turns
+// production into a pick-one MCQ, and never raises the stake. It
+// only changes how production is performed (a tile held hostage, a
+// condition demanded first, a clock fed by correct tiles...) and
+// pays a bonus on success. First-ever and training encounters get
+// none: teach first, surprise later. Selection is seeded and
+// deterministic per (seedKey, difficulty, context), so a given road
+// ambush always rolls the same twist and tests can pin it.
+//
+// Difficulty contract:
+//   1 = gentle: 0 or 1 playful modifier (splitter / combo chain)
+//   2 = exactly 1 modifier from the wider pool
+//   3 = exactly 2 compatible modifiers (night unlocks the stalker)
+// Friendly figures (merchant, shrine, festival, traveler, sage)
+// only ever receive playful modifiers — the sage does not curse you.
+// ---------------------------------------------------------------------------
+
+export type EncounterModifierId =
+  | 'tile-thief' | 'mirror-sign' | 'splitter' | 'shielded-condition'
+  | 'timer-curse' | 'terrain-hazard' | 'horror-stalker' | 'combo-chain';
+
+export type ModifierDifficulty = 1 | 2 | 3;
+
+/** How the modifier hooks into production (UI/engine staging cue). */
+export type ModifierProductionHook =
+  | 'steal-one-tile-until-rest-recited'
+  | 'add-sign-flipped-decoys'
+  | 'split-production-into-two-rounds'
+  | 'condition-tile-first'
+  | 'shorter-timer-refunded-by-correct-tiles'
+  | 'hazard-advances-on-wrong-retreats-on-correct'
+  | 'stalker-approaches-when-idle-retreats-on-correct'
+  | 'three-linked-productions-multiply-reward';
+
+export interface EncounterModifier {
+  id: EncounterModifierId;
+  icon: string;
+  nameTr: string; nameAr: string;
+  descTr: string; descAr: string;
+  /** Telegraph line shown before production starts (no surprise rules). */
+  telegraphTr: string; telegraphAr: string;
+  /** Lowest difficulty tier that may roll this modifier. */
+  minDifficulty: ModifierDifficulty;
+  /** Base selection weight (affinity types double it). */
+  weight: number;
+  /** Hostile twists never attach to friendly figures. */
+  tone: 'hostile' | 'any';
+  nightOnly: boolean;
+  /** Encounter types this twist fits thematically (weight x2). */
+  affinityTypeIds: EncounterTypeId[];
+  /** Modifiers that must never stack with this one (symmetric). */
+  conflictsWith: EncounterModifierId[];
+  productionHook: ModifierProductionHook;
+  /** Extra flash rounds the staging needs (splitter teaches halves). */
+  extraFlashRounds: number;
+  /** Timer multiplier when the encounter is timed (1 = unchanged). */
+  timerScale: number;
+  /** Timer imposed when the encounter is untimed (0 = stays untimed). */
+  imposedTimerSec: number;
+  /** Seconds refunded per correctly placed tile (timer curse). */
+  secondsPerCorrectTile: number;
+  /** Linked productions in a row (combo chain; 0 = not applicable). */
+  chainLength: number;
+  /** Flash-duration multiplier per chain step (1 = unchanged). */
+  flashMsScalePerStep: number;
+  /** Success bonus. Modifiers pay more; they never stake more. */
+  rewardBonusInsight: number;
+  rewardBonusTokens: number;
+}
+
+export const ENCOUNTER_MODIFIERS: EncounterModifier[] = [
+  {
+    id: 'tile-thief', icon: '🦊',
+    nameTr: 'Karo Hırsızı', nameAr: 'سارق القطعة',
+    descTr: 'Hırsız gerekli bir karoyu kapıp saklar; kalanları ezberden üret, karo geri gelince onu da yerine koyarak kuralı tamamla.',
+    descAr: 'يخطف السارق قطعة لازمة ويخفيها؛ أنتج الباقي من الذاكرة، وعندما تعود القطعة ضعها في مكانها لتكمل القاعدة.',
+    telegraphTr: 'Bir karo eksik! Önce kalanları ezberden üret.',
+    telegraphAr: 'قطعة ناقصة! أنتج الباقي من الذاكرة أولا.',
+    minDifficulty: 2, weight: 12, tone: 'hostile', nightOnly: false,
+    affinityTypeIds: ['bandit-ambush', 'mimic-chest'],
+    conflictsWith: ['shielded-condition'],
+    productionHook: 'steal-one-tile-until-rest-recited',
+    extraFlashRounds: 0, timerScale: 1, imposedTimerSec: 0,
+    secondsPerCorrectTile: 0, chainLength: 0, flashMsScalePerStep: 1,
+    rewardBonusInsight: 8, rewardBonusTokens: 4,
+  },
+  {
+    id: 'mirror-sign', icon: '🪞',
+    nameTr: 'Ayna Düşmanı', nameAr: 'عدو المرآة',
+    descTr: 'Ayna, işaretlerin ikizlerini karoların arasına karıştırır; gerçek işareti ezberden üret, aynanın yalanına kanma.',
+    descAr: 'تخلط المرآة توائم الإشارات بين القطع؛ أنتج الإشارة الحقيقية من الذاكرة ولا تنخدع بكذب المرآة.',
+    telegraphTr: 'İşaretler aynalandı! Hangisi gerçek?',
+    telegraphAr: 'انعكست الإشارات! أيها الحقيقي؟',
+    minDifficulty: 2, weight: 10, tone: 'hostile', nightOnly: false,
+    affinityTypeIds: ['rival-duel', 'mimic-chest'],
+    conflictsWith: [],
+    productionHook: 'add-sign-flipped-decoys',
+    extraFlashRounds: 0, timerScale: 1, imposedTimerSec: 0,
+    secondsPerCorrectTile: 0, chainLength: 0, flashMsScalePerStep: 1,
+    rewardBonusInsight: 8, rewardBonusTokens: 4,
+  },
+  {
+    id: 'splitter', icon: '🧩',
+    nameTr: 'Bölünen Düşman', nameAr: 'العدو المنقسم',
+    descTr: 'Düşman ikiye bölünür: kuralı iki yarı hâlinde, sırayla ve ezberden üret.',
+    descAr: 'ينقسم العدو إلى اثنين: أنتج القاعدة في نصفين، واحدا بعد الآخر، من الذاكرة.',
+    telegraphTr: 'İkiye bölündü! Önce ilk yarı.',
+    telegraphAr: 'انقسم إلى اثنين! النصف الأول أولا.',
+    minDifficulty: 1, weight: 12, tone: 'any', nightOnly: false,
+    affinityTypeIds: ['festival-lanterns', 'shrine-echoes'],
+    conflictsWith: [],
+    productionHook: 'split-production-into-two-rounds',
+    extraFlashRounds: 1, timerScale: 1, imposedTimerSec: 0,
+    secondsPerCorrectTile: 0, chainLength: 0, flashMsScalePerStep: 1,
+    rewardBonusInsight: 6, rewardBonusTokens: 3,
+  },
+  {
+    id: 'shielded-condition', icon: '🛡️',
+    nameTr: 'Kalkanlı Bekçi', nameAr: 'الحارس ذو الدرع',
+    descTr: 'Kalkan ancak koşul karosu önce üretilirse kırılır; sonra kuralın kendisini ezberden üret. Son cümle yine doğru sırayla yazılır.',
+    descAr: 'لا ينكسر الدرع إلا إذا أنتجت قطعة الشرط أولا؛ ثم أنتج القاعدة نفسها من الذاكرة. وتكتب الجملة الأخيرة بترتيبها الصحيح.',
+    telegraphTr: 'Önce koşulu söyle, kalkan kırılsın!',
+    telegraphAr: 'قل الشرط أولا لينكسر الدرع!',
+    minDifficulty: 2, weight: 10, tone: 'hostile', nightOnly: false,
+    affinityTypeIds: ['ruins-guardian'],
+    conflictsWith: ['tile-thief'],
+    productionHook: 'condition-tile-first',
+    extraFlashRounds: 0, timerScale: 1, imposedTimerSec: 0,
+    secondsPerCorrectTile: 0, chainLength: 0, flashMsScalePerStep: 1,
+    rewardBonusInsight: 10, rewardBonusTokens: 5,
+  },
+  {
+    id: 'timer-curse', icon: '⏳',
+    nameTr: 'Zaman Laneti', nameAr: 'لعنة الزمن',
+    descTr: 'Lanet saati kısaltır ama her doğru karo saniye geri kazandırır; üretim saati besler.',
+    descAr: 'تقصر اللعنة الوقت، لكن كل قطعة صحيحة تعيد إليك ثواني؛ فالإنتاج يغذي الساعة.',
+    telegraphTr: 'Saat lanetli! Doğru karolar zaman kazandırır.',
+    telegraphAr: 'الساعة ملعونة! القطع الصحيحة تكسبك وقتا.',
+    minDifficulty: 3, weight: 8, tone: 'hostile', nightOnly: false,
+    affinityTypeIds: ['herd-stampede', 'storm-shelter', 'rival-duel'],
+    conflictsWith: ['horror-stalker'],
+    productionHook: 'shorter-timer-refunded-by-correct-tiles',
+    extraFlashRounds: 0, timerScale: 0.75, imposedTimerSec: 60,
+    secondsPerCorrectTile: 3, chainLength: 0, flashMsScalePerStep: 1,
+    rewardBonusInsight: 12, rewardBonusTokens: 6,
+  },
+  {
+    id: 'terrain-hazard', icon: '🌋',
+    nameTr: 'Tehlikeli Zemin', nameAr: 'الأرض الخطرة',
+    descTr: 'Zemin çatlıyor: her doğru karo tehlikeyi geri iter, her yanlış deneme onu bir adım yaklaştırır; tek hatada asla düşmezsin.',
+    descAr: 'الأرض تتشقق: كل قطعة صحيحة تدفع الخطر إلى الخلف، وكل محاولة خاطئة تقربه خطوة؛ ولن تسقط من خطأ واحد أبدا.',
+    telegraphTr: 'Zemin çatlıyor! Doğru karolarla onu geri it.',
+    telegraphAr: 'الأرض تتشقق! ادفع الخطر إلى الخلف بالقطع الصحيحة.',
+    minDifficulty: 2, weight: 10, tone: 'hostile', nightOnly: false,
+    affinityTypeIds: ['storm-shelter', 'herd-stampede'],
+    conflictsWith: ['horror-stalker'],
+    productionHook: 'hazard-advances-on-wrong-retreats-on-correct',
+    extraFlashRounds: 0, timerScale: 1, imposedTimerSec: 0,
+    secondsPerCorrectTile: 0, chainLength: 0, flashMsScalePerStep: 1,
+    rewardBonusInsight: 8, rewardBonusTokens: 4,
+  },
+  {
+    id: 'horror-stalker', icon: '👁️',
+    nameTr: 'Gece Avcısı', nameAr: 'مطارد الليل',
+    descTr: 'Karanlıkta bir şey yaklaşıyor: sessizlikte yaklaşır, her doğru karoda geri çekilir. Kuralı üret, onu uzak tut.',
+    descAr: 'شيء يقترب في الظلام: يتقدم في الصمت ويتراجع مع كل قطعة صحيحة. أنتج القاعدة وأبقه بعيدا عنك.',
+    telegraphTr: 'Arkada bir şey var… üretmeye devam et!',
+    telegraphAr: 'يوجد شيء خلفك… واصل الإنتاج!',
+    minDifficulty: 3, weight: 16, tone: 'hostile', nightOnly: true,
+    affinityTypeIds: ['night-wolves'],
+    conflictsWith: ['timer-curse', 'terrain-hazard'],
+    productionHook: 'stalker-approaches-when-idle-retreats-on-correct',
+    extraFlashRounds: 0, timerScale: 1, imposedTimerSec: 0,
+    secondsPerCorrectTile: 0, chainLength: 0, flashMsScalePerStep: 1,
+    rewardBonusInsight: 14, rewardBonusTokens: 7,
+  },
+  {
+    id: 'combo-chain', icon: '🔗',
+    nameTr: 'Zincir Kombo', nameAr: 'سلسلة الإنتاج المتتابع',
+    descTr: 'Üç kuralı üst üste üret: her halkada parıltı kısalır, ödül büyür; zincir koparsa yalnızca çarpan sıfırlanır.',
+    descAr: 'أنتج ثلاث قواعد متتالية: تقصر اللمعة في كل حلقة وتكبر الجائزة؛ وإن انقطعت السلسلة عاد المضاعف وحده إلى البداية.',
+    telegraphTr: 'Zinciri koparma: üç üretim üst üste!',
+    telegraphAr: 'لا تقطع السلسلة: ثلاثة إنتاجات متتالية!',
+    minDifficulty: 1, weight: 14, tone: 'any', nightOnly: false,
+    affinityTypeIds: ['festival-lanterns', 'rival-duel'],
+    conflictsWith: [],
+    productionHook: 'three-linked-productions-multiply-reward',
+    extraFlashRounds: 0, timerScale: 1, imposedTimerSec: 0,
+    secondsPerCorrectTile: 0, chainLength: 3, flashMsScalePerStep: 0.85,
+    rewardBonusInsight: 10, rewardBonusTokens: 5,
+  },
+];
+
+export const MODIFIER_BY_ID: Record<EncounterModifierId, EncounterModifier> =
+  Object.fromEntries(ENCOUNTER_MODIFIERS.map((m) => [m.id, m])) as
+  Record<EncounterModifierId, EncounterModifier>;
+
+/** Friendly figures only ever receive playful ('any' tone) twists. */
+export const FRIENDLY_ENCOUNTER_TYPES: ReadonlySet<EncounterTypeId> = new Set([
+  'merchant-caravan', 'shrine-echoes', 'festival-lanterns',
+  'lost-traveler', 'wandering-sage',
+]);
+
+export interface ModifierContext {
+  typeId?: EncounterTypeId;
+  isNight?: boolean;
+  /** First-ever encounter of its type: teach, never surprise. */
+  firstEver?: boolean;
+  /** Catalogue training: no modifiers, no bonuses (farm closure). */
+  training?: boolean;
+  /** Shielded needs a real condition tile; default false (safe). */
+  hasConditionTile?: boolean;
+  /** Answer part count; splitter/thief need at least 2. */
+  partCount?: number;
+  /** Mirror needs a sign-bearing tile; pass false to exclude it. */
+  hasSignTile?: boolean;
+  /** Encounter timer seconds (0 = untimed); informational for curse. */
+  timerSec?: number;
+  /** Explicit modifier count override (clamped 0-3). */
+  count?: number;
+  excludeIds?: readonly EncounterModifierId[];
+}
+
+export function clampModifierDifficulty(
+  difficulty: number,
+): ModifierDifficulty {
+  if (!Number.isFinite(difficulty)) return 1;
+  return Math.min(3, Math.max(1, Math.round(difficulty))) as ModifierDifficulty;
+}
+
+/** Modifiers allowed to roll under this difficulty + context. */
+export function eligibleModifiers(
+  difficulty: number, context: ModifierContext = {},
+): EncounterModifier[] {
+  if (context.firstEver || context.training) return [];
+  const tier = clampModifierDifficulty(difficulty);
+  const excluded = new Set(context.excludeIds ?? []);
+  const friendly = context.typeId !== undefined
+    && FRIENDLY_ENCOUNTER_TYPES.has(context.typeId);
+  return ENCOUNTER_MODIFIERS.filter((m) => {
+    if (excluded.has(m.id)) return false;
+    if (m.minDifficulty > tier) return false;
+    if (m.nightOnly && !context.isNight) return false;
+    if (friendly && m.tone === 'hostile') return false;
+    if (m.id === 'shielded-condition' && !context.hasConditionTile) {
+      return false;
+    }
+    if ((m.id === 'splitter' || m.id === 'tile-thief')
+      && context.partCount !== undefined && context.partCount < 2) {
+      return false;
+    }
+    if (m.id === 'mirror-sign' && context.hasSignTile === false) return false;
+    return true;
+  });
+}
+
+/**
+ * Seeded modifier selection: same (seedKey, difficulty, context)
+ * always rolls the same twist(s), weighted by affinity, without
+ * replacement and never stacking conflicting pressure mechanics.
+ */
+export function selectEncounterModifiers(
+  seedKey: string | number, difficulty: number,
+  context: ModifierContext = {},
+): EncounterModifier[] {
+  const pool = eligibleModifiers(difficulty, context);
+  if (pool.length === 0) return [];
+  const tier = clampModifierDifficulty(difficulty);
+  const rand = rng(hashSeed(
+    `modifiers|${seedKey}|${tier}|${context.typeId ?? ''}|${context.isNight ? 1 : 0}`));
+  let wanted: number;
+  if (context.count !== undefined) {
+    wanted = Math.min(3, Math.max(0, Math.floor(context.count)));
+  } else if (tier === 1) {
+    wanted = rand() < 0.45 ? 1 : 0; // gentle: surprise is occasional
+  } else if (tier === 2) {
+    wanted = 1;
+  } else {
+    wanted = 2;
+  }
+  const picked: EncounterModifier[] = [];
+  const remaining = [...pool];
+  while (picked.length < wanted && remaining.length > 0) {
+    const weights = remaining.map((m) => m.weight
+      * (context.typeId && m.affinityTypeIds.includes(context.typeId) ? 2 : 1));
+    const total = weights.reduce((a, w) => a + w, 0);
+    let roll = rand() * total;
+    let index = remaining.length - 1;
+    for (let i = 0; i < remaining.length; i++) {
+      roll -= weights[i] as number;
+      if (roll < 0) { index = i; break; }
+    }
+    const chosen = remaining[index] as EncounterModifier;
+    picked.push(chosen);
+    // Remove the pick and anything that conflicts with it.
+    for (let i = remaining.length - 1; i >= 0; i--) {
+      const m = remaining[i] as EncounterModifier;
+      if (m.id === chosen.id || chosen.conflictsWith.includes(m.id)
+        || m.conflictsWith.includes(chosen.id)) {
+        remaining.splice(i, 1);
+      }
+    }
+  }
+  return picked;
+}
+
+/** Selection derived from a concrete plan + encounter type. */
+export function selectModifiersForPlan(
+  plan: FlashPlan, type: EncounterType, seedKey: string | number,
+  difficulty: number,
+  opts: {
+    isNight?: boolean; firstEver?: boolean; training?: boolean;
+    count?: number;
+  } = {},
+): EncounterModifier[] {
+  return selectEncounterModifiers(seedKey, difficulty, {
+    typeId: type.id,
+    isNight: opts.isNight ?? false,
+    firstEver: opts.firstEver ?? false,
+    training: opts.training ?? false,
+    count: opts.count,
+    hasConditionTile: plan.conditionTile !== null,
+    partCount: plan.parts.length,
+    hasSignTile: mirrorDecoys(plan).length > 0,
+    timerSec: type.timerSec,
+  });
+}
+
+/** Summed success bonus (bonus only; stakes are never raised). */
+export function modifierRewardBonus(
+  modifiers: readonly EncounterModifier[],
+): { insight: number; tokens: number } {
+  return {
+    insight: modifiers.reduce((a, m) => a + m.rewardBonusInsight, 0),
+    tokens: modifiers.reduce((a, m) => a + m.rewardBonusTokens, 0),
+  };
+}
+
+export function modifierFlashRounds(
+  baseRounds: number, modifiers: readonly EncounterModifier[],
+): number {
+  return baseRounds
+    + modifiers.reduce((a, m) => a + m.extraFlashRounds, 0);
+}
+
+/**
+ * Flash duration under modifiers: combo steps shorten the flash,
+ * but never below a 450ms accessibility floor.
+ */
+export function modifierFlashMs(
+  baseMs: number, modifiers: readonly EncounterModifier[],
+  chainStep = 0,
+): number {
+  let ms = baseMs;
+  for (const m of modifiers) {
+    if (m.flashMsScalePerStep !== 1 && chainStep > 0) {
+      ms *= m.flashMsScalePerStep ** chainStep;
+    }
+  }
+  return Math.max(450, Math.round(ms + 1e-6)); // epsilon: 722.5 rounds up
+}
+
+/**
+ * Production timer under modifiers: the curse scales a timed
+ * encounter (floor 15s, refunds feed it back) or imposes a generous
+ * 60s on an untimed one. No curse = base timer unchanged.
+ */
+export function modifierTimerSec(
+  baseTimerSec: number, modifiers: readonly EncounterModifier[],
+): number {
+  let timer = baseTimerSec;
+  for (const m of modifiers) {
+    if (m.timerScale !== 1 && timer > 0) {
+      timer = Math.max(15, Math.ceil(timer * m.timerScale));
+    } else if (timer <= 0 && m.imposedTimerSec > 0) {
+      timer = m.imposedTimerSec;
+    }
+  }
+  return timer;
+}
+
+/** Pressure track for terrain hazard / horror stalker (0 = safe). */
+export const MODIFIER_PRESSURE_MAX = 5;
+
+/**
+ * One production beat on the pressure track: a correct tile pushes
+ * the hazard/stalker one step back, a wrong attempt (or idle beat
+ * for the stalker) lets it one step closer. Capped, forgiving:
+ * reaching the cap never instant-fails the encounter by itself.
+ */
+export function pressureAfterTile(
+  pressure: number, correct: boolean,
+): number {
+  const next = pressure + (correct ? -1 : 1);
+  return Math.min(MODIFIER_PRESSURE_MAX, Math.max(0, next));
+}
+
+/**
+ * Sign-flipped twin of a tile for the mirror enemy, or null when
+ * flipping would produce invalid/meaningless TeX (leading-space
+ * fragments, condition tiles, separators). The correct tile is
+ * never altered; the twin is only a bank decoy, so the player must
+ * produce the true sign from memory.
+ */
+export function mirrorSignTile(tex: string): string | null {
+  if (!tex || tex !== tex.trim()) return null; // ' x' fragment
+  if (tex.includes('\\quad') || tex.includes(',')) return null; // condition
+  if (tex === '-') return '+';
+  if (tex === '+') return '-';
+  if (tex.startsWith('-')) return `+${tex.slice(1)}`;
+  if (tex.startsWith('+')) return `-${tex.slice(1)}`;
+  if (/^[0-9A-Za-z\\(]/.test(tex)) return `-${tex}`;
+  return null;
+}
+
+/** Mirror decoys for a plan: flipped twins not already correct/banked. */
+export function mirrorDecoys(plan: FlashPlan): string[] {
+  const decoys: string[] = [];
+  for (const part of plan.parts) {
+    const twin = mirrorSignTile(part);
+    if (twin && !plan.parts.includes(twin) && !plan.bank.includes(twin)
+      && !decoys.includes(twin)) {
+      decoys.push(twin);
+    }
+  }
+  return decoys;
+}
+
+/** Index of the condition part inside `parts`, or -1 when absent. */
+function conditionPartIndex(plan: FlashPlan): number {
+  if (!plan.conditionTile) return -1;
+  return plan.parts.findIndex((p) => p.includes(plan.conditionTile as string));
+}
+
+/**
+ * Tile-thief target: a seeded needed tile, never the condition tile
+ * and never a pre-filled (faded-support) tile. Null when the plan
+ * has nothing stealable.
+ */
+export function stolenTileIndexFor(
+  plan: FlashPlan, seedKey: string | number,
+): number | null {
+  const conditionIndex = conditionPartIndex(plan);
+  const candidates = plan.parts
+    .map((_, i) => i)
+    .filter((i) => i !== conditionIndex
+      && !plan.prefilledIndices.includes(i));
+  if (plan.parts.length < 2 || candidates.length === 0) return null;
+  const roll = hashSeed(`tile-thief|${seedKey}|${plan.fullAnswer}`)
+    % candidates.length;
+  return candidates[roll] as number;
+}
+
+/** Splitter rounds: balanced halves covering every part exactly once. */
+export function splitProductionRounds(plan: FlashPlan): number[][] {
+  const indices = plan.parts.map((_, i) => i);
+  if (indices.length < 2) return [indices];
+  const half = Math.ceil(indices.length / 2);
+  return [indices.slice(0, half), indices.slice(half)];
+}
+
+/**
+ * Shielded casting order: condition tile first, then the answer in
+ * canonical order. This is a ritual order only — the written final
+ * statement remains `parts` order (condition last, as authored).
+ */
+export function shieldedProductionOrder(plan: FlashPlan): number[] {
+  const indices = plan.parts.map((_, i) => i);
+  const conditionIndex = conditionPartIndex(plan);
+  if (conditionIndex < 0) return indices;
+  return [conditionIndex, ...indices.filter((i) => i !== conditionIndex)];
+}
+
+/**
+ * Attach modifiers to a plan (pure: returns a new plan, the input
+ * is untouched). `parts`/`fullAnswer` are never changed. Modifiers
+ * that cannot stage on this plan (shielded without a condition
+ * tile, splitter/thief on a one-part answer, mirror with no
+ * sign-bearing tile) are dropped rather than faked.
+ */
+export function applyModifiersToPlan(
+  plan: FlashPlan, modifiers: readonly EncounterModifier[],
+  opts: { seedKey?: string | number; baseTimerSec?: number } = {},
+): FlashPlan {
+  const seedKey = opts.seedKey ?? plan.fullAnswer;
+  const seen = new Set<EncounterModifierId>();
+  const staged = modifiers.filter((m) => {
+    if (seen.has(m.id)) return false;
+    seen.add(m.id);
+    if (m.id === 'shielded-condition' && !plan.conditionTile) return false;
+    if ((m.id === 'splitter' || m.id === 'tile-thief')
+      && plan.parts.length < 2) return false;
+    if (m.id === 'mirror-sign' && mirrorDecoys(plan).length === 0) {
+      return false;
+    }
+    return true;
+  });
+  if (staged.length === 0) return { ...plan };
+  const ids = new Set(staged.map((m) => m.id));
+  let bank = [...plan.bank];
+  if (ids.has('mirror-sign')) {
+    bank = [...bank, ...mirrorDecoys(plan)];
+    const rand = rng(hashSeed(
+      `mirror-bank|${seedKey}|${staged.map((m) => m.id).join(',')}`));
+    for (let i = bank.length - 1; i > 0; i--) {
+      const j = Math.floor(rand() * (i + 1));
+      const tmp = bank[i] as string;
+      bank[i] = bank[j] as string;
+      bank[j] = tmp;
+    }
+  }
+  const next: FlashPlan = {
+    ...plan,
+    bank,
+    modifiers: staged,
+    productionOrder: ids.has('shielded-condition')
+      ? shieldedProductionOrder(plan)
+      : plan.parts.map((_, i) => i),
+    modifierRewardBonus: modifierRewardBonus(staged),
+  };
+  if (ids.has('tile-thief')) {
+    next.stolenTileIndex = stolenTileIndexFor(plan, seedKey);
+  }
+  if (ids.has('splitter')) {
+    next.splitRounds = splitProductionRounds(plan);
+  }
+  if (opts.baseTimerSec !== undefined || ids.has('timer-curse')) {
+    next.modifierTimerSec = modifierTimerSec(
+      opts.baseTimerSec ?? 0, staged);
+  }
+  return next;
+}
+
+/**
+ * Production check honouring modifier casting order (shielded).
+ * Without modifiers this is exactly `checkProduction`.
+ */
+export function checkModifiedProduction(
+  plan: FlashPlan, assembled: string[],
+): boolean {
+  if (!plan.productionOrder) return checkProduction(plan, assembled);
+  const expected = plan.productionOrder.map((i) => plan.parts[i] as string);
+  return assembled.length === expected.length
+    && assembled.every((tile, i) => tile === expected[i]);
 }

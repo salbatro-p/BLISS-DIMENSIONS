@@ -15,6 +15,8 @@ let soundVolume = 0.8;
 export function setSoundSettings(on: boolean, volume: number): void {
   soundOn = on;
   soundVolume = Math.min(1, Math.max(0, volume));
+  if (soundOn) preloadZzfx();
+  syncCombatLayer();
   // Music/ambience master follows mute+volume immediately; turning
   // sound back on restarts the current mode's loops.
   if (master) master.gain.value = soundOn ? soundVolume * 0.5 : 0;
@@ -137,6 +139,55 @@ function playSample(name: string, gain = 0.5): boolean {
   return true;
 }
 
+// --- ZzFX layer (v2.4 combat/hero SFX, MIT, bundled offline) ------
+// zzfx creates its AudioContext at module init, so it is loaded
+// lazily (never at import time: node tests / SSR stay safe, and the
+// context is born after a user gesture). preloadZzfx() runs on
+// sound-settings + music-mode entry, well before first combat.
+type ZzfxFn = (...params: (number | undefined)[]) => unknown;
+let zzfxFn: ZzfxFn | null = null;
+let zzfxCtx: AudioContext | null = null;
+let zzfxLoading = false;
+function preloadZzfx(): void {
+  if (zzfxFn || zzfxLoading || typeof window === 'undefined') return;
+  zzfxLoading = true;
+  // @ts-ignore -- zzfx ships no TypeScript declarations.
+  import('zzfx')
+    .then((mod: { zzfx?: ZzfxFn; ZZFX?: { audioContext?: AudioContext } }) => {
+      zzfxFn = mod.zzfx ?? null;
+      zzfxCtx = mod.ZZFX?.audioContext ?? null;
+    })
+    .catch(() => { /* procedural tone/noise recipes still cover SFX */ })
+    .finally(() => { zzfxLoading = false; });
+}
+/** Play one zzfx recipe; gain 0..1 pre-scales its volume param. */
+function zz(params: (number | undefined)[], gain = 1): boolean {
+  if (!soundOn || soundVolume <= 0 || gain <= 0) return true; // muted
+  preloadZzfx();
+  if (!zzfxFn) return false; // still loading: caller may fall back
+  const play = () => {
+    const [vol = 1, ...rest] = params;
+    zzfxFn?.(vol * gain * soundVolume * 0.55, ...rest);
+  };
+  if (zzfxCtx && zzfxCtx.state === 'suspended') {
+    // Resume after the gesture that triggered us; drop the sound if
+    // resume takes long (no stale SFX bursting out on first tap).
+    const t0 = Date.now();
+    void zzfxCtx.resume().then(() => {
+      if (Date.now() - t0 < 300) play();
+    }).catch(() => { /* silent */ });
+    return true;
+  }
+  play();
+  return true;
+}
+/** Distance attenuation for world/enemy events (metres -> 0..1). */
+export function spatialGain(dist?: number | null): number {
+  if (dist === undefined || dist === null || !Number.isFinite(dist)) return 1;
+  return Math.min(1, Math.max(0.04, 1 / (1 + Math.max(0, dist) / 9)));
+}
+let climbStep = 0;
+
 export const sfx = {
   footstep(surface: FootSurface) {
     const f = FOOTSTEP[surface];
@@ -165,8 +216,122 @@ export const sfx = {
     tone(140, 0, 0.3, 'sawtooth', 0.1); tone(880, 0.03, 0.22, 'triangle', 0.09);
     tone(1320, 0.09, 0.26, 'sine', 0.08);
   },
-  hurt() { if (!playSample('hit', 0.4)) { tone(220, 0, 0.2, 'square', 0.06); tone(160, 0.1, 0.25, 'square', 0.06); } },
+  hurt(kind?: string) {
+    const k = (kind ?? '').toLowerCase();
+    const freq = k.includes('fire') ? 330 : k.includes('poison') ? 196
+      : k.includes('fall') ? 130 : 220;
+    const mod = k.includes('poison') ? 24 : 0;
+    if (!zz([1.1, 0.04, freq, 0, 0.03, 0.22, 2, 1.4, -7, 0, 0, 0, 0, 0.25, mod])) {
+      if (!playSample('hit', 0.4)) { tone(220, 0, 0.2, 'square', 0.06); tone(160, 0.1, 0.25, 'square', 0.06); }
+    } else playSample('hit', 0.25);
+  },
   draft() { [660, 880, 1100].forEach((f, i) => tone(f, i * 0.07, 0.16, 'triangle')); },
+  // ---- v2.4 hero/enemy combat SFX (zzfx recipes) ----
+  /** Weapon swing whoosh (attack button / engine swing). */
+  attackSwing() {
+    if (!zz([0.55, 0.08, 1500, 0.01, 0.02, 0.11, 4, 1, -16, 0, 0, 0, 0, 0.7, 0, 0, 0, 1, 0, 0, -900])) {
+      noiseBurst(0.12, 1800, 0.04);
+    }
+  },
+  /** Landed hit on an enemy; quieter with distance. */
+  hitEnemy(dist?: number | null) {
+    const g = spatialGain(dist);
+    if (!zz([1.25, 0.05, 170, 0, 0.02, 0.13, 4, 1.2, -9, 0, 0, 0, 0, 0.55], g)) {
+      noiseBurst(0.14, 700, 0.07 * g); tone(140, 0, 0.12, 'square', 0.05 * g);
+    }
+  },
+  /** Dodge-roll whoosh. */
+  dodge() {
+    if (!zz([0.6, 0.06, 620, 0.02, 0.05, 0.2, 4, 1, 9, 0, 0, 0, 0, 0.8, 0, 0, 0, 1, 0, 0, -500])) {
+      noiseBurst(0.22, 900, 0.045);
+    }
+  },
+  /** Enemy alert sting: 1 = suspicious (?), 2 = aggro (!). */
+  alert(level: number, dist?: number | null) {
+    const g = spatialGain(dist);
+    if (level >= 2) {
+      if (!zz([0.95, 0.02, 233, 0, 0.06, 0.3, 5, 0.6, 4, 0, 349, 0.09, 0, 0.1], g)) {
+        tone(233, 0, 0.18, 'square', 0.07 * g);
+        tone(349, 0.1, 0.22, 'square', 0.07 * g);
+      }
+    } else if (!zz([0.7, 0.02, 880, 0, 0.04, 0.18, 0, 1, -3, 0, -220, 0.1], g)) {
+      tone(880, 0, 0.12, 'sine', 0.06 * g);
+      tone(660, 0.11, 0.16, 'sine', 0.06 * g);
+    }
+  },
+  /** Water splash (dive/surface/enemy entering water). */
+  splash(big = false, dist?: number | null) {
+    const g = spatialGain(dist) * (big ? 1 : 0.65);
+    if (!zz([0.9, 0.1, 480, 0.01, 0.06, big ? 0.42 : 0.26, 4, 1, -7, 0, 0, 0, 0, 0.9, 0, 0, 0, 1, 0, 0, -1200], g)) {
+      noiseBurst(big ? 0.4 : 0.25, 1300, 0.06 * g);
+    }
+  },
+  /** Climb scrape/tick; pitch alternates hand over hand. */
+  climb() {
+    climbStep += 1;
+    const freq = climbStep % 2 === 0 ? 340 : 270;
+    if (!zz([0.5, 0.09, freq, 0, 0.02, 0.12, 4, 1.3, -5, 0, 0, 0, 0, 0.6, 0, 0, 0, 1, 0, 0, 700])) {
+      noiseBurst(0.1, 800, 0.035);
+    }
+  },
+  /** Enemy down: descending crunch. */
+  enemyDown(dist?: number | null) {
+    const g = spatialGain(dist);
+    if (!zz([1.1, 0.05, 300, 0, 0.05, 0.4, 2, 1.2, -11, 0, 0, 0, 0, 0.4], g)) {
+      tone(300, 0, 0.3, 'sawtooth', 0.06 * g);
+    }
+  },
+  /** Low growl/roar, distance-attenuated (night horror). */
+  growl(dist?: number | null) {
+    const g = spatialGain(dist);
+    if (!zz([1.2, 0.06, 82, 0.08, 0.3, 0.5, 2, 1.6, 2, 0, 0, 0, 0, 0.35, 31], g)) {
+      tone(82, 0, 0.5, 'sawtooth', 0.06 * g);
+    }
+  },
+  /** Horror heartbeat double-thump; intensity 0..1. */
+  heartbeat(intensity = 0.6) {
+    const g = Math.min(1, Math.max(0.1, intensity));
+    if (!zz([1.3, 0.01, 56, 0.005, 0.04, 0.16, 0, 1.4], g)) {
+      tone(56, 0, 0.16, 'sine', 0.1 * g);
+    }
+    window.setTimeout(() => {
+      if (!zz([1.0, 0.01, 50, 0.005, 0.03, 0.13, 0, 1.4], g * 0.75)) {
+        tone(50, 0, 0.13, 'sine', 0.08 * g);
+      }
+    }, 190);
+  },
+  /**
+   * Engine onEnemyEvent dispatcher: kind strings are matched loosely
+   * (substring) so engine naming can evolve without breaking audio.
+   * Unknown kinds get a quiet spatial blip, never a reward sound.
+   */
+  enemyEvent(kind: string, dist?: number | null) {
+    const k = kind.toLowerCase();
+    // Engine kinds: alert = pack entered combat, chase, attack
+    // (windup), flee, stagger, horror (night stalker).
+    if (k.includes('horror')) { sfx.growl(dist); sfx.alert(2, dist); }
+    else if (k.includes('aggro') || k.includes('chase')
+      || k.includes('alert') || k.includes('attack')) sfx.alert(2, dist);
+    else if (k.includes('suspicious') || k.includes('notice')
+      || k.includes('spot') || k.includes('flee')) sfx.alert(1, dist);
+    else if (k.includes('death') || k.includes('die') || k.includes('down')
+      || k.includes('kill')) sfx.enemyDown(dist);
+    else if (k.includes('hit') || k.includes('hurt')
+      || k.includes('damage') || k.includes('stagger')) sfx.hitEnemy(dist);
+    else if (k.includes('splash') || k.includes('water')
+      || k.includes('swim')) sfx.splash(false, dist);
+    else if (k.includes('climb')) sfx.climb();
+    else if (k.includes('growl') || k.includes('roar')) sfx.growl(dist);
+    else if (k.includes('step') || k.includes('foot')) {
+      const g = spatialGain(dist);
+      if (!zz([0.4, 0.08, 95, 0, 0.01, 0.09, 4, 1.2, -4, 0, 0, 0, 0, 0.5], g)) {
+        noiseBurst(0.09, 380, 0.03 * g);
+      }
+    } else {
+      const g = spatialGain(dist);
+      zz([0.35, 0.03, 520, 0, 0.02, 0.1, 1, 1, -4], g);
+    }
+  },
 };
 
 // ------------------------------------------------------------------
@@ -301,6 +466,7 @@ function stopAmbience() {
  * invoke this from tap handlers / world entry after tap-to-start).
  */
 export function setMusicMode(mode: MusicMode): void {
+  if (mode !== 'off') preloadZzfx();
   if (mode === musicMode && mode !== 'off') {
     if (master) master.gain.value = soundOn ? soundVolume * 0.5 : 0;
     return;
@@ -327,6 +493,42 @@ export function setMusicMode(mode: MusicMode): void {
   startAmbience(audio, mode);
 }
 export function currentMusicMode(): MusicMode { return musicMode; }
+
+// --- Combat layer (v2.4): drum pulse over the current music mode.
+// World3D switches the pad to 'encounter' + enables this layer while
+// enemyAlert === 2; dropping alert restores day/night and stops it.
+let combatOn = false;
+let combatTimer: number | null = null;
+let combatBeat = 0;
+function syncCombatLayer(): void {
+  const shouldRun = combatOn && soundOn && soundVolume > 0;
+  if (shouldRun && combatTimer === null) {
+    preloadZzfx();
+    const beat = () => {
+      if (!combatOn || !soundOn) return;
+      combatBeat += 1;
+      // Low war-drum on 1, softer on 3, tick offbeats.
+      if (combatBeat % 2 === 1) {
+        if (!zz([1.15, 0.02, 68, 0.002, 0.03, 0.2, 0, 1.5, -3],
+          combatBeat % 4 === 1 ? 0.9 : 0.55)) {
+          tone(68, 0, 0.18, 'sine', 0.09);
+        }
+      } else if (!zz([0.3, 0.05, 1900, 0, 0.01, 0.05, 4, 1, -6, 0, 0, 0, 0, 0.6], 0.5)) {
+        noiseBurst(0.05, 2600, 0.02);
+      }
+    };
+    beat();
+    combatTimer = window.setInterval(beat, 460);
+  } else if (!shouldRun && combatTimer !== null) {
+    window.clearInterval(combatTimer);
+    combatTimer = null;
+  }
+}
+export function setCombatLayer(on: boolean): void {
+  combatOn = on;
+  syncCombatLayer();
+}
+export function combatLayerOn(): boolean { return combatOn; }
 
 /** Rain ambience layer toggle (storm challenges / weather). */
 export function setRainAmbience(on: boolean): void {

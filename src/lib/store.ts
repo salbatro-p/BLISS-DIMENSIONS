@@ -28,7 +28,7 @@ import {
 } from './tutorial';
 import { chargePartner, spendPartnerSkill } from './companions';
 
-export type Screen = 'title' | 'home' | 'storm' | 'boss' | 'grader' | 'nemesis' | 'ironman' | 'daily' | 'chain' | 'world';
+export type Screen = 'title' | 'home' | 'lessons' | 'storm' | 'boss' | 'grader' | 'nemesis' | 'ironman' | 'daily' | 'chain' | 'world';
 
 const Sm2Schema = z.object({
   repetitions: z.number().int().nonnegative(),
