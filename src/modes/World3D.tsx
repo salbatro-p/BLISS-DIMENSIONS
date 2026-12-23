@@ -782,21 +782,14 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
     if (testMode === 'sea') {
       engine.teleport(202, 0);
       engine.setMoveInput(1, 0);
-    } else if (testMode === 'exam') {
-      window.setTimeout(() => startExamRef.current(), 600);
-    } else if (testMode === 'final') {
-      window.setTimeout(() => startFinalRef.current(), 600);
-    } else if (testMode === 'challenge') {
-      // Started by the heroReady effect below, so the telegraph
-      // is actually observable after the loading splash lifts.
-    } else if (testMode === 'map') {
-      window.setTimeout(() => setFullMapOpen(true), 600);
     } else if (testMode === 'gate') {
       engine.teleport(GATE_SITE.x, GATE_SITE.z - 24);
       engine.setHeading(0); // face south, toward the Gate
       engine.setCamera(0.12, 17);
-      window.setTimeout(() => setPanel('gate'), 600);
     }
+    // exam/final/map/gate-panel/challenge overlays start from the
+    // heroReady effect below: opening them during the loading
+    // splash hid the HUD before it ever mounted (CI race).
     return () => {
       window.clearTimeout(splashTimer);
       // Persist the exact spot Continue should resume from.
@@ -823,7 +816,13 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
     if (heroReady) engineRef.current?.setSiteMarkers(siteMarkers);
   }, [heroReady, siteMarkers]);
   useEffect(() => {
-    if (heroReady && testModeRef.current === 'challenge') {
+    if (!heroReady) return;
+    const mode = testModeRef.current;
+    if (mode === 'exam') startExamRef.current();
+    else if (mode === 'final') startFinalRef.current();
+    else if (mode === 'map') setFullMapOpen(true);
+    else if (mode === 'gate') setPanel('gate');
+    if (mode === 'challenge') {
       // QA hook (worldtest builds only): start on demand so the
       // 3.2s telegraph is observable after loading settles.
       (window as unknown as Record<string, unknown>).__muStartChallenge =
@@ -1270,7 +1269,11 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
     travel.z = st.heroZ;
     // Ring wall: locked territory beyond current level ring.
     // Sea/continent/sailing are outside Island-1 ring law.
+    // QA worldtest hooks (compiled out of production) place the
+    // hero deliberately (sea shore, Gate); ring law must not
+    // clamp the fixture back before the tested system runs.
     if (st.region === 'first-map' && !st.sailing
+      && !testModeRef.current
       && isBeyondUnlocked(st.heroX, st.heroZ, ringsPassedRef.current)) {
       const clamped = clampToUnlocked(
         st.heroX, st.heroZ, ringsPassedRef.current);
@@ -2238,7 +2241,12 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
           heading={stats?.heading ?? Math.PI}
           visited={visitedRegions} waypoint={waypoint}
           objective={objectiveTarget}
-          caption={region === 'sea' ? '🌊'
+          caption={waypoint
+            ? `📍 ${Math.round(Math.hypot(
+              waypoint.x - (stats?.heroX ?? 0),
+              waypoint.z - (stats?.heroZ ?? 0)))}m · ⭕ ${
+              currentRing(ringsPassed)?.lessonTo ?? '✓'}.L`
+            : region === 'sea' ? '🌊'
             : region === 'continent' ? '⚔️'
               : `⭕ ${currentRing(ringsPassed)?.kind === 'review' ? `↺1–${currentRing(ringsPassed)?.lessonTo}.L` : `${currentRing(ringsPassed)?.lessonTo ?? '✓'}.L`}${objectiveTarget
                 ? ` · ${Math.round(Math.hypot(
@@ -2493,14 +2501,16 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
               {prox.poiDistrictId === 'continent'
                 ? t(lang, 'examTitle') : t(lang, 'worldInteract')}
             </button>
-          ) : nearGate ? (
+          ) : null}
+          {nearGate ? (
             <button type="button" className="world-chip"
               data-testid="world-gate-button"
               onClick={() => setPanel('gate')}>
               ⛩️ {t(lang, 'gateTitle')}
               <small>⚫ {blackStones}/{BLACK_STONES_REQUIRED}</small>
             </button>
-          ) : nearDistrict ? (
+          ) : null}
+          {nearDistrict ? (
             <button type="button" className="world-chip"
               data-testid="world-near"
               style={{ borderColor: nearDistrict.color }}
@@ -2981,16 +2991,20 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
                   }}>🏠 {t(lang, 'worldBase')}</button>
                 {layout.districts.map((d) => {
                   const info = DISTRICTS.find((x) => x.id === d.id);
-                  const isLocked = locked.includes(d.id);
+                  const ringLocked = Math.hypot(d.x, d.z + 10)
+                    > unlockedRadius(ringsPassed);
+                  const isLocked = locked.includes(d.id) || ringLocked;
                   return (
                     <button key={d.id} type="button" className="world-tool"
                       disabled={isLocked}
+                      title={ringLocked
+                        ? territoryName(ringsPassed, lang) : undefined}
                       data-testid={`world-travel-${d.id}`}
                       onClick={() => {
                         engineRef.current?.teleport(d.x, d.z + 10);
                         setPanel(null);
                       }}>
-                      {isLocked ? '🔒' : info?.icon} {
+                      {ringLocked ? '⭕' : isLocked ? '🔒' : info?.icon} {
                         tr ? info?.nameTr : info?.nameAr}
                     </button>
                   );
@@ -3026,7 +3040,9 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
               <h4>🗺️ 1–15 {t(lang, 'regionNow')}</h4>
               <div className="world-material-row">
                 {REGIONS.map((r) => {
-                  const visited = visitedRegions.includes(r.n);
+                  const visited = visitedRegions.includes(r.n)
+                    && Math.hypot(r.x, r.z + r.radius * 0.5)
+                      <= unlockedRadius(ringsPassed);
                   return (
                     <button key={r.id} type="button" className="world-tool"
                       disabled={!visited}
