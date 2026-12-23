@@ -186,3 +186,6 @@ zero external requests). Untested: M12 fps/touch, APK install.
   Spawn draw calls 142–148 headless (budget ≤150, was 114 in
   v2.2 — v2.3 decor ate most of the headroom; watch on M12).
   Production dist contains no `worldtest` string.
+
+## v2.4.0 — living enemies, movement suite, 77 lessons (2026-12-23)
+See docs/PLAN_v24.md and docs/REVIEW_v24.md. APK MathUniverses240.apk, versionCode 8.

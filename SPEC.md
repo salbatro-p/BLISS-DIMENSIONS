@@ -191,3 +191,6 @@ training (pays nothing, cooldown-gated); fast travel visited-
 only; test hooks compiled out of production. Assets: 229 total
 (224 CC0 + 5 CC-BY credited), downloaded-asset law unchanged.
 M12 device proof still pending owner playtest.
+
+## v2.4.0 — living enemies, movement suite, 77 lessons (2026-12-23)
+See docs/PLAN_v24.md and docs/REVIEW_v24.md. APK MathUniverses240.apk, versionCode 8.

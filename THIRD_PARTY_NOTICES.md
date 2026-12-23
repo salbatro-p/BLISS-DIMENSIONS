@@ -124,3 +124,9 @@ public/assets3d/manifest.json.
 
 Full audit: docs/ASSET_AUDIT_v23.md. Per-asset records in
 public/assets3d/manifest.json.
+
+## v2.4 open-source libraries (adopted, not reinvented)
+
+- **mistreevous** — MIT — behavior trees driving enemy AI.
+- **nipplejs** — MIT — floating multitouch virtual joystick.
+- **zzfx** — MIT — procedural sound effects synthesis.

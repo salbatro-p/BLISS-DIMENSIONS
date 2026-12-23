@@ -383,3 +383,6 @@ screenshot inspection in QA_REPORT v2.3.
 NOT tested (honest): Galaxy M12 install/fps/touch/thermals/
 airplane mode, APK binary, real-player comprehension/grip.
 No version is final until the owner playtests on his M12.
+
+## v2.4.0 — living enemies, movement suite, 77 lessons (2026-12-23)
+See docs/PLAN_v24.md and docs/REVIEW_v24.md. APK MathUniverses240.apk, versionCode 8.

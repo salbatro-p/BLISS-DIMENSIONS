@@ -112,3 +112,6 @@ assets, 224 CC0 + 5 CC-BY credited in-game. Save backup +
 corruption quarantine; catalogue training pays nothing; fast
 travel visited-only. See docs/REVIEW_v23.md (incl. re-check),
 docs/RESEARCH_v23.md, docs/ASSET_AUDIT_v23.md.
+
+## v2.4.0 — living enemies, movement suite, 77 lessons (2026-12-23)
+See docs/PLAN_v24.md and docs/REVIEW_v24.md. APK MathUniverses240.apk, versionCode 8.

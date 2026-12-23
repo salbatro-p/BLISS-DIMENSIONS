@@ -134,3 +134,6 @@ ambush/shop/mounted in qa-screenshots/.
 - [x] Matrix: bank 3574/0, rules 62/62, vitest 273, tsc/build/
   cap sync PASS, offline zero-external, screenshots inspected.
 - [ ] Galaxy M12 device test (owner) — not claimed.
+
+## v2.4.0 — living enemies, movement suite, 77 lessons (2026-12-23)
+See docs/PLAN_v24.md and docs/REVIEW_v24.md. APK MathUniverses240.apk, versionCode 8.
