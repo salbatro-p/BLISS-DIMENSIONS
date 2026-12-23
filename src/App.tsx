@@ -1,7 +1,7 @@
 import { Suspense, lazy, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import {
-  ArrowLeft, CalendarCheck, Crown, Flame, Gavel, Ghost, Globe2, Languages, Shield, Star, Wand2, Zap,
+  ArrowLeft, BookOpen, CalendarCheck, Crown, Flame, Gavel, Ghost, Languages, Shield, Star, Wand2, Zap,
 } from 'lucide-react';
 import { App as CapacitorApp } from '@capacitor/app';
 import { TOPICS } from './lib/types';
@@ -15,6 +15,7 @@ import { Nemesis } from './modes/Nemesis';
 import { Ironman } from './modes/Ironman';
 import { Daily } from './modes/Daily';
 import { ChainReaction } from './modes/ChainReaction';
+import { Lessons } from './modes/Lessons';
 import { Title } from './modes/Title';
 import { setSoundSettings } from './lib/sound';
 
@@ -22,8 +23,11 @@ import { setSoundSettings } from './lib/sound';
 const World3D = lazy(() =>
   import('./modes/World3D').then((m) => ({ default: m.World3D })));
 
+// Training modes (v2.4): the 3D World is NOT a training mode — it is
+// entered only from the Title screen (Continue / New Game). The first
+// card is ALL 77 lessons in memorization order, basic -> last.
 const MODES: { screen: Screen; icon: typeof Zap; title: StringKey; desc: StringKey; cls: string }[] = [
-  { screen: 'world', icon: Globe2, title: 'modeWorld', desc: 'modeWorldDesc', cls: 'mode-world' },
+  { screen: 'lessons', icon: BookOpen, title: 'modeLessons', desc: 'modeLessonsDesc', cls: 'mode-lessons' },
   { screen: 'chain', icon: Wand2, title: 'modeChain', desc: 'modeChainDesc', cls: 'mode-chain' },
 ];
 const OTHER_MODES: { screen: Screen; icon: typeof Zap; title: StringKey; desc: StringKey; cls: string }[] = [
@@ -92,7 +96,7 @@ function Home() {
               return (
                 <div key={topic.id} className="topic-chip">
                   <span>
-                    {bossesDefeated.includes(topic.id) ? '👑 ' : ''}
+                    {bossesDefeated.includes(topic.id) && <Crown size={14} aria-hidden="true" />}
                     {lang === 'tr' ? topic.tr : topic.ar}
                   </span>
                   <div className="mastery-bar"><div style={{ width: `${pct}%` }} /></div>
@@ -194,6 +198,7 @@ export default function App() {
       </nav>
       <main>
         {screen === 'home' && <Home />}
+        {screen === 'lessons' && <Lessons />}
         {screen === 'storm' && <Storm />}
         {screen === 'boss' && <Boss />}
         {screen === 'grader' && <Grader />}
