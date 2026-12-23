@@ -170,3 +170,24 @@ gating and near-field shadow proxies. Companions anchor side-forward
 at ~0.55x scale; region/city labels fade by distance and screen
 edge; hero cloak tinted teal/navy. Full matrix in FINAL_REPORT.md
 v2.2.0; M12 device proof still pending owner playtest.
+
+## v2.3.0 — Title, tutorial, director, challenges, assets (2026-12-23)
+Title screen is the entry (Continue only with a save, New Game
+confirms over a save, Settings/How-to/Credits/training modes);
+world reveals only when the GLB hero settles behind a loading
+splash (no primitive flash, late GLB ignored). Tutorial chain
+teaches move/companion/production/map in-world, skippable and
+persisted; returning players never forced. Director invariants:
+micro-beats every 35–50s of movement, full encounters every
+120–180s, all 12 types in the walking pool, cooldowns re-roll,
+pity after 2 failures, safe zones never ambush, 3.2s visible
+telegraph before any overlay. Every encounter routes through a
+spatial challenge first; spatial success never mints — correct
+production alone mints tokens/materials/XP and charges the
+partner skill. Encounter tiles are semantic TeX fragments with a
+KaTeX parse gate; condition tiles are per-rule. Save: backup
+slot, corruption quarantine, tolerant schema. Catalogue is
+training (pays nothing, cooldown-gated); fast travel visited-
+only; test hooks compiled out of production. Assets: 229 total
+(224 CC0 + 5 CC-BY credited), downloaded-asset law unchanged.
+M12 device proof still pending owner playtest.

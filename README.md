@@ -96,3 +96,19 @@ terrain/HDRI lighting, wind grass, Rapier collision, animated
 locomotion (idle/walk/run/jump/swim/ride), clean minimal HUD with
 GTA-style radar, dressed spawn plaza, small side companions, teal
 hero cloak. Spawn budget measured headless: 114 draw calls.
+
+## v2.3.0 — title, tutorial, director, challenges
+Animated title screen with Continue/Settings/How-to/Credits,
+loading splash with hero gate (no character flash), first-10-
+minutes tutorial chain with companion guide, encounter director
+(micro-beats + telegraphed encounters, all 12 types), 10 spatial
+challenge kinds before the flash→produce overlay, companion jobs
++ partner skill (charged only by correct production), codex,
+procedural music/ambience + Kenney CC0 sample SFX, analog
+controls. 99 new licensed assets (skeletons/spider/snake, cat/
+owl/pig companions, animated sea life, castle/watchtower
+landmarks, race/fishing props, icons, sounds); pack total 229
+assets, 224 CC0 + 5 CC-BY credited in-game. Save backup +
+corruption quarantine; catalogue training pays nothing; fast
+travel visited-only. See docs/REVIEW_v23.md (incl. re-check),
+docs/RESEARCH_v23.md, docs/ASSET_AUDIT_v23.md.

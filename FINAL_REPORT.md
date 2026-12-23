@@ -327,3 +327,59 @@ Screenshots refreshed 360x800 + 720x1600 (hud/city/fullmap/exam/
 gate/sea/menu/motion) and visually read.
 NOT tested (honest): real Galaxy M12 fps/touch feel, APK install —
 owner device test pending; no version is final until he playtests.
+
+## v2.3.0 — title, tutorial, director, challenges, assets (2026-12-23)
+
+Owner verdict on v2.2 ("no title screen, wrong character flashes,
+two companions unexplained, no challenges/action — walking just
+opens the memorization screen, formulas displayed wrongly") drove
+a read-only multi-angle review first (docs/REVIEW_v23.md, 19
+angles + 3 lenses; docs/AUDIT_v23_bugs.md root causes;
+docs/RESEARCH_v23.md consolidated fun-loop/asset/OSS research),
+then three build phases:
+
+- **Math/save/economy fixes:** semantic encounter tiles (no invalid
+  TeX fragments), per-rule condition tiles, KaTeX parse gate, RTL
+  bidi isolation; save backup slot + corruption quarantine +
+  tolerant schema (never silent wipe); catalogue = cooldown-gated
+  training paying nothing; fast travel visited-only; `?worldtest`
+  hooks compiled out of production.
+- **Title/first-10-minutes:** animated title (Continue with save
+  summary, New Game confirm, Settings language/quality/sound/
+  sensitivity, How-to, Credits, training modes), loading splash
+  that lifts only when the real GLB hero settles (primitive hero
+  hidden, late GLB ignored — no character flash), hero preload
+  behind title, Continue resumes persisted position/heading.
+- **Director/challenges/companions/audio/controls:** movement-gated
+  director (micro-beats 35–50s, full encounters 120–180s, all-12
+  weighted pool, cooldown re-roll, pity, safe zones, visible sites,
+  3.2s telegraph before overlay); 10 spatial challenge kinds for
+  all 12 encounter types (spatial success only boosts partner
+  charge — production alone mints); tutorial chain with companion
+  guide; per-job companion abilities + partner skill charged only
+  by correct production; codex; procedural music/ambience states;
+  analog speed, sprint hysteresis, AR physical-side controls.
+- **Assets (99 new, 5,974,413 bytes; pack 229 / 18,967,798):**
+  KayKit skeletons, Quaternius spider/snake + animated sea life,
+  Vuena cat/owl/pig, KayKit castle/watchtower/watermill/crypt and
+  race/fishing/treasure props, 28 Kenney icons, 21 Kenney sounds.
+  96× CC0 + 3× CC-BY (balloon/race flag/trophy), audit in
+  docs/ASSET_AUDIT_v23.md, credits in-game (224/229 CC0 + 5 named
+  CC-BY). Final integration wired enemy rotation across risk POIs
+  and encounter figures, cat/owl/pig companion models, landmark
+  city dressing, challenge-ring GLB props, animated sea decor and
+  Kenney sample SFX with procedural fallback. Icons registered in
+  manifest/credits, not wired (lucide stays the UI icon system).
+
+Full matrix (2026-12-23, exact): verify_bank PASS 3574/0 (189/189
+math); verify_rules 62/62; vitest 273/273 (13 files); tsc -b clean;
+build PASS (dist 27 MB); cap sync android PASS, zero permissions;
+offline grep: only namespace/license URLs in dist, no external
+loads; asset audit: every disk file has a manifest entry with
+matching sizeBytes, every GLB header valid (magic/version/length),
+CC-BY attributions in notices + in-game credits; Playwright world
+suite 14/14 (18.4m SwiftShader, draw calls ≤150 asserted) and
+screenshot inspection in QA_REPORT v2.3.
+NOT tested (honest): Galaxy M12 install/fps/touch/thermals/
+airplane mode, APK binary, real-player comprehension/grip.
+No version is final until the owner playtests on his M12.

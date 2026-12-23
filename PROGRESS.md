@@ -118,3 +118,19 @@ ambush/shop/mounted in qa-screenshots/.
 - [x] Full matrix: vitest 239, bank 3574/0, rules 62/62, Playwright
   world 12/12, matrix probe ALL PASS, screenshots 360+720 read.
 - [ ] Galaxy M12 device test (owner) — not claimed.
+
+## v2.3.0 — review, title/tutorial/director, assets, integration (2026-12-23)
+- [x] Read-only review: 19 angles + 3 lenses, bug audit, fun-loop
+  research, asset audit (docs/REVIEW_v23.md + re-check section,
+  docs/AUDIT_v23_bugs.md, docs/RESEARCH_v23.md).
+- [x] Math tiles semantic + parse gate, RTL isolation, save
+  backup/quarantine, catalogue/travel holes closed.
+- [x] Title/Continue/settings/howto/credits, loading hero gate,
+  tutorial chain, director + 10 challenge kinds, companion jobs/
+  partner skill, codex, music/ambience, analog controls.
+- [x] 99 assets added + wired (enemy rotation, cat/owl/pig
+  companions, landmarks, challenge props, sea life, sample SFX);
+  icons registered in manifest/credits only.
+- [x] Matrix: bank 3574/0, rules 62/62, vitest 273, tsc/build/
+  cap sync PASS, offline zero-external, screenshots inspected.
+- [ ] Galaxy M12 device test (owner) — not claimed.

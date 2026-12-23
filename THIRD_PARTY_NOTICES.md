@@ -92,3 +92,35 @@ No Mixamo, CC-BY-SA, GPL or NC assets are used.
 
 Full audit: docs/ASSET_AUDIT_v22.md. Per-asset records in
 public/assets3d/manifest.json.
+
+## v2.3 additions (96× CC0 1.0 + 3× CC-BY 3.0)
+
+- **Kay Lousberg / KayKit** (https://kaylousberg.itch.io) — CC0, free
+  tiers only: Skeletons 1.1 (Warrior/Mage/Minion + Rig_Medium
+  animations), Dungeon 1.1 (gold chest, coins, key, banners),
+  Platformer 1.0 (race flags, finish sign, star), Halloween Bits
+  (crypt, jack-o-lantern, lantern post, orange pine), Holiday Bits
+  (snowman, present), Fantasy Weapons Bits (sword/shield/staff),
+  RPG Tools Bits (map, journal, pickaxe, magnifying glass),
+  Resource Bits (gold nuggets), Medieval Builder 1.0 (castle,
+  watchtower, watermill, house).
+- **Vuena** (https://vuena.itch.io/blocky-pets-free) — CC0 1.0 free
+  samples only: animated cat, owl and pig companions.
+- **Quaternius** (https://quaternius.itch.io) — CC0: LowPoly Animated
+  Fish (3 fish, shark, dolphin, whale) and Animated Easy Enemies
+  (spider, snake), FBX converted to GLB locally; fishing rod, lure
+  and bucket of fish via the author's Poly Pizza uploads.
+- **Kenney** (https://kenney.nl) — CC0: Game Icons (28 white icons),
+  Interface Sounds, RPG Audio, Impact Sounds and Music Jingles
+  (21 sounds total).
+- **CC-BY 3.0** (https://creativecommons.org/licenses/by/3.0/),
+  attribution required, used unmodified except format-level
+  optimization, no endorsement implied — this attribution must also
+  appear in the in-game credits:
+  - "Hot air balloon" by Poly by Google
+    (https://poly.pizza/m/7Fej0Jd3_Di)
+  - "Race Flag" by Zsky (https://poly.pizza/m/sOBfmF9nEY)
+  - "Trophy" by Casey Tumbers (https://poly.pizza/m/6Xu7mttjodo)
+
+Full audit: docs/ASSET_AUDIT_v23.md. Per-asset records in
+public/assets3d/manifest.json.

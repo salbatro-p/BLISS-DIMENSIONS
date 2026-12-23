@@ -148,3 +148,41 @@ Playwright world 12/12 (timeout 300s for SwiftShader), matrix
 probe ALL PASS (modes, anim states, collision block+slide,
 mastered sea crossing, 8-stone gate socket, encounters, offline
 zero external requests). Untested: M12 fps/touch, APK install.
+
+## v2.3.0 verification (2026-12-23)
+- verify_bank: TOTAL PASS 3574 FAIL 0 (math 189/189, 21 topics × 9)
+- verify_rules: 62/62 instances, 31 rules, fails=0
+- vitest: 273/273 (13 files) incl. director cadence simulation
+  (beat ≤60s moving, encounters 120–180s, idle = nothing, safe
+  zones, cooldown re-roll, pity, all-12 pool), tutorial chain,
+  companion partner-skill charge-only-on-production, KaTeX parse
+  gate for every encounter part/bank/prompt/fullAnswer, save
+  backup/quarantine.
+- tsc -b: clean; build: PASS (dist 27 MB, chunk warning only);
+  cap sync android: PASS; AndroidManifest: zero permissions.
+- Offline: dist JS/CSS/HTML contain only w3.org/react.dev/
+  json-schema namespace strings — no external loads; all fetches
+  are bundled assets3d files.
+- Assets: 229 manifest entries = 229 disk files, sizeBytes match,
+  all GLB headers valid; +99 assets / 5,974,413 bytes in v2.3
+  (96 CC0 + 3 CC-BY, credited in notices + in-game).
+- Screenshots inspected by eye: title TR/AR + Continue, settings
+  AR, HUD AR (RTL mirrored, formulas LTR), ambush formula surface
+  TR, chain AR formula, challenge telegraph, companions panel,
+  new-assets contact sheet, loading/after-loading hero.
+- Playwright world suite: 14/14 passed (18.4m, SwiftShader;
+  fresh/seeded/720/bandit-training/shop/sea-denial/exam/gate/
+  final-war/GTA-map/Arabic-RTL/touch/tutorial/challenge-
+  telegraph). Draw-call budget ≤150 at spawn asserted in-suite.
+- QA find fixed after suite: encounter figures spawned behind
+  the hero (camera side, occluding him in telegraph shot) —
+  now surround his front; castle/watchtower/balloon moved into
+  the spawn vista. Targeted re-run: challenge + fresh.
+- NOT device-verified: Galaxy M12 is the real test.
+- Hero first-frames probe (tools/hero-frames.mjs, production
+  build): loading splash → heroReady=1/heroModel=glb in every
+  captured frame, never primitive; same hooded hero throughout,
+  dressing streams in around him (pop-in of decor remains).
+  Spawn draw calls 142–148 headless (budget ≤150, was 114 in
+  v2.2 — v2.3 decor ate most of the headroom; watch on M12).
+  Production dist contains no `worldtest` string.
