@@ -115,3 +115,9 @@ docs/RESEARCH_v23.md, docs/ASSET_AUDIT_v23.md.
 
 ## v2.4.0 — living enemies, movement suite, 77 lessons (2026-12-23)
 See docs/PLAN_v24.md and docs/REVIEW_v24.md. APK MathUniverses240.apk, versionCode 8.
+
+## v2.5.0 — forgetting field, brains, companions, rings (2026-12-23)
+See docs/RESEARCH_v25_oss.md, docs/TAKE_LIST_v25.md,
+docs/REVIEW_v25.md. versionCode 9. No APK binary built in this
+run; no new dependency/asset. Galaxy M12 playtest pending —
+nothing final until owner says it grips him.

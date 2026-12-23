@@ -130,3 +130,10 @@ public/assets3d/manifest.json.
 - **mistreevous** — MIT — behavior trees driving enemy AI.
 - **nipplejs** — MIT — floating multitouch virtual joystick.
 - **zzfx** — MIT — procedural sound effects synthesis.
+
+## v2.5
+No new runtime dependency and no new downloaded asset was added.
+Systems (utility scoring, Reynolds steering, FSRS-shaped decay,
+Palworld/Pokemon companion grammar, concentric rings) are
+clean-room implementations of published patterns/design grammar;
+existing mistreevous/zzfx/Kenney/KayKit/Quaternius notices stand.
