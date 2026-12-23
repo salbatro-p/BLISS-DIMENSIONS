@@ -24,9 +24,10 @@ import * as THREE from 'three';
 import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 import { WorldPhysics, type ColliderSpec } from './physics';
 import {
-  BIOME_COLORS, TerrainField, WATER_LEVEL, WORLD_HALF, WORLD_SEED,
-  classifyBiome, type PoiSite,
+  BIOME_COLORS, CLIMB_GRADIENT, TerrainField, WATER_LEVEL, WORLD_HALF,
+  WORLD_SEED, classifyBiome, type PoiSite,
 } from './terrain';
+import { EnemyAgents } from './agents';
 import { clamp, lerp, mulberry32 } from './noise';
 import {
   blobShadow, buildBoat, buildCreature, buildGate, buildHero,
@@ -207,11 +208,57 @@ export class WorldEngine {
   private readonly basePixelRatio: number;
   private statsTimer = 0;
   private paused = false;
+  // v2.4 locomotion + living enemies
+  private readonly agents: EnemyAgents;
+  private heroHp = 100;
+  private heroStateStr = 'idle';
+  private crouchHeld = false;
+  private swimming = false;
+  private diving = false;
+  private climbing = false;
+  private gliding = false;
+  private sliding = false;
+  private slideDirX = 0;
+  private slideDirZ = 0;
+  private slideTime = 0;
+  private dodgeTimer = 0;
+  private dodgeCooldown = 0;
+  private dodgeDirX = 0;
+  private dodgeDirZ = 0;
+  private attackTimer = 0;
+  private attackCooldown = 0;
+  private coyoteTimer = 0;
+  private jumpBufferTimer = 0;
+  private fallPeakY = 0;
+  private mantleT = 0;
+  private mantleDur = 0.45;
+  private mantleFrom = new THREE.Vector3();
+  private mantleTo = new THREE.Vector3();
+  private staminaDelay = 0;
+  private exhausted = false;
+  private climbSlipTimer = 3;
+  private deathTimer = 0;
+  private lastDamageAt = -99;
+  private lastDodgeThroughAt = -99;
+  private animLockUntil = 0;
+  private inputDirX = 0;
+  private inputDirZ = 0;
+  private camMulSmooth = 1;
+  private camPitchOffSmooth = 0;
+  private heroScaleYSmooth = 1;
 
   constructor(container: HTMLElement, opts: WorldOptions = {}) {
     this.container = container;
     this.opts = opts;
     this.terrain = new TerrainField(opts.seed ?? WORLD_SEED);
+    this.agents = new EnemyAgents(this.terrain, {
+      damageHero: (amount, kind, dirX, dirZ) =>
+        this.damageHero(amount, kind, dirX, dirZ),
+      onEvent: (kind, x, z) => this.opts.onEnemyEvent?.(kind, x, z),
+      onThief: (stole) => {
+        if (stole) this.opts.onHeroHit?.(this.heroHp, 'thief');
+      },
+    });
     this.timeOfDay = opts.timeOfDay ?? 0.55; // bright late-afternoon vista
     this.dayLengthSec = opts.dayLengthSec ?? 480;
     this.weather = opts.weather ?? 'clear';
@@ -260,7 +307,7 @@ export class WorldEngine {
     this.rebuildDistricts();
     this.buildPois();
     this.scene.add(this.districtGroup, this.poiGroup,
-      this.placementGroup, this.companionGroup, this.decorGroup, this.figureGroup, this.mountGroup, this.regionGroup, this.gateGroup, this.siteGroup, this.challengeGroup);
+      this.placementGroup, this.companionGroup, this.decorGroup, this.figureGroup, this.mountGroup, this.regionGroup, this.gateGroup, this.siteGroup, this.challengeGroup, this.agents.group);
     this.setPlacements(opts.placements ?? []);
     this.setCompanions(opts.companions ?? []);
 
@@ -324,18 +371,196 @@ export class WorldEngine {
     this.sun.castShadow = tier !== 'performance';
     this.resize();
   }
-  /** Jump with gravity + land state; no-op airborne/sailing/frozen. */
+  /**
+   * Jump press (edge-triggered): buffered 0.15s, coyote time 0.12s.
+   * No jump while swimming/sailing; while climbing it detaches with
+   * a leap away from the face.
+   */
   jump(): void {
-    if (this.frozen || this.airborne || this.sailing) return;
+    if (this.frozen || this.sailing || this.swimming || this.deathTimer > 0) return;
+    if (this.climbing) {
+      const g = this.terrain.gradientAt(this.heroPos.x, this.heroPos.z);
+      const m = Math.max(g.magnitude, 1e-4);
+      this.climbing = false;
+      this.airborne = true;
+      this.vy = 5.6;
+      this.fallPeakY = this.heroPos.y;
+      this.knockback.set((-g.gx / m) * 4.6, 0, (-g.gz / m) * 4.6);
+      this.setHeroAnim('jump', 0.08);
+      return;
+    }
+    if (this.mantleT > 0) return;
+    this.jumpBufferTimer = 0.15;
+    if (!this.airborne || this.coyoteTimer > 0) this.doJump();
+  }
+  private doJump(): void {
     this.vy = this.mountKind ? 5.2 : 6.4;
     this.airborne = true;
+    this.gliding = false;
+    this.sliding = false;
+    this.coyoteTimer = 0;
+    this.jumpBufferTimer = 0;
+    this.fallPeakY = this.heroPos.y;
     this.setHeroAnim('jump', 0.08);
+  }
+  /** Dodge roll: burst in input/heading direction, i-frames, cooldown. */
+  dodge(): void {
+    if (this.frozen || this.deathTimer > 0 || this.dodgeCooldown > 0
+      || this.swimming || this.climbing || this.sailing || this.mountKind
+      || this.mantleT > 0 || this.stamina < 0.12) return;
+    const hasInput = Math.hypot(this.inputDirX, this.inputDirZ) > 0.1;
+    this.dodgeDirX = hasInput ? this.inputDirX : Math.sin(this.heading);
+    this.dodgeDirZ = hasInput ? this.inputDirZ : Math.cos(this.heading);
+    this.heading = Math.atan2(this.dodgeDirX, this.dodgeDirZ);
+    this.dodgeTimer = 0.42;
+    this.dodgeCooldown = 0.95;
+    this.sliding = false;
+    this.drainStamina(0.16);
+    this.setHeroAnim('roll', 0.06, true);
+  }
+  /** Crouch/sneak hold: slow, shrinks enemy vision; sprint+downhill = slide. */
+  setCrouch(on: boolean): void {
+    this.crouchHeld = on;
+    if (!on && this.slideTime > 0.45) this.sliding = false;
+  }
+  get crouching(): boolean { return this.crouchHeld; }
+  /**
+   * Context action: dive/surface while swimming, drop from a climb,
+   * mantle a ledge (0.4..2.2m) or start climbing a steep face when
+   * grounded, toggle glide while airborne.
+   */
+  contextAction(): void {
+    if (this.frozen || this.deathTimer > 0 || this.mantleT > 0) return;
+    if (this.swimming) {
+      if (this.diving) { this.diving = false; return; }
+      const ground = this.terrain.heightAt(this.heroPos.x, this.heroPos.z);
+      if (WATER_LEVEL - ground > 1.0) this.diving = true;
+      return;
+    }
+    if (this.climbing) {
+      const g = this.terrain.gradientAt(this.heroPos.x, this.heroPos.z);
+      const m = Math.max(g.magnitude, 1e-4);
+      this.climbing = false;
+      this.airborne = true;
+      this.vy = 0;
+      this.fallPeakY = this.heroPos.y;
+      this.knockback.set((-g.gx / m) * 2.6, 0, (-g.gz / m) * 2.6);
+      return;
+    }
+    if (this.airborne) {
+      if (this.gliding) { this.gliding = false; return; }
+      const ground = this.terrain.heightAt(this.heroPos.x, this.heroPos.z);
+      if (this.heroPos.y - ground > 2.2 && this.stamina > 0.03
+        && !this.mountKind && !this.sailing) {
+        this.gliding = true;
+        this.vy = Math.max(this.vy, -1.2);
+        this.setHeroAnim('glide', 0.14);
+      }
+      return;
+    }
+    if (this.sailing || this.mountKind) return;
+    if (this.tryMantle()) return;
+    // Facing a steep face: start climbing it.
+    const fx = Math.sin(this.heading); const fz = Math.cos(this.heading);
+    const px = this.heroPos.x + fx * 1.0;
+    const pz = this.heroPos.z + fz * 1.0;
+    const g = this.terrain.gradientAt(px, pz);
+    if (g.magnitude > CLIMB_GRADIENT && this.stamina > 0.03
+      && this.terrain.heightAt(px, pz) > this.heroPos.y + 0.2) {
+      this.climbing = true;
+      this.heading = Math.atan2(g.gx, g.gz);
+      this.setHeroAnim('climb', 0.14);
+    }
+  }
+  /** Melee swing: hits living agents in a frontal arc, staggers them. */
+  attack(): void {
+    if (this.frozen || this.deathTimer > 0 || this.attackCooldown > 0
+      || this.climbing || this.sailing || this.mantleT > 0) return;
+    this.attackCooldown = 0.45;
+    this.attackTimer = 0.3;
+    this.setHeroAnim('attack', 0.06, true);
+    if (!this.swimming && !this.airborne) {
+      this.knockback.set(
+        Math.sin(this.heading) * 2.4, 0, Math.cos(this.heading) * 2.4);
+    }
+    this.agents.hitArc(
+      this.heroPos.x, this.heroPos.z, this.heading, 2.7, 1.9, 26,
+      { dodgeThrough: this.elapsed - this.lastDodgeThroughAt < 1.4 });
+  }
+  /** Current locomotion state (also in WorldStats.heroState). */
+  get heroState(): string { return this.heroStateStr; }
+  get heroHealth(): number { return this.heroHp; }
+  private drainStamina(amount: number): void {
+    this.stamina = clamp(this.stamina - amount, 0, 1);
+    this.staminaDelay = 0.75;
+    if (this.stamina <= 0.01) this.exhausted = true;
+  }
+  private tryMantle(): boolean {
+    const fx = Math.sin(this.heading); const fz = Math.cos(this.heading);
+    for (const reach of [1.05, 1.45]) {
+      const px = this.heroPos.x + fx * reach;
+      const pz = this.heroPos.z + fz * reach;
+      const topY = this.terrain.heightAt(px, pz);
+      const rise = topY - this.heroPos.y;
+      if (rise >= 0.4 && rise <= 2.2
+        && this.terrain.gradientAt(px, pz).magnitude < CLIMB_GRADIENT
+        && topY > WATER_LEVEL - 0.1) {
+        this.startMantle(px, topY, pz, 0.42);
+        return true;
+      }
+    }
+    return false;
+  }
+  private startMantle(x: number, y: number, z: number, dur: number): void {
+    this.mantleFrom.copy(this.heroPos);
+    this.mantleTo.set(
+      clamp(x, -WORLD_HALF, WORLD_HALF), y, clamp(z, -WORLD_HALF, WORLD_HALF));
+    this.mantleDur = dur;
+    this.mantleT = dur;
+    this.climbing = false;
+    this.swimming = false;
+    this.diving = false;
+    this.airborne = false;
+    this.gliding = false;
+    this.vy = 0;
+    this.speed = 0;
+    this.setHeroAnim('mantle', 0.1, true);
+  }
+  /**
+   * Damage entry point (agents, fall, drowning). Dodge-roll i-frames
+   * and frozen encounters eat the hit. Death soft-respawns at base.
+   */
+  private damageHero(
+    amount: number, kind: string, dirX: number, dirZ: number,
+  ): boolean {
+    if (this.frozen || this.deathTimer > 0 || amount <= 0) return false;
+    if (this.dodgeTimer > 0) return false; // i-frames
+    this.heroHp = clamp(this.heroHp - amount, 0, 100);
+    this.lastDamageAt = this.elapsed;
+    const len = Math.hypot(dirX, dirZ);
+    if (len > 0.01) {
+      this.knockback.set((dirX / len) * 6.5, 0, (dirZ / len) * 6.5);
+    }
+    this.setHeroAnim('hit', 0.06, true);
+    this.opts.onHeroHit?.(this.heroHp, kind);
+    if (this.heroHp <= 0) {
+      this.deathTimer = 2.6;
+      this.heroStateStr = 'death';
+      this.climbing = false;
+      this.gliding = false;
+      this.sliding = false;
+      this.diving = false;
+      this.setHeroAnim('death', 0.2, true);
+      this.opts.onHeroHit?.(0, 'death');
+    }
+    return true;
   }
   /** Knockback impulse (enemy hits): decays over ~0.4s, collides. */
   applyKnockback(dirX: number, dirZ: number, power = 7): void {
+    if (this.dodgeTimer > 0) return; // i-frames
     const len = Math.hypot(dirX, dirZ) || 1;
     this.knockback.set((dirX / len) * power, 0, (dirZ / len) * power);
-    this.setHeroAnim('hit', 0.06);
+    this.setHeroAnim('hit', 0.06, true);
   }
   /** One-shot hero clip (interact/pickup/hit/death) if present. */
   playHeroClip(name: string): void { this.setHeroAnim(name, 0.1, true); }
@@ -692,6 +917,14 @@ export class WorldEngine {
       const a = this.companionAnchor(i);
       c.group.position.set(a.x, this.terrain.heightAt(a.x, a.z), a.z);
     });
+    this.climbing = false;
+    this.swimming = false;
+    this.diving = false;
+    this.gliding = false;
+    this.sliding = false;
+    this.airborne = false;
+    this.vy = 0;
+    this.agents.clearAll();
     this.updateCamera(1);
   }
   /**
@@ -926,6 +1159,7 @@ export class WorldEngine {
   }
   dispose(): void {
     this.disposed = true;
+    this.agents.dispose();
     cancelAnimationFrame(this.raf);
     for (const d of this.disposers) d();
     this.scene.traverse((o) => disposeObject(o));
@@ -2011,6 +2245,7 @@ export class WorldEngine {
     this.opts.onLoadProgress?.(0.15);
     this.manifest = await fetchManifest(url);
     if (this.disposed) return;
+    this.agents.setManifest(this.manifest);
     this.opts.onLoadProgress?.(0.45);
     if (Object.keys(this.manifest).length === 0) {
       this.revealPrimitiveHero();
@@ -2062,7 +2297,10 @@ export class WorldEngine {
         if (model.animations.length) {
           this.heroMixer = new THREE.AnimationMixer(clone);
           for (const name of ['idle', 'walk', 'run', 'jump', 'fall',
-            'land', 'hit', 'death', 'interact', 'pickup', 'throw']) {
+            'land', 'hit', 'death', 'interact', 'pickup', 'throw',
+            // v2.4 whitelist: used automatically if a pack ships them.
+            'roll', 'crouch', 'climb', 'swim', 'glide', 'slide',
+            'mantle', 'attack', 'crawl', 'sneak', 'dodge']) {
             const clip = pickClip(model.animations, [name]);
             if (clip) this.heroActions[name] = this.heroMixer.clipAction(clip);
           }
@@ -2633,6 +2871,14 @@ export class WorldEngine {
         e.preventDefault();
       }
       if (down && k === 'e' && !e.repeat) this.interact();
+      // Edge-triggered actions (holding space must not bunny-hop).
+      if (down && !e.repeat) {
+        if (k === ' ') { e.preventDefault(); this.jump(); }
+        else if (k === 'q') this.dodge();
+        else if (k === 'f') this.attack();
+        else if (k === 'v') this.contextAction();
+        else if (k === 'c') this.setCrouch(!this.crouchHeld);
+      }
       if (down) this.keys.add(k); else this.keys.delete(k);
     };
     const kd = onKey(true);
@@ -2680,6 +2926,13 @@ export class WorldEngine {
     }
     this.applyPalette();
     this.updateHero(dt);
+    this.agents.update(dt, {
+      x: this.heroPos.x, y: this.heroPos.y, z: this.heroPos.z,
+      heading: this.heading, speed: this.speed,
+      crouching: this.heroStateStr === 'crouch',
+      state: this.heroStateStr, frozen: this.frozen,
+      iframes: this.dodgeTimer > 0,
+    }, this.timeOfDay);
     for (const mixer of this.figureMixers) mixer.update(dt);
     for (const mixer of this.decorMixers) mixer.update(dt);
     this.updateCompanions(dt);
@@ -2773,19 +3026,28 @@ export class WorldEngine {
    * that gap is documented, not faked with a T-pose.
    */
   private setHeroAnim(state: string, fade = 0.18, oneShot = false): void {
+    // Clip gap (documented): the KayKit hero has no climb/roll/
+    // crouch/swim/glide/slide/mantle clip. Those states fall back to
+    // the nearest shipped clip + body pitch/scale in presentHero;
+    // the real names are whitelisted at load if a pack adds them.
     const clipFor: Record<string, string> = {
       swim: 'walk', ride: 'idle', land: 'land',
+      climb: 'walk', roll: 'fall', crouch: 'idle', glide: 'fall',
+      slide: 'land', mantle: 'jump', attack: 'throw',
     };
-    const action = this.heroActions[clipFor[state] ?? state]
+    const action = this.heroActions[state]
+      ?? this.heroActions[clipFor[state] ?? '']
       ?? this.heroActions.idle;
     if (!action) { this.heroAnimState = state; return; }
-    if (this.heroAnimState === state && action.isRunning()) return;
+    if (oneShot) this.animLockUntil = this.elapsed + 0.45;
+    if (this.heroAnimState === state && action.isRunning() && !oneShot) return;
     const prev = this.heroActionsAll[this.heroAnimState]
       ?? this.heroActions[clipFor[this.heroAnimState] ?? ''];
     this.heroAnimState = state;
     action.enabled = true;
     action.setLoop(oneShot || state === 'jump' || state === 'land'
-      || state === 'death' ? THREE.LoopOnce : THREE.LoopRepeat, Infinity);
+      || state === 'death' || state === 'roll' || state === 'mantle'
+      ? THREE.LoopOnce : THREE.LoopRepeat, Infinity);
     action.clampWhenFinished = state === 'death';
     action.reset().fadeIn(fade).play();
     if (prev && prev !== action) prev.fadeOut(fade);
@@ -2793,6 +3055,26 @@ export class WorldEngine {
   }
 
   private updateHero(dt: number): void {
+    // Death: brief fall, then soft-respawn at base (kids' game).
+    if (this.deathTimer > 0) {
+      this.deathTimer -= dt;
+      this.speed = 0;
+      this.heroGroup.position.copy(this.heroPos);
+      this.heroGroup.rotation.y = this.heading;
+      if (this.heroGlbActive) this.heroMixer?.update(dt);
+      if (this.deathTimer <= 0) {
+        this.heroHp = 60;
+        this.stamina = 1;
+        this.exhausted = false;
+        this.heroPos.set(0, this.terrain.heightAt(0, 9), 9);
+        this.heading = Math.PI;
+        this.camTargetSmooth.set(0, 2, 9);
+        this.agents.clearAll();
+        this.heroStateStr = 'idle';
+        this.setHeroAnim('idle', 0.2);
+      }
+      return;
+    }
     if (this.frozen) {
       this.speed = 0;
       this.heroGroup.position.copy(this.heroPos);
@@ -2800,61 +3082,225 @@ export class WorldEngine {
       if (this.heroGlbActive) this.heroMixer?.update(dt);
       return;
     }
+    // Timers.
+    this.dodgeCooldown = Math.max(0, this.dodgeCooldown - dt);
+    this.attackCooldown = Math.max(0, this.attackCooldown - dt);
+    this.attackTimer = Math.max(0, this.attackTimer - dt);
+    this.jumpBufferTimer = Math.max(0, this.jumpBufferTimer - dt);
+    if (this.airborne) this.coyoteTimer = Math.max(0, this.coyoteTimer - dt);
+    if (this.landTimer > 0) this.landTimer -= dt;
+    this.staminaDelay = Math.max(0, this.staminaDelay - dt);
+    if (this.exhausted && this.stamina > 0.28) this.exhausted = false;
+    // Slow hp regen when safe (no combat, no recent damage).
+    if (this.heroHp > 0 && this.heroHp < 100
+      && this.elapsed - this.lastDamageAt > 9
+      && this.agents.alertLevel() < 2) {
+      this.heroHp = Math.min(100, this.heroHp + dt * 1.6);
+    }
+
     let ix = this.moveInput.x;
     let iy = this.moveInput.y;
     if (this.keys.has('w') || this.keys.has('arrowup')) iy += 1;
     if (this.keys.has('s') || this.keys.has('arrowdown')) iy -= 1;
     if (this.keys.has('a') || this.keys.has('arrowleft')) ix -= 1;
     if (this.keys.has('d') || this.keys.has('arrowright')) ix += 1;
-    if (this.keys.has(' ')) this.jump();
     const mag = Math.hypot(ix, iy);
-    const sprintWanted = this.sprintHeld || this.keys.has('shift');
-    // Smooth sprint: blend in/out over ~0.45s, no rim cliff.
-    this.sprintBlend = clamp(
-      this.sprintBlend + (sprintWanted ? dt * 2.2 : -dt * 2.8), 0, 1);
-    const groundHere = this.terrain.heightAt(this.heroPos.x, this.heroPos.z);
-    this.sailing = this.shipSpeedMul > 0 && groundHere < WATER_LEVEL - 0.25;
-    const swimming = !this.sailing && groundHere < WATER_LEVEL - 0.25;
-    const mountBoost = this.mountKind && this.stamina > 0.02
-      ? this.mountSpeedMul : 1;
-    // Slope handling: uphill costs speed, steep faces slide.
-    const slopeHere = this.terrain.slopeAt(this.heroPos.x, this.heroPos.z);
-    const slopeFactor = clamp(1.12 - slopeHere * 0.85, 0.45, 1.08);
-    const baseSpeed = swimming ? 2.6 : 5.1 + this.sprintBlend * 3.3;
-    const maxSpeed = baseSpeed * slopeFactor
-      * (this.sailing ? this.shipSpeedMul * 1.6 : mountBoost);
-    let moveX = 0; let moveZ = 0;
+    // Camera-relative desired direction (also feeds dodge()).
+    const camFx = -Math.sin(this.camYaw);
+    const camFz = -Math.cos(this.camYaw);
+    const camRx = -camFz;
+    const camRz = camFx;
     if (mag > 0.08) {
       const nx = ix / Math.max(1, mag);
       const ny = iy / Math.max(1, mag);
-      // Analog speed: proportional to stick deflection (deadzone
-      // rescaled), so a gentle push is a slow walk near POIs/edges.
+      const dx = camFx * ny + camRx * nx;
+      const dz = camFz * ny + camRz * nx;
+      const dl = Math.max(Math.hypot(dx, dz), 1e-4);
+      this.inputDirX = dx / dl;
+      this.inputDirZ = dz / dl;
+    } else {
+      this.inputDirX = 0;
+      this.inputDirZ = 0;
+    }
+
+    const groundHere = this.terrain.heightAt(this.heroPos.x, this.heroPos.z);
+    this.sailing = this.shipSpeedMul > 0 && groundHere < WATER_LEVEL - 0.25;
+    // Stored swim state with hysteresis (enter deep, exit at shore).
+    if (this.sailing) {
+      this.swimming = false;
+      this.diving = false;
+    } else if (!this.swimming && groundHere < WATER_LEVEL - 0.4
+      && !this.airborne) {
+      this.swimming = true;
+      this.climbing = false;
+      this.gliding = false;
+      this.sliding = false;
+    } else if (this.swimming && groundHere > WATER_LEVEL - 0.08) {
+      this.swimming = false;
+      this.diving = false;
+    }
+    // Mount auto-dismounts in deep water (it swims off; ship wins).
+    if (this.mountKind && !this.sailing && groundHere < WATER_LEVEL - 0.9) {
+      void this.setMount(null);
+    }
+    if (this.swimming) {
+      this.airborne = false;
+      this.vy = 0;
+      this.gliding = false;
+    }
+
+    const sprintWanted = (this.sprintHeld || this.keys.has('shift'))
+      && !this.crouchHeld && !this.exhausted && this.stamina > 0.02;
+    this.sprintBlend = clamp(
+      this.sprintBlend + (sprintWanted ? dt * 2.2 : -dt * 3.4), 0, 1);
+
+    // Mantle: scripted ledge/shore/climb-top transition.
+    if (this.mantleT > 0) {
+      this.mantleT -= dt;
+      const t = clamp(1 - this.mantleT / this.mantleDur, 0, 1);
+      const ease = t * t * (3 - 2 * t);
+      this.heroPos.lerpVectors(this.mantleFrom, this.mantleTo, ease);
+      this.heroPos.y += Math.sin(t * Math.PI) * 0.32;
+      this.heroStateStr = 'mantle';
+      this.presentHero(dt, this.mantleTo.y);
+      return;
+    }
+
+    // Climbing a steep face (gradient > CLIMB_GRADIENT).
+    if (this.climbing) {
+      this.updateClimb(dt, ix, iy);
+      return;
+    }
+
+    // Enter climb / block steep uphill walking.
+    const gradHere = this.terrain.gradientAt(this.heroPos.x, this.heroPos.z);
+    if (!this.airborne && !this.swimming && !this.sailing && !this.mountKind
+      && this.dodgeTimer <= 0 && mag > 0.12) {
+      const px = this.heroPos.x + this.inputDirX * 1.0;
+      const pz = this.heroPos.z + this.inputDirZ * 1.0;
+      const g = this.terrain.gradientAt(px, pz);
+      const uphillDot = g.magnitude > 1e-4
+        ? (this.inputDirX * g.gx + this.inputDirZ * g.gz) / g.magnitude : 0;
+      if (g.magnitude > CLIMB_GRADIENT && uphillDot > 0.35
+        && this.terrain.heightAt(px, pz) > this.heroPos.y + 0.22) {
+        if (this.stamina > 0.03 && !this.exhausted) {
+          this.climbing = true;
+          this.heading = Math.atan2(g.gx, g.gz);
+          this.climbSlipTimer = 2.5 + Math.random() * 2.5;
+          this.setHeroAnim('climb', 0.14);
+          this.updateClimb(dt, ix, iy);
+          return;
+        }
+        // Too exhausted to climb: the face blocks normal walking.
+        this.speed *= 0.35;
+      }
+    }
+
+    // Slide trigger: sprint + crouch on a downhill slope.
+    if (!this.sliding && this.crouchHeld && !this.airborne && !this.swimming
+      && !this.mountKind && !this.sailing && this.speed > 5.0
+      && gradHere.magnitude > 0.16) {
+      const downhillDot = -(Math.sin(this.heading) * gradHere.gx
+        + Math.cos(this.heading) * gradHere.gz)
+        / Math.max(gradHere.magnitude, 1e-4);
+      if (downhillDot > 0.3) {
+        this.sliding = true;
+        this.slideTime = 0;
+        const inv = 1 / Math.max(gradHere.magnitude, 1e-4);
+        this.slideDirX = Math.sin(this.heading) * 0.55
+          - gradHere.gx * inv * 0.45;
+        this.slideDirZ = Math.cos(this.heading) * 0.55
+          - gradHere.gz * inv * 0.45;
+        const l = Math.max(Math.hypot(this.slideDirX, this.slideDirZ), 1e-4);
+        this.slideDirX /= l;
+        this.slideDirZ /= l;
+        this.setHeroAnim('slide', 0.1);
+      }
+    }
+
+    const mountBoost = this.mountKind && this.stamina > 0.02
+      ? this.mountSpeedMul : 1;
+    const slopeHere = this.terrain.slopeAt(this.heroPos.x, this.heroPos.z);
+    const slopeFactor = clamp(1.12 - slopeHere * 0.85, 0.45, 1.08);
+    const baseSpeed = this.swimming
+      ? (this.diving ? 2.2 : 2.7 + this.sprintBlend * 1.25)
+      : this.crouchHeld && !this.mountKind && !this.sailing
+        ? 2.25
+        : 5.1 + this.sprintBlend * 3.3;
+    const maxSpeed = baseSpeed * slopeFactor
+      * (this.sailing ? this.shipSpeedMul * 1.6 : mountBoost);
+
+    let moveX = 0; let moveZ = 0;
+    if (this.dodgeTimer > 0) {
+      this.dodgeTimer -= dt;
+      const burst = 9.4 * (0.55 + 0.45 * (this.dodgeTimer / 0.42));
+      this.speed = burst;
+      moveX = this.dodgeDirX * burst * dt;
+      moveZ = this.dodgeDirZ * burst * dt;
+      if (this.agents.anyWithin(this.heroPos.x, this.heroPos.z, 1.5)) {
+        this.lastDodgeThroughAt = this.elapsed;
+      }
+    } else if (this.sliding) {
+      this.slideTime += dt;
+      const downhill = -(this.slideDirX * gradHere.gx
+        + this.slideDirZ * gradHere.gz);
+      this.speed = clamp(
+        this.speed + dt * (downhill > 0 ? 2.5 + downhill * 16 : -7),
+        0, 12.5);
+      if (mag > 0.2) { // slight steering
+        this.slideDirX += this.inputDirX * dt * 0.7;
+        this.slideDirZ += this.inputDirZ * dt * 0.7;
+        const l = Math.max(Math.hypot(this.slideDirX, this.slideDirZ), 1e-4);
+        this.slideDirX /= l;
+        this.slideDirZ /= l;
+      }
+      this.heading = Math.atan2(this.slideDirX, this.slideDirZ);
+      moveX = this.slideDirX * this.speed * dt;
+      moveZ = this.slideDirZ * this.speed * dt;
+      if (this.speed < 3.2 || downhill < -0.28
+        || (!this.crouchHeld && this.slideTime > 0.45)
+        || this.swimming || this.airborne) {
+        this.sliding = false;
+      }
+    } else if (mag > 0.08) {
       const analog = clamp((Math.min(mag, 1) - 0.08) / 0.92, 0, 1);
-      const targetSpeed = maxSpeed * (0.22 + 0.78 * analog);
-      const fx = -Math.sin(this.camYaw);
-      const fz = -Math.cos(this.camYaw);
-      const rx = -fz;
-      const rz = fx;
-      const dx = fx * ny + rx * nx;
-      const dz = fz * ny + rz * nx;
-      const targetHeading = Math.atan2(dx, dz);
+      const targetSpeed = this.gliding
+        ? Math.max(6.8, maxSpeed)
+        : maxSpeed * (0.22 + 0.78 * analog);
+      const targetHeading = Math.atan2(this.inputDirX, this.inputDirZ);
       let diff = targetHeading - this.heading;
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;
-      // Mounts turn like animals, not turrets.
-      const turnRate = this.mountKind && !this.sailing ? 4.2 : 10;
+      const turnRate = this.mountKind && !this.sailing ? 4.2
+        : this.gliding ? 2.6 : this.swimming ? 5.5 : 10;
       this.heading += diff * Math.min(1, dt * turnRate);
-      const accel = this.airborne ? 7 : 24;
+      const accel = this.airborne ? 7 : this.swimming ? 9 : 24;
       this.speed = this.speed < targetSpeed
         ? Math.min(targetSpeed, this.speed + dt * accel)
         : Math.max(targetSpeed, this.speed - dt * 18);
       moveX = Math.sin(this.heading) * this.speed * dt;
       moveZ = Math.cos(this.heading) * this.speed * dt;
     } else {
-      this.speed = Math.max(0, this.speed - dt * (this.airborne ? 2 : 30));
+      const decel = this.gliding ? 0 : this.airborne ? 2
+        : this.swimming ? 6 : 30;
+      this.speed = this.gliding
+        ? Math.max(6.8, this.speed - dt * 1.2)
+        : Math.max(0, this.speed - dt * decel);
       if (this.speed > 0.05) {
         moveX = Math.sin(this.heading) * this.speed * dt;
         moveZ = Math.cos(this.heading) * this.speed * dt;
+      }
+    }
+    // Shore exit: swimming into shallows mantles onto the bank.
+    if (this.swimming && !this.diving && mag > 0.2) {
+      const px = this.heroPos.x + this.inputDirX * 1.35;
+      const pz = this.heroPos.z + this.inputDirZ * 1.35;
+      const hAhead = this.terrain.heightAt(px, pz);
+      if (hAhead > WATER_LEVEL - 0.02 && hAhead < WATER_LEVEL + 1.7
+        && hAhead > groundHere + 0.35) {
+        this.startMantle(px, hAhead, pz, 0.5);
+        this.presentHero(dt, hAhead);
+        return;
       }
     }
     // Knockback impulse, decayed, also collision-resolved.
@@ -2864,14 +3310,29 @@ export class WorldEngine {
       this.knockback.multiplyScalar(Math.max(0, 1 - dt * 7));
     }
     if (moveX !== 0 || moveZ !== 0) {
-      // Rapier obstacle collision (trees/rocks/structures) with
-      // sliding; identity when sailing or physics unavailable.
       const resolved = this.physics.move(
-        this.heroPos, moveX, moveZ, !this.sailing);
+        this.heroPos, moveX, moveZ, !this.sailing && !this.swimming);
       this.collisionHit = resolved.hit;
       if (resolved.hit) this.speed *= 0.72;
-      const nextX = clamp(this.heroPos.x + resolved.x, -WORLD_HALF, WORLD_HALF);
-      const nextZ = clamp(this.heroPos.z + resolved.z, -WORLD_HALF, WORLD_HALF);
+      let nextX = clamp(this.heroPos.x + resolved.x, -WORLD_HALF, WORLD_HALF);
+      let nextZ = clamp(this.heroPos.z + resolved.z, -WORLD_HALF, WORLD_HALF);
+      // Steep-face block: momentum/knockback cannot walk up cliffs.
+      if (!this.airborne && !this.swimming && !this.sailing && !this.mountKind) {
+        const nextH = this.terrain.heightAt(nextX, nextZ);
+        if (nextH > groundHere + 0.32
+          && this.terrain.gradientAt(nextX, nextZ).magnitude > CLIMB_GRADIENT) {
+          if (this.terrain.heightAt(nextX, this.heroPos.z) <= groundHere + 0.32) {
+            nextZ = this.heroPos.z;
+          } else if (this.terrain.heightAt(this.heroPos.x, nextZ)
+            <= groundHere + 0.32) {
+            nextX = this.heroPos.x;
+          } else {
+            nextX = this.heroPos.x;
+            nextZ = this.heroPos.z;
+            this.speed *= 0.4;
+          }
+        }
+      }
       const { seaChannel } = this.terrain.layout;
       if (!this.seaGateOpen && nextX > seaChannel.x0
         && this.heroPos.x < seaChannel.x1) {
@@ -2883,7 +3344,7 @@ export class WorldEngine {
           this.lastSeaGateDeniedAt = this.elapsed;
           this.opts.onSeaGateDenied?.();
         }
-      } else if (this.shipSpeedMul > 0 || swimming
+      } else if (this.shipSpeedMul > 0 || this.swimming
         || this.terrain.heightAt(nextX, nextZ) > WATER_LEVEL - 0.85) {
         this.heroPos.x = nextX;
         this.heroPos.z = nextZ;
@@ -2896,47 +3357,184 @@ export class WorldEngine {
         if (this.trail.length > 500) this.trail.shift();
       }
     }
+
     const groundY = this.terrain.heightAt(this.heroPos.x, this.heroPos.z);
-    const wading = groundY < WATER_LEVEL && !swimming ? 0.3 : 0;
+    const wading = groundY < WATER_LEVEL && !this.swimming ? 0.3 : 0;
     const rideLift = this.sailing ? 0.85 : this.mountKind ? 1.05 : 0;
     const surfaceY = this.sailing
       ? WATER_LEVEL + Math.sin(this.elapsed * 1.6) * 0.08
-      : swimming ? WATER_LEVEL - 0.55 : groundY - wading;
-    // Gravity / jump / land against the analytic ground.
+      : this.swimming
+        ? this.diving
+          ? Math.max(groundY + 0.55, WATER_LEVEL - 1.7)
+          : WATER_LEVEL - 0.55
+        : groundY - wading;
+    // Gravity / jump / glide / land against the analytic ground.
     if (this.airborne) {
-      this.vy -= 17.5 * dt;
-      this.heroPos.y += this.vy * dt;
-      if (this.vy < -1.2) this.setHeroAnim('fall', 0.16);
-      if (this.heroPos.y <= surfaceY + rideLift) {
+      this.fallPeakY = Math.max(this.fallPeakY, this.heroPos.y);
+      // Splashdown: deep water catches the fall (no fall damage).
+      if (!this.sailing && groundY < WATER_LEVEL - 0.4
+        && this.heroPos.y <= WATER_LEVEL - 0.25) {
+        this.swimming = true;
+        this.airborne = false;
+        this.gliding = false;
+        this.vy = 0;
+        this.heroPos.y = Math.max(this.heroPos.y, WATER_LEVEL - 0.55);
+      }
+      if (!this.airborne) {
+        // just splashed down; buoyancy below takes over next frame
+      } else if (this.gliding) {
+        this.vy = Math.max(this.vy - 7 * dt, -1.7);
+        this.drainStamina(dt * 0.07);
+        if (this.stamina <= 0.01) this.gliding = false;
+      } else {
+        this.vy -= 17.5 * dt;
+      }
+      if (this.airborne) this.heroPos.y += this.vy * dt;
+      if (this.airborne && this.heroPos.y <= surfaceY + rideLift) {
+        const drop = this.fallPeakY - (surfaceY + rideLift);
+        const wasGliding = this.gliding;
         this.heroPos.y = surfaceY + rideLift;
         this.airborne = false;
+        this.gliding = false;
         this.vy = 0;
-        this.landTimer = 0.22;
-        this.setHeroAnim('land', 0.07);
+        this.coyoteTimer = 0.12;
+        if (drop > 6 && !wasGliding && !this.swimming && !this.sailing) {
+          this.landTimer = 0.42;
+          this.damageHero(Math.min(42, (drop - 6) * 4.5), 'fall', 0, 0);
+        } else {
+          this.landTimer = 0.22;
+          this.setHeroAnim('land', 0.07);
+        }
+        if (this.jumpBufferTimer > 0 && !this.swimming) this.doJump();
       }
-    } else {
-      // Grounded: follow terrain, but walking off a ledge falls.
+    } else if (!this.swimming) {
       const targetY = surfaceY + rideLift;
       if (this.heroPos.y - targetY > 1.15 && !this.sailing) {
         this.airborne = true;
         this.vy = 0;
+        this.coyoteTimer = 0.12;
+        this.fallPeakY = this.heroPos.y;
+        if (this.jumpBufferTimer > 0) this.doJump();
       } else {
         this.heroPos.y += (targetY - this.heroPos.y) * Math.min(1, dt * 14);
+        this.coyoteTimer = 0.12;
+        this.fallPeakY = this.heroPos.y;
+        if (this.jumpBufferTimer > 0) this.doJump();
+      }
+    } else {
+      // Swimming: buoyancy toward surface/dive depth.
+      this.heroPos.y += (surfaceY - this.heroPos.y) * Math.min(1, dt * 5);
+      this.fallPeakY = this.heroPos.y;
+    }
+
+    // Unified stamina: sprint / mount gallop / swim-sprint / dive.
+    let draining = false;
+    if (this.sprintBlend > 0.55 && this.speed > 5.4 && !this.airborne) {
+      this.drainStamina(dt * (this.mountKind ? 0.045 : 0.105));
+      draining = true;
+    } else if (this.swimming && this.sprintBlend > 0.55 && this.speed > 3.1) {
+      this.drainStamina(dt * 0.09);
+      draining = true;
+    }
+    if (this.diving) {
+      this.drainStamina(dt * 0.055); // breath
+      draining = true;
+      if (this.stamina <= 0.01) {
+        this.diving = false;
+        this.damageHero(4, 'drown', 0, 0);
       }
     }
-    if (this.landTimer > 0) this.landTimer -= dt;
-    if (this.mountKind && this.speed > 6) {
-      this.stamina = Math.max(0, this.stamina - dt * 0.045);
-    } else {
-      this.stamina = Math.min(1, this.stamina + dt * 0.07);
+    if (!draining && this.staminaDelay <= 0 && !this.gliding) {
+      const regen = this.swimming ? 0.05
+        : this.speed < 3 ? 0.115 : 0.07;
+      this.stamina = Math.min(1, this.stamina + dt * regen);
     }
+
+    // Locomotion state (contract string).
+    this.heroStateStr = this.dodgeTimer > 0 ? 'roll'
+      : this.sliding ? 'slide'
+      : this.swimming ? (this.diving ? 'dive' : 'swim')
+      : this.sailing ? 'sail'
+      : this.gliding ? 'glide'
+      : this.airborne ? (this.vy > 1.2 ? 'jump' : 'fall')
+      : this.mountKind ? 'ride'
+      : this.crouchHeld ? 'crouch'
+      : this.attackTimer > 0 ? 'attack'
+      : this.landTimer > 0 && this.speed < 1 ? 'land'
+      : this.speed > 5.6 ? 'run'
+      : this.speed > 0.35 ? 'walk' : 'idle';
+    this.presentHero(dt, surfaceY);
+  }
+
+  /** Climb movement: up/down the gradient, strafe the contour. */
+  private updateClimb(dt: number, ix: number, iy: number): void {
+    const g = this.terrain.gradientAt(this.heroPos.x, this.heroPos.z);
+    const m = Math.max(g.magnitude, 1e-4);
+    const ux = g.gx / m; const uz = g.gz / m; // uphill
+    const cx = -uz; const cz = ux; // contour
+    const rain = this.weather === 'rain';
+    const climbSpeed = rain ? 1.25 : 1.6;
+    const moveUp = clamp(iy, -1, 1) * climbSpeed;
+    const moveSide = clamp(ix, -1, 1) * 1.05;
+    let nx = this.heroPos.x + (ux * moveUp + cx * moveSide) * dt;
+    let nz = this.heroPos.z + (uz * moveUp + cz * moveSide) * dt;
+    nx = clamp(nx, -WORLD_HALF, WORLD_HALF);
+    nz = clamp(nz, -WORLD_HALF, WORLD_HALF);
+    const moving = Math.abs(moveUp) > 0.1 || Math.abs(moveSide) > 0.1;
+    this.drainStamina(dt * (moving ? 0.085 : 0.035) * (rain ? 1.6 : 1));
+    // Rain-slick rock: periodic slip down the face.
+    if (rain) {
+      this.climbSlipTimer -= dt;
+      if (this.climbSlipTimer <= 0) {
+        this.climbSlipTimer = 2.5 + Math.random() * 2.5;
+        nx -= ux * 0.75;
+        nz -= uz * 0.75;
+        this.drainStamina(0.05);
+      }
+    }
+    this.heroPos.x = nx;
+    this.heroPos.z = nz;
+    const groundY = this.terrain.heightAt(nx, nz);
+    this.heroPos.y = groundY + 0.12;
+    this.speed = Math.hypot(moveUp, moveSide);
+    const targetHeading = Math.atan2(ux, uz);
+    let diff = targetHeading - this.heading;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    this.heading += diff * Math.min(1, dt * 8);
+    this.heroStateStr = 'climb';
+    const gradNow = this.terrain.gradientAt(nx, nz).magnitude;
+    if (this.stamina <= 0.01) {
+      // Grip fails: fall off the face.
+      this.climbing = false;
+      this.airborne = true;
+      this.vy = -0.6;
+      this.fallPeakY = this.heroPos.y;
+      this.knockback.set(-ux * 2.2, 0, -uz * 2.2);
+    } else if (groundY < WATER_LEVEL - 0.25) {
+      this.climbing = false;
+      this.swimming = true;
+    } else if (moveUp > 0.2 && gradNow < 0.45) {
+      // Mantle exit over the lip.
+      const tx = nx + ux * 1.35;
+      const tz = nz + uz * 1.35;
+      this.startMantle(tx, this.terrain.heightAt(tx, tz), tz, 0.45);
+    } else if (moveUp < -0.2 && gradNow < 0.5) {
+      this.climbing = false; // stepped back onto walkable ground
+    }
+    this.presentHero(dt, groundY);
+  }
+
+  /** Shared hero/mount/boat presentation + animation selection. */
+  private presentHero(dt: number, surfaceY: number): void {
+    const groundY = this.terrain.heightAt(this.heroPos.x, this.heroPos.z);
     this.mountGroup.position.set(this.heroPos.x, surfaceY, this.heroPos.z);
     this.mountGroup.rotation.y = this.heading;
     this.mountGroup.rotation.z = clamp(
       (this.mountKind ? Math.sin(this.walkPhase) * 0.03 * clamp(this.speed / 8, 0, 1) : 0), -0.05, 0.05);
-    this.mountGroup.visible = !this.sailing && this.mountKind !== null;
+    this.mountGroup.visible = !this.sailing && this.mountKind !== null
+      && !this.swimming;
     if (this.boatGroup) {
-      // Buoyancy: sample the wave field at bow/stern/port/starboard.
       const wave = (x: number, z: number) =>
         Math.sin(this.elapsed * 1.5 + x * 0.16 + z * 0.11) * 0.09
         + Math.cos(this.elapsed * 1.1 + z * 0.2) * 0.05;
@@ -2962,9 +3560,24 @@ export class WorldEngine {
       + Math.sin(this.elapsed * 2) * 0.015;
     this.heroGroup.position.copy(this.heroPos);
     this.heroGroup.rotation.y = this.heading;
-    // Body pitch sells swim/ride/air without dedicated clips.
-    this.heroGroup.rotation.x = swimming ? 0.5
+    // Body pitch/scale sells states without dedicated clips (clip gap:
+    // KayKit hero ships no climb/roll/crouch/swim/glide clip; those
+    // names are whitelisted in loadAssets if a pack ever adds them).
+    const state = this.heroStateStr;
+    this.heroGroup.rotation.x = state === 'roll'
+      ? (1 - this.dodgeTimer / 0.42) * Math.PI * 2
+      : state === 'climb' ? 0.62
+      : state === 'dive' ? 0.95
+      : state === 'swim' ? 0.5
+      : state === 'glide' ? 0.38
+      : state === 'slide' ? -0.34
+      : state === 'mantle' ? 0.3
       : this.airborne ? clamp(-this.vy * 0.012, -0.14, 0.2) : 0;
+    const targetScaleY = state === 'crouch' ? 0.76
+      : state === 'slide' ? 0.82 : state === 'climb' ? 0.95 : 1;
+    this.heroScaleYSmooth += (targetScaleY - this.heroScaleYSmooth)
+      * Math.min(1, dt * 10);
+    this.heroGroup.scale.set(1, this.heroScaleYSmooth, 1);
     if (this.heroBlob) {
       this.heroBlob.position.set(
         this.heroPos.x, groundY + 0.05, this.heroPos.z);
@@ -2975,15 +3588,13 @@ export class WorldEngine {
     }
     if (this.heroGlbActive) {
       this.heroMixer?.update(dt);
-      if (!this.airborne && this.landTimer <= 0
+      if (this.elapsed >= this.animLockUntil
         && this.heroAnimState !== 'death') {
-        const state = swimming ? 'swim'
-          : this.mountKind && !this.sailing ? 'ride'
-          : this.speed > 5.6 ? 'run'
-          : this.speed > 0.35 ? 'walk' : 'idle';
-        this.setHeroAnim(state, state === 'idle' ? 0.24 : 0.16);
+        const animState = state === 'sail' ? 'ride'
+          : state === 'dive' ? 'swim'
+          : state;
+        this.setHeroAnim(animState, animState === 'idle' ? 0.24 : 0.16);
       }
-      // Stride sync: clip rate follows ground speed (anti foot-slide).
       if (this.heroActions.walk) {
         this.heroActions.walk.timeScale = clamp(this.speed / 2.9, 0.55, 1.7);
       }
@@ -3083,13 +3694,26 @@ export class WorldEngine {
   }
 
   private updateCamera(dt: number): void {
-    const horiz = Math.cos(this.camPitch) * this.camDist;
+    // Subtle per-state framing: closer in climb/crouch/swim, wider
+    // in glide/slide. User pitch/dist stay the base values.
+    const stateCam: Record<string, [number, number]> = {
+      climb: [0.76, 0.13], crouch: [0.88, 0.05], swim: [0.86, 0.04],
+      dive: [0.8, 0.1], glide: [1.2, -0.05], slide: [1.08, 0.02],
+      roll: [1.05, 0], mantle: [0.85, 0.06], sail: [1.15, 0],
+    };
+    const [mul, pitchOff] = stateCam[this.heroStateStr] ?? [1, 0];
+    const ck = dt >= 1 ? 1 : 1 - Math.exp(-dt * 3.5);
+    this.camMulSmooth += (mul - this.camMulSmooth) * ck;
+    this.camPitchOffSmooth += (pitchOff - this.camPitchOffSmooth) * ck;
+    const effDist = this.camDist * this.camMulSmooth;
+    const effPitch = clamp(this.camPitch + this.camPitchOffSmooth, 0.05, 1.2);
+    const horiz = Math.cos(effPitch) * effDist;
     // Shoulder offset: hero sits lower-third / slightly left, vista
     // (path, gate, sea) owns the frame centre.
     const rightX = Math.cos(this.camYaw); const rightZ = -Math.sin(this.camYaw);
     const target = new THREE.Vector3(
       this.heroPos.x + Math.sin(this.camYaw) * horiz + rightX * 0.7,
-      this.heroPos.y + Math.sin(this.camPitch) * this.camDist + 1.45,
+      this.heroPos.y + Math.sin(effPitch) * effDist + 1.45,
       this.heroPos.z + Math.cos(this.camYaw) * horiz + rightZ * 0.7,
     );
     const groundMin = this.terrain.heightAt(target.x, target.z) + 0.85;
@@ -3258,6 +3882,12 @@ export class WorldEngine {
       ds.seaGate = this.seaGateOpen ? 'open' : 'closed';
       ds.gateOpen = this.gateOpenVisual ? '1' : '0';
       ds.animState = this.heroAnimState;
+      ds.heroState = this.heroStateStr;
+      ds.heroHp = String(Math.round(this.heroHp));
+      ds.enemyAlert = String(this.agents.alertLevel());
+      ds.nearestEnemy = this.agents.nearestDist(
+        this.heroPos.x, this.heroPos.z).toFixed(1);
+      ds.agents = String(this.agents.count);
       ds.physics = this.physics.ready ? 'rapier'
         : this.physics.failed ? 'fallback' : 'loading';
       ds.airborne = this.airborne ? '1' : '0';
@@ -3396,6 +4026,13 @@ export class WorldEngine {
         camYaw: this.camYaw,
         speed: this.speed,
         region: this.heroRegion(),
+        heroState: this.heroStateStr,
+        heroStamina: this.stamina,
+        heroHp: Math.round(this.heroHp),
+        enemyAlert: this.agents.alertLevel(),
+        nearestEnemyDist: this.agents.nearestDist(
+          this.heroPos.x, this.heroPos.z),
+        enemies: this.agents.pings(),
       });
     }
   }

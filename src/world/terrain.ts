@@ -29,6 +29,8 @@ export const WORLD_SEED = 20261222;
 /** Playable square is [-WORLD_HALF, WORLD_HALF] on both axes (metres). */
 export const WORLD_HALF = 340;
 export const WATER_LEVEL = 0.35;
+/** Gradient magnitude above which walking uphill is blocked -> climb. */
+export const CLIMB_GRADIENT = 0.62;
 
 /** Deep sea channel separating the first map from the far continent. */
 export const SEA_CHANNEL = { x0: 205, x1: 245 } as const;
@@ -340,6 +342,22 @@ export class TerrainField {
     const dx = this.heightAt(x + e, z) - this.heightAt(x - e, z);
     const dz = this.heightAt(x, z + e) - this.heightAt(x, z - e);
     return clamp(Math.hypot(dx, dz) / (2 * e), 0, 1);
+  }
+
+  /**
+   * Height gradient (rise per metre) at a point: gx/gz point uphill,
+   * magnitude = tan(slope angle). v2.4 locomotion reads this every
+   * frame: normal walking is blocked uphill past CLIMB_GRADIENT and
+   * the hero climbs instead; slide direction is -gradient.
+   * Measured on the default seed: ~0.6% of samples exceed 0.62
+   * (channel/island shores, pad rims, high hills) — real cliffs,
+   * not everywhere.
+   */
+  gradientAt(x: number, z: number): { gx: number; gz: number; magnitude: number } {
+    const e = 0.7;
+    const gx = (this.heightAt(x + e, z) - this.heightAt(x - e, z)) / (2 * e);
+    const gz = (this.heightAt(x, z + e) - this.heightAt(x, z - e)) / (2 * e);
+    return { gx, gz, magnitude: Math.hypot(gx, gz) };
   }
 
   biomeAt(x: number, z: number): Biome {

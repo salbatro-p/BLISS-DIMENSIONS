@@ -102,6 +102,18 @@ export interface WorldStats {
   speed: number;
   /** first-map / island / sea (channel or deep water) / continent. */
   region: WorldRegion;
+  /** v2.4 locomotion state: idle|walk|run|crouch|slide|roll|jump|fall|
+   * glide|climb|mantle|swim|dive|ride|sail|attack|death. */
+  heroState: string;
+  /** Unified hero stamina 0..1 (sprint/climb/swim-dive/glide/dodge). */
+  heroStamina: number;
+  /** Hero health 0..100 (enemy hits, fall damage, drowning). */
+  heroHp: number;
+  /** Highest living-enemy alert: 0 calm, 1 suspicious, 2 combat. */
+  enemyAlert: number;
+  /** Distance (m) to nearest living enemy agent, -1 when none active. */
+  nearestEnemyDist: number;
+  enemies: { x: number; z: number; alert: number }[];
 }
 
 export interface WorldCallbacks {
@@ -124,6 +136,22 @@ export interface WorldCallbacks {
   onHeroReady?: (model: 'glb' | 'primitive') => void;
   /** Loading progress 0..1 (manifest -> hero). */
   onLoadProgress?: (fraction: number) => void;
+  /**
+   * Hero took damage (v2.4): hp after the hit, kind = enemy kind /
+   * 'fall' / 'drown' / 'thief' (tile stolen, no hp loss) / 'death'.
+   * UI drives the red vignette + hp bar from this.
+   */
+  onHeroHit?: (hp: number, kind: string) => void;
+  /**
+   * Living-enemy event (v2.4) at world x/z, for spatial audio/UI:
+   * alert = pack entered combat, chase = pursuit started,
+   * attack = telegraphed windup began, flee/stagger as named,
+   * horror = night stalker spawned or lunged.
+   */
+  onEnemyEvent?: (
+    kind: 'alert' | 'chase' | 'attack' | 'flee' | 'stagger' | 'horror',
+    x: number, z: number,
+  ) => void;
 }
 
 export interface WorldOptions extends WorldCallbacks {
