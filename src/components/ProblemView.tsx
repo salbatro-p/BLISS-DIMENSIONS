@@ -118,8 +118,8 @@ export function ProblemView({
       transition={{ duration: 0.25 }}
       data-testid="problem-card"
     >
-      <p className="prompt-text">{lang === 'tr' ? problem.promptTr : problem.promptAr}</p>
-      <div className="prompt-tex"><Tex tex={problem.promptTex} block /></div>
+      <p className="prompt-text"><MixedText text={lang === 'tr' ? problem.promptTr : problem.promptAr} /></p>
+      <div className="prompt-tex" dir="ltr"><Tex tex={problem.promptTex} block /></div>
 
       {hintShown && !verdict && (
         <motion.div
@@ -161,7 +161,7 @@ export function ProblemView({
       ) : (
         <div className="typed-answer">
           {problem.type === 'interval' && (
-            <p className="input-hint">{t(lang, 'intervalHint')}</p>
+            <p className="input-hint"><MixedText text={t(lang, 'intervalHint')} /></p>
           )}
           <input
             className="answer-input" value={typed}
@@ -207,7 +207,7 @@ export function ProblemView({
             )}
           </div>
           {!verdict.correct && verdict.reason !== 'wrong-choice' && (
-            <p>{reasonText(lang, verdict.reason)}</p>
+            <p><MixedText text={reasonText(lang, verdict.reason)} /></p>
           )}
           <div className="solution">
             <strong>{t(lang, 'solution')}</strong>

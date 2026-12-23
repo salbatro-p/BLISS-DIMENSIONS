@@ -33,7 +33,7 @@ export function Keypad({
     else onChange(value + insert);
   };
   return (
-    <div className="keypad" role="group" aria-label="math keypad">
+    <div className="keypad" dir="ltr" role="group" aria-label="math keypad">
       {KEYS.map((k) => (
         <button
           key={k.label}

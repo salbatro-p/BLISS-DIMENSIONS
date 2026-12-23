@@ -5,7 +5,7 @@ import type { Lang, Problem } from '../lib/types';
 import { t } from '../lib/i18n';
 import { shuffled } from '../lib/bank';
 import { startTimer, settle, remainingSeconds, isExpired } from '../lib/timer';
-import { Tex } from './Tex';
+import { Tex, MixedText } from './Tex';
 import { sfx } from '../lib/sound';
 import { haptics } from '../lib/haptics';
 
@@ -71,8 +71,8 @@ export function MethodPhase({
           <Timer size={18} /> {seconds}s
         </span>
       </div>
-      <p className="prompt-text">{lang === 'tr' ? problem.promptTr : problem.promptAr}</p>
-      <div className="prompt-tex"><Tex tex={problem.promptTex} block /></div>
+      <p className="prompt-text"><MixedText text={lang === 'tr' ? problem.promptTr : problem.promptAr} /></p>
+      <div className="prompt-tex" dir="ltr"><Tex tex={problem.promptTex} block /></div>
       <div className="choices">
         {options.map((m) => {
           const state =
