@@ -10,6 +10,8 @@ import { DISTRICTS } from '../lib/rules';
 import { GATE_SITE, MAIN_ISLE, REGIONS } from '../lib/regions';
 
 export interface MapPoint { x: number; z: number }
+/** Enemy ping (v2.4): alert 0 calm, 1 suspicious, 2 aggro. */
+export interface EnemyPing extends MapPoint { alert?: number }
 
 interface RadarProps {
   heroX: number; heroZ: number; heading: number;
@@ -21,11 +23,19 @@ interface RadarProps {
   lang: 'tr' | 'ar';
   /** Visible encounter sites (ring markers in world + dots here). */
   sites?: { x: number; z: number; icon: string }[];
+  /** Heading-up rotation (default north-up Navigation Atlas). */
+  headingUp?: boolean;
+  onToggleHeadingUp?: () => void;
+  /** Live enemy pings from engine stats / enemy events. */
+  enemies?: EnemyPing[];
 }
 
 export function Radar(props: RadarProps): React.JSX.Element {
   const ref = useRef<HTMLCanvasElement>(null);
-  const { heroX, heroZ, heading, visited, waypoint, objective, zoom, sites } = props;
+  const {
+    heroX, heroZ, heading, visited, waypoint, objective, zoom, sites,
+    headingUp, enemies,
+  } = props;
   useEffect(() => {
     const canvas = ref.current;
     const ctx = canvas?.getContext('2d');
@@ -40,11 +50,21 @@ export function Radar(props: RadarProps): React.JSX.Element {
     ctx.clip();
     ctx.fillStyle = '#1d4e5f'; // sea
     ctx.fillRect(0, 0, S, S);
-    // North-up (Navigation Atlas contract): fixed orientation so the
-    // player learns the world layout; player arrow rotates instead.
-    const rot = (x: number, z: number): [number, number] => [
-      c + (x - heroX) * scale, c + (z - heroZ) * scale,
-    ];
+    // North-up by default (Navigation Atlas contract): fixed
+    // orientation so the player learns the world layout; player
+    // arrow rotates instead. Heading-up (v2.4 option) rotates the
+    // world so facing is always screen-up; N marker orbits the rim.
+    // heading: 0=south, PI=north; forward f=(sin,cos) in (x,z),
+    // right r=(-cos,sin) (facing south, right hand is west).
+    const fx = Math.sin(heading); const fz = Math.cos(heading);
+    const rx = -Math.cos(heading); const rz = Math.sin(heading);
+    const rot = (x: number, z: number): [number, number] => {
+      const dx = x - heroX; const dz = z - heroZ;
+      return headingUp
+        ? [c + (dx * rx + dz * rz) * scale,
+          c - (dx * fx + dz * fz) * scale]
+        : [c + dx * scale, c + dz * scale];
+    };
     // Landmass blob (first map) + continent + channel.
     const land = (x0: number, z0: number, x1: number, z1: number,
       color: string) => {
@@ -98,6 +118,32 @@ export function Radar(props: RadarProps): React.JSX.Element {
     const [gx, gy] = rot(GATE_SITE.x, GATE_SITE.z);
     ctx.font = '16px sans-serif';
     ctx.fillText('⛩️', gx, gy);
+    // Enemy pings (v2.4): red dots, ?/! by alert, rim-clamped so an
+    // off-radar aggro still shows its bearing.
+    if (enemies) {
+      for (const enemy of enemies) {
+        const [ex, ey] = rot(enemy.x, enemy.z);
+        const dx = ex - c; const dy = ey - c;
+        const dist = Math.hypot(dx, dy);
+        const maxR = c - 11;
+        const bx = dist > maxR ? c + (dx / dist) * maxR : ex;
+        const by = dist > maxR ? c + (dy / dist) * maxR : ey;
+        const alert = enemy.alert ?? 0;
+        ctx.beginPath();
+        ctx.arc(bx, by, alert >= 2 ? 8 : 6.5, 0, Math.PI * 2);
+        ctx.fillStyle = alert >= 2 ? '#e63946'
+          : alert === 1 ? '#ffb703' : 'rgba(230,57,70,0.55)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(10,15,32,0.85)';
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+        if (alert >= 1) {
+          ctx.fillStyle = '#fff';
+          ctx.font = 'bold 10px sans-serif';
+          ctx.fillText(alert >= 2 ? '!' : '?', bx, by + 0.5);
+        }
+      }
+    }
     // Objective/waypoint blip clamped to rim (GTA behaviour) with a
     // dashed bearing line — honest guidance, never a fake route.
     const target = waypoint ?? objective;
@@ -121,21 +167,26 @@ export function Radar(props: RadarProps): React.JSX.Element {
       ctx.font = '13px sans-serif';
       ctx.fillText(waypoint ? '📍' : '⚔️', bx, by);
     }
-    // North marker fixed at top (north-up).
+    // North marker: fixed at top north-up; orbits rim heading-up.
     ctx.fillStyle = '#ffd166';
     ctx.font = 'bold 12px sans-serif';
-    ctx.fillText('N', c, 11);
+    if (headingUp) {
+      const r = c - 12;
+      ctx.fillText('N', c - Math.sin(heading) * r,
+        c + Math.cos(heading) * r);
+    } else ctx.fillText('N', c, 11);
     ctx.restore();
-    // Rim + player arrow (always pointing up = facing).
+    // Rim + player arrow.
     ctx.beginPath();
     ctx.arc(c, c, c - 2, 0, Math.PI * 2);
-    ctx.strokeStyle = '#ffd166';
+    ctx.strokeStyle = headingUp ? '#2ee6a8' : '#ffd166';
     ctx.lineWidth = 3;
     ctx.stroke();
-    // Player arrow rotates with heading (0=south=down, PI=north=up).
+    // Arrow rotates with heading north-up (0=south=down, PI=north=
+    // up); heading-up it always points up (facing = screen-up).
     ctx.save();
     ctx.translate(c, c);
-    ctx.rotate(Math.PI - heading);
+    ctx.rotate(headingUp ? 0 : Math.PI - heading);
     ctx.fillStyle = '#fff';
     ctx.beginPath();
     ctx.moveTo(0, -10);
@@ -147,9 +198,11 @@ export function Radar(props: RadarProps): React.JSX.Element {
     ctx.lineWidth = 1.5;
     ctx.stroke();
     ctx.restore();
-  }, [heroX, heroZ, heading, visited, waypoint, objective, zoom, sites]);
+  }, [heroX, heroZ, heading, visited, waypoint, objective, zoom, sites,
+    headingUp, enemies]);
   return (
-    <div className="world-radar" data-testid="world-radar">
+    <div className="world-radar" data-testid="world-radar"
+      data-heading-up={headingUp ? '1' : '0'}>
       <button type="button" className="world-radar-btn"
         data-testid="world-open-map" onClick={props.onOpenMap}
         aria-label={props.lang === 'tr' ? 'Harita' : 'الخريطة'}>
@@ -163,6 +216,19 @@ export function Radar(props: RadarProps): React.JSX.Element {
         aria-label={props.lang === 'tr' ? 'Yakınlaştır' : 'تكبير'}>
         {zoom <= 60 ? '+' : '−'}
       </button>
+      {props.onToggleHeadingUp && (
+        <button type="button" className="world-radar-zoom"
+          data-testid="world-radar-heading"
+          style={{ insetInlineEnd: 'auto', insetInlineStart: -2,
+            fontSize: 11 }}
+          aria-pressed={headingUp ? 'true' : 'false'}
+          onClick={props.onToggleHeadingUp}
+          aria-label={props.lang === 'tr'
+            ? (headingUp ? 'Kuzey yukarı' : 'Yön yukarı')
+            : (headingUp ? 'الشمال إلى الأعلى' : 'الاتجاه إلى الأعلى')}>
+          {headingUp ? '🧭' : 'N'}
+        </button>
+      )}
     </div>
   );
 }
@@ -220,6 +286,8 @@ interface FullMapProps {
   onTravelRegion: (n: number) => void;
   onClose: () => void;
   sites?: { x: number; z: number; icon: string }[];
+  enemies?: EnemyPing[];
+  objective?: MapPoint | null;
 }
 
 /** Pause-style full map: tap = waypoint, unlocked regions travel. */
@@ -285,6 +353,30 @@ export function FullMap(props: FullMapProps): React.JSX.Element {
       ctx.font = `${S / 20}px sans-serif`;
       ctx.fillText('📍', px(props.waypoint.x), pz(props.waypoint.z));
     }
+    if (props.objective && !props.waypoint) {
+      ctx.font = `${S / 20}px sans-serif`;
+      ctx.fillText('⚔️', px(props.objective.x), pz(props.objective.z));
+    }
+    if (props.enemies) {
+      for (const enemy of props.enemies) {
+        const alert = enemy.alert ?? 0;
+        ctx.beginPath();
+        ctx.arc(px(enemy.x), pz(enemy.z),
+          Math.max(6, S / 70) * view.scale, 0, Math.PI * 2);
+        ctx.fillStyle = alert >= 2 ? '#e63946'
+          : alert === 1 ? '#ffb703' : 'rgba(230,57,70,0.55)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(10,15,32,0.85)';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        if (alert >= 1) {
+          ctx.fillStyle = '#fff';
+          ctx.font = `bold ${Math.max(10, S / 48)}px sans-serif`;
+          ctx.fillText(alert >= 2 ? '!' : '?',
+            px(enemy.x), pz(enemy.z) + 0.5);
+        }
+      }
+    }
     // Hero arrow rotated by heading (0=south=down).
     ctx.save();
     ctx.translate(px(props.heroX), pz(props.heroZ));
@@ -295,7 +387,8 @@ export function FullMap(props: FullMapProps): React.JSX.Element {
     ctx.closePath(); ctx.fill();
     ctx.restore();
   }, [props.heroX, props.heroZ, props.heading, props.visited,
-    props.waypoint, props.sites, tr, view]);
+    props.waypoint, props.sites, props.enemies, props.objective,
+    tr, view]);
   const onTap = (e: React.MouseEvent<HTMLCanvasElement>) => {
     if ((dragRef.current?.moved ?? 0) > 6) return; // was a pan
     const rect = e.currentTarget.getBoundingClientRect();
@@ -308,10 +401,63 @@ export function FullMap(props: FullMapProps): React.JSX.Element {
       z: Math.round((by / 640) * 680 - 340),
     });
   };
+  // Pinch zoom (v2.4): two pointers scale around their midpoint;
+  // one pointer pans; a pinch/pan suppresses the tap-waypoint.
+  const pointersRef = useRef(new Map<number, { x: number; y: number }>());
+  const pinchRef = useRef<{
+    dist: number; scale: number; ox: number; oy: number;
+    midX: number; midY: number;
+  } | null>(null);
+  const clampView = (v: { scale: number; ox: number; oy: number }) => {
+    const scale = Math.min(3.5, Math.max(1, v.scale));
+    const lim = 320 * (scale - 1) + 40;
+    return {
+      scale,
+      ox: scale <= 1 ? 0 : Math.min(lim, Math.max(-lim, v.ox)),
+      oy: scale <= 1 ? 0 : Math.min(lim, Math.max(-lim, v.oy)),
+    };
+  };
   const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    dragRef.current = { x: e.clientX, y: e.clientY, moved: 0 };
+    e.currentTarget.setPointerCapture(e.pointerId);
+    pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointersRef.current.size === 2) {
+      const [a, b] = [...pointersRef.current.values()] as [
+        { x: number; y: number }, { x: number; y: number }];
+      pinchRef.current = {
+        dist: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)),
+        scale: view.scale, ox: view.ox, oy: view.oy,
+        midX: (a.x + b.x) / 2, midY: (a.y + b.y) / 2,
+      };
+      if (dragRef.current) dragRef.current.moved = 999; // not a tap
+    } else {
+      dragRef.current = { x: e.clientX, y: e.clientY, moved: 0 };
+    }
   };
   const onPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!pointersRef.current.has(e.pointerId)) return;
+    pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const pinch = pinchRef.current;
+    if (pinch && pointersRef.current.size >= 2) {
+      const [a, b] = [...pointersRef.current.values()] as [
+        { x: number; y: number }, { x: number; y: number }];
+      const dist = Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
+      const rect = e.currentTarget.getBoundingClientRect();
+      const k = 640 / rect.width;
+      const midX = (a.x + b.x) / 2;
+      const midY = (a.y + b.y) / 2;
+      // Zoom around the pinch midpoint (canvas coords), pan with it.
+      const mx = ((midX - rect.left) / rect.width) * 640 - 320;
+      const my = ((midY - rect.top) / rect.height) * 640 - 320;
+      const ratio = dist / pinch.dist;
+      const scale = Math.min(3.5, Math.max(1, pinch.scale * ratio));
+      const applied = scale / pinch.scale;
+      setView(clampView({
+        scale,
+        ox: mx - (mx - pinch.ox) * applied + (midX - pinch.midX) * k,
+        oy: my - (my - pinch.oy) * applied + (midY - pinch.midY) * k,
+      }));
+      return;
+    }
     const drag = dragRef.current;
     if (!drag) return;
     const dx = e.clientX - drag.x;
@@ -320,23 +466,49 @@ export function FullMap(props: FullMapProps): React.JSX.Element {
     if (drag.moved > 6) {
       const rect = e.currentTarget.getBoundingClientRect();
       const k = 640 / rect.width;
-      setView((v) => ({ ...v, ox: v.ox + dx * k, oy: v.oy + dy * k }));
+      setView((v) => clampView(
+        { ...v, ox: v.ox + dx * k, oy: v.oy + dy * k }));
       drag.x = e.clientX;
       drag.y = e.clientY;
     }
+  };
+  const onPointerEnd = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    pointersRef.current.delete(e.pointerId);
+    if (pointersRef.current.size < 2) pinchRef.current = null;
+    if (pointersRef.current.size === 0) {
+      // Keep dragRef.moved for the click that follows pointerup.
+      window.setTimeout(() => { dragRef.current = null; }, 0);
+    }
+  };
+  const onWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const mx = ((e.clientX - rect.left) / rect.width) * 640 - 320;
+    const my = ((e.clientY - rect.top) / rect.height) * 640 - 320;
+    setView((v) => {
+      const scale = Math.min(3.5, Math.max(1,
+        v.scale * (e.deltaY < 0 ? 1.15 : 1 / 1.15)));
+      const applied = scale / v.scale;
+      return clampView({
+        scale,
+        ox: mx - (mx - v.ox) * applied,
+        oy: my - (my - v.oy) * applied,
+      });
+    });
   };
   return (
     <div className="world-fullmap" data-testid="world-fullmap">
       <div className="world-fullmap-head">
         <strong><MapIcon size={18} /> {tr ? 'Harita' : 'الخريطة'}</strong>
         <span>{tr
-          ? 'Dokun: işaret koy · Bölgeye hızlı git'
-          : 'المس: ضع علامة · سافر بسرعة إلى منطقة'}</span>
+          ? 'Dokun: işaret koy · İki parmak: yakınlaştır'
+          : 'المس: ضع علامة · إصبعان: تكبير'}</span>
         <button type="button" data-testid="world-fullmap-close"
           onClick={props.onClose}><ArrowLeft size={17} /> {tr ? 'Oyuna Dön' : 'عودة إلى اللعبة'}</button>
       </div>
       <canvas ref={ref} width={640} height={640} onClick={onTap}
         onPointerDown={onPointerDown} onPointerMove={onPointerMove}
+        onPointerUp={onPointerEnd} onPointerCancel={onPointerEnd}
+        onWheel={onWheel} style={{ touchAction: 'none' }}
         data-testid="world-fullmap-canvas" />
       <div className="world-fullmap-legend" data-testid="world-fullmap-legend">
         <span>🏠 {tr ? 'Ana Ada' : 'الجزيرة الرئيسية'}</span>
@@ -345,6 +517,7 @@ export function FullMap(props: FullMapProps): React.JSX.Element {
         <span>📍 {tr ? 'İşaret' : 'العلامة'}</span>
         <span>❓ {tr ? 'Keşfedilmedi' : 'غير مكتشفة'}</span>
         <span>🏴‍☠️ {tr ? 'Olay yerleri' : 'أماكن الأحداث'}</span>
+        <span>🔴 {tr ? 'Düşman' : 'عدو'}</span>
         <span data-testid="fullmap-surveyed">
           🧭 {tr ? 'Keşfedilen' : 'المكتشفة'}: {props.visited.length}/15
         </span>

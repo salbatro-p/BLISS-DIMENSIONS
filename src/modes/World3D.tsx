@@ -2,10 +2,11 @@ import {
   useCallback, useEffect, useMemo, useRef, useState,
 } from 'react';
 import {
-  ArrowLeft, BookOpen, CloudRain, Hammer, Heart, Info, Languages,
-  LayoutGrid, ChevronsUp, Moon, PawPrint, ScrollText, ShoppingBag,
-  Sparkles, Sun, Swords, X,
+  ArrowDown, ArrowLeft, ArrowUp, BookOpen, CloudRain, Feather,
+  Hammer, Heart, Info, Languages, LayoutGrid, ChevronsUp, Moon,
+  PawPrint, ScrollText, ShoppingBag, Sparkles, Sun, Swords, Wind, X,
 } from 'lucide-react';
+import { create as createJoystick } from 'nipplejs';
 import {
   DISTRICTS, FAMILY_COLOR, LESSON_CITIES, RULES, RULE_BY_ID,
 } from '../lib/rules';
@@ -23,7 +24,10 @@ import {
   BLACK_STONES_REQUIRED, FINAL_REGION, GATE_SITE, MAIN_ISLE, REGIONS,
   buildFinalWar, gateCheck, regionAt,
 } from '../lib/regions';
-import { setMusicMode, setRainAmbience, sfx } from '../lib/sound';
+import {
+  setCombatLayer, setMusicMode, setRainAmbience, sfx,
+} from '../lib/sound';
+import { haptics } from '../lib/haptics';
 import { WorldEngine } from '../world/engine';
 import { buildLayout } from '../world/terrain';
 import {
@@ -51,7 +55,9 @@ import { EncounterOverlay, type EncounterResult } from './Encounter';
 import {
   ENEMY_ASSET, ExamWaveOverlay, type ExamWaveResult,
 } from './ExamWave';
-import { CompassStrip, FullMap, Radar } from './MapHud';
+import {
+  CompassStrip, FullMap, Radar, type EnemyPing,
+} from './MapHud';
 import type {
   CompanionSpec, Placement, Proximity, StructureKind, WorldStats,
 } from '../world/types';
@@ -77,6 +83,65 @@ const JOB_KEY: Record<CreatureJob, StringKey> = {
   guard: 'jobGuard', scout: 'jobScout', sing: 'jobSing',
 };
 type Panel = 'build' | 'quests' | 'creatures' | 'story' | 'credits' | 'shop' | 'city' | 'gate' | 'codex';
+
+// ---- v2.4 engine contract (parallel chunk; every member optional
+// here so this shell compiles/runs before/without it, and keeps
+// compiling once the fields land in world/types) ----
+interface EngineV24 {
+  dodge?: () => void;
+  setCrouch?: (on: boolean) => void;
+  contextAction?: () => void;
+  attack?: () => void;
+  heroState?: string;
+}
+type StatsV24 = WorldStats & {
+  heroState?: string;
+  /** 0..1 fraction (or points if heroMaxHp present). */
+  heroStamina?: number;
+  /** 0..1 fraction, or points (see heroMaxHp; >1 without max = /100). */
+  heroHp?: number;
+  heroMaxHp?: number;
+  /** 0 calm, 1 suspicious (?), 2 aggro (!). */
+  enemyAlert?: number;
+  nearestEnemyDist?: number | null;
+  enemies?: EnemyPing[];
+};
+/** Normalize hero HP to a 0..1 fraction whatever scale engine uses. */
+function hpFraction(hp?: number, maxHp?: number): number | null {
+  if (hp === undefined || !Number.isFinite(hp)) return null;
+  const f = maxHp && maxHp > 0 ? hp / maxHp : hp <= 1 ? hp : hp / 100;
+  return Math.min(1, Math.max(0, f));
+}
+type HeroMode = 'ground' | 'air' | 'glide' | 'swim' | 'dive'
+  | 'climb' | 'ledge' | 'crouch' | 'ride' | 'death';
+function heroMode(state: string | undefined, sailing: boolean): HeroMode {
+  if (sailing) return 'ride';
+  const s = (state ?? '').toLowerCase();
+  if (s.includes('death') || s.includes('dead')) return 'death';
+  if (s.includes('dive') || s.includes('underwater')) return 'dive';
+  if (s.includes('swim') || s.includes('wade') || s.includes('water')) return 'swim';
+  if (s.includes('ledge') || s.includes('hang') || s.includes('mantle')) return 'ledge';
+  if (s.includes('climb') || s.includes('wall')) return 'climb';
+  if (s.includes('glid')) return 'glide';
+  if (s.includes('air') || s.includes('fall') || s.includes('jump')) return 'air';
+  if (s.includes('crouch') || s.includes('sneak')) return 'crouch';
+  if (s.includes('ride') || s.includes('mount') || s.includes('sail')) return 'ride';
+  return 'ground';
+}
+/** Context-button label per hero mode (local strings; i18n owned
+ * elsewhere — move to i18n keys when coordinator adds them). */
+const CONTEXT_LABEL: Record<HeroMode, { tr: string; ar: string }> = {
+  ground: { tr: 'Zıpla', ar: 'اقفز' },
+  air: { tr: 'Süzül', ar: 'حلّق' },
+  glide: { tr: 'İn', ar: 'انزل' },
+  swim: { tr: 'Dal', ar: 'اغطس' },
+  dive: { tr: 'Yüzeye çık', ar: 'اصعد' },
+  climb: { tr: 'Bırak', ar: 'اترك' },
+  ledge: { tr: 'Tırman', ar: 'تسلّق' },
+  crouch: { tr: 'Kalk', ar: 'انهض' },
+  ride: { tr: 'Zıpla', ar: 'اقفز' },
+  death: { tr: 'Zıpla', ar: 'اقفز' },
+};
 
 export interface World3DProps {
   /** Launch a Chain Reaction expedition for a district (default: go chain). */
@@ -123,6 +188,16 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
   const setWaypoint = useGame((s) => s.setWaypoint);
   const [fullMapOpen, setFullMapOpen] = useState(false);
   const [radarZoom, setRadarZoom] = useState(45);
+  const [headingUp, setHeadingUp] = useState(false);
+  const [crouchUi, setCrouchUi] = useState(false);
+  // Damage vignette flash (onHeroHit) + last enemy-event ping.
+  const [hitFlash, setHitFlash] = useState<{
+    opacity: number; color: string;
+  }>({ opacity: 0, color: '190,18,40' });
+  const [hitHp, setHitHp] = useState<number | null>(null);
+  const [enemyPing, setEnemyPing] = useState<
+    (EnemyPing & { at: number }) | null>(null);
+  const [beatOn, setBeatOn] = useState(false);
   const tr = lang === 'tr';
   const today = useMemo(() => new Date().toISOString().slice(0, 10), []);
 
@@ -204,15 +279,46 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   // Procedural music/ambience follows world state + settings.
+  // v2.4: enemyAlert 2 (aggro) switches pad to 'encounter' and adds
+  // the combat drum layer; alert dropping restores day/night.
   const musicNight = stats
     ? stats.timeOfDay < 0.24 || stats.timeOfDay > 0.8 : false;
+  const statsV24 = stats as StatsV24 | null;
+  const enemyAlert = statsV24?.enemyAlert
+    ?? (enemyPing && Date.now() - enemyPing.at < 5000
+      ? (enemyPing.alert ?? 1) : 0);
+  const aggro = enemyAlert >= 2;
   useEffect(() => {
     if (!heroReady) return;
-    setMusicMode(encounter || challenge ? 'encounter'
+    setMusicMode(encounter || challenge || aggro ? 'encounter'
       : musicNight ? 'night' : 'day');
-  }, [heroReady, encounter, challenge, musicNight,
+    setCombatLayer(aggro && !encounter);
+  }, [heroReady, encounter, challenge, musicNight, aggro,
     settings.soundOn, settings.volume]);
-  useEffect(() => () => setMusicMode('off'), []);
+  useEffect(() => () => {
+    setMusicMode('off');
+    setCombatLayer(false);
+  }, []);
+  // Horror heartbeat: night + alerted enemy pulses the vignette
+  // (render below) and thumps; stronger/faster at aggro.
+  const horrorBeat = heroReady && musicNight && enemyAlert >= 1
+    && !encounter;
+  useEffect(() => {
+    if (!horrorBeat) { setBeatOn(false); return; }
+    const reduced = window.matchMedia?.(
+      '(prefers-reduced-motion: reduce)').matches;
+    const period = aggro ? 780 : 1050;
+    const tick = () => {
+      sfx.heartbeat(aggro ? 0.95 : 0.55);
+      if (!reduced) {
+        setBeatOn(true);
+        window.setTimeout(() => setBeatOn(false), period * 0.45);
+      }
+    };
+    tick();
+    const id = window.setInterval(tick, period);
+    return () => window.clearInterval(id);
+  }, [horrorBeat, aggro]);
 
   // Toasts for systems events (capture/evolve/material/built/...).
   const seenEvents = useRef<WorldEvent[] | null>(null);
@@ -483,6 +589,39 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
             engineRef.current?.setMoveInput(0, 0);
           }
         },
+        // v2.4 callbacks (spread so this compiles before the fields
+        // land in WorldCallbacks; harmless once they do).
+        ...({
+          onHeroHit: (hp: number, kind?: string) => {
+            const frac = hpFraction(hp,
+              (lastStats.current as StatsV24 | null)?.heroMaxHp);
+            if (frac !== null) setHitHp(frac);
+            const k = (kind ?? '').toLowerCase();
+            const color = k.includes('poison') ? '34,160,60'
+              : k.includes('fire') ? '240,110,20'
+                : k.includes('drown') ? '20,90,190'
+                  : k.includes('thief') ? '230,170,20' : '190,18,40';
+            setHitFlash({ opacity: 0.85, color });
+            window.setTimeout(
+              () => setHitFlash((f) => ({ ...f, opacity: 0 })), 70);
+            sfx.hurt(kind);
+            haptics.hurt();
+          },
+          onEnemyEvent: (kind: string, x: number, z: number) => {
+            const st = lastStats.current;
+            const dist = st
+              ? Math.hypot(x - st.heroX, z - st.heroZ) : null;
+            sfx.enemyEvent(kind, dist);
+            const k = kind.toLowerCase();
+            // Engine: alert = pack entered combat (aggro), horror =
+            // night stalker; flee/stagger are not alert raises.
+            const alert = k.includes('aggro') || k.includes('chase')
+              || k.includes('attack') || k.includes('alert')
+              || k.includes('horror') ? 2
+              : k.includes('suspicious') || k.includes('spot') ? 1 : 0;
+            setEnemyPing({ x, z, alert, at: Date.now() });
+          },
+        } as Record<string, unknown>),
       });
     } catch {
       setFailed(true);
@@ -618,13 +757,17 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
     return () => { alive = false; };
   }, [panel, credits.length]);
 
-  // ---- virtual joystick ----
-  const joyRef = useRef<HTMLDivElement>(null);
-  const [knob, setKnob] = useState({ x: 0, y: 0 });
+  // ---- virtual joystick (v2.4: nipplejs floating/dynamic) ----
+  // dataOnly mode: nipplejs owns touch tracking (multitouch-safe —
+  // the other thumb can hit attack/dodge/context simultaneously),
+  // our overlay divs keep the existing skin. Stick spawns where the
+  // thumb lands in the bottom-left zone and follows beyond its rim.
+  const [joyZone, setJoyZone] = useState<HTMLDivElement | null>(null);
+  const joyBaseRef = useRef<HTMLDivElement>(null);
+  const joyKnobRef = useRef<HTMLDivElement>(null);
+  const [joyActive, setJoyActive] = useState(false);
   const [sprinting, setSprinting] = useState(false);
   const sprintRef = useRef(false);
-  // Engine sprint/jump: prefer a direct API when the engine exposes
-  // one, else the keys it already listens to (Shift = sprint).
   const setSprint = useCallback((on: boolean) => {
     if (sprintRef.current === on) return;
     sprintRef.current = on;
@@ -643,30 +786,138 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
     window.setTimeout(() => window.dispatchEvent(
       new KeyboardEvent('keyup', { key: ' ' })), 120);
   }, []);
-  const joyPointer = useRef<number | null>(null);
-  const joyMove = (e: React.PointerEvent) => {
-    const el = joyRef.current;
-    if (!el || joyPointer.current !== e.pointerId) return;
-    const rect = el.getBoundingClientRect();
-    const cx = rect.left + rect.width / 2;
-    const cy = rect.top + rect.height / 2;
-    let dx = (e.clientX - cx) / (rect.width / 2);
-    let dy = (e.clientY - cy) / (rect.height / 2);
-    const mag = Math.hypot(dx, dy);
-    if (mag > 1) { dx /= mag; dy /= mag; }
-    // Push the stick to its rim to run, with hysteresis so sprint
-    // does not flicker at the rim; speed itself is analog in-engine.
-    setSprint(sprintRef.current ? mag > 0.8 : mag > 0.92);
-    setKnob({ x: dx * 34, y: dy * 34 });
-    engineRef.current?.setMoveInput(dx, -dy);
-  };
-  const joyEnd = (e: React.PointerEvent) => {
-    if (joyPointer.current !== e.pointerId) return;
-    joyPointer.current = null;
-    setSprint(false);
-    setKnob({ x: 0, y: 0 });
-    engineRef.current?.setMoveInput(0, 0);
-  };
+  useEffect(() => {
+    if (!joyZone) return;
+    const manager = createJoystick({
+      zone: joyZone,
+      mode: 'dynamic',
+      dataOnly: true,
+      multitouch: true,
+      maxNumberOfJoysticks: 1,
+      size: 104,
+      threshold: 0.08,
+      follow: true,
+      color: {
+        front: 'radial-gradient(circle at 35% 30%, rgba(255,255,255,.9), rgba(255,209,102,.9) 55%, rgba(251,133,0,.9))',
+        back: 'rgba(10,15,32,.30)',
+      },
+    });
+    const paint = (baseX: number, baseY: number,
+      knobX: number, knobY: number) => {
+      const base = joyBaseRef.current;
+      const knob = joyKnobRef.current;
+      if (base) {
+        base.style.left = `${baseX - 52}px`;
+        base.style.top = `${baseY - 52}px`;
+        base.style.bottom = 'auto';
+      }
+      if (knob) {
+        knob.style.transform =
+          `translate(${knobX}px, ${knobY}px)`;
+      }
+    };
+    manager.on('start', (evt) => {
+      setJoyActive(true);
+      const rect = joyZone.getBoundingClientRect();
+      const pos = (evt.data as unknown as {
+        position: { x: number; y: number };
+      }).position;
+      paint(pos.x - rect.left, pos.y - rect.top, 0, 0);
+    });
+    manager.on('move', (evt) => {
+      const { vector, force, instance } = evt.data;
+      const rect = joyZone.getBoundingClientRect();
+      const pos = (instance as unknown as {
+        position: { x: number; y: number };
+      }).position;
+      // vector.y is up-positive (nipplejs); knob screen dy flips.
+      paint(pos.x - rect.left, pos.y - rect.top,
+        vector.x * 34, -vector.y * 34);
+      // Rim = sprint with hysteresis (force >1 past the rim).
+      setSprint(sprintRef.current ? force > 0.8 : force > 0.92);
+      const dead = force < 0.08;
+      engineRef.current?.setMoveInput(
+        dead ? 0 : vector.x, dead ? 0 : vector.y);
+    });
+    manager.on('end', () => {
+      setJoyActive(false);
+      setSprint(false);
+      engineRef.current?.setMoveInput(0, 0);
+      const base = joyBaseRef.current;
+      const knob = joyKnobRef.current;
+      if (base) {
+        base.style.left = '16px';
+        base.style.top = 'auto';
+        base.style.bottom = 'calc(20px + var(--safe-bottom, 0px))';
+      }
+      if (knob) knob.style.transform = 'translate(0px, 0px)';
+    });
+    return () => {
+      manager.destroy();
+      setJoyActive(false);
+      setSprint(false);
+      engineRef.current?.setMoveInput(0, 0);
+    };
+  }, [joyZone, setSprint]);
+  // ---- v2.4 right-cluster actions (guarded engine contract) ----
+  const engineV24 = useCallback(() => engineRef.current as unknown as
+    EngineV24 | null, []);
+  const attack = useCallback(() => {
+    engineV24()?.attack?.();
+    sfx.attackSwing();
+  }, [engineV24]);
+  const dodge = useCallback(() => {
+    engineV24()?.dodge?.();
+    sfx.dodge();
+  }, [engineV24]);
+  const toggleCrouch = useCallback((next: boolean) => {
+    setCrouchUi(next);
+    engineV24()?.setCrouch?.(next);
+  }, [engineV24]);
+  const contextAction = useCallback((mode: HeroMode) => {
+    const eng = engineV24();
+    if (mode === 'ground' || mode === 'ride') { jump(); return; }
+    if (mode === 'crouch') { toggleCrouch(false); return; }
+    if (eng?.contextAction) {
+      eng.contextAction();
+      if (mode === 'swim' || mode === 'dive') sfx.splash(mode === 'swim');
+      else if (mode === 'ledge') sfx.climb();
+      else if (mode === 'air' || mode === 'glide') sfx.dodge();
+      return;
+    }
+    // Pre-contract engine: jump is the only verb it understands.
+    jump();
+  }, [engineV24, jump, toggleCrouch]);
+  // Grounded context button: tap = jump, long-press = contextAction
+  // (mantle a ledge / start climbing a steep face — engine verbs
+  // with no other touch entry). Morph modes fire on pointer-down.
+  const contextHold = useRef<{
+    timer: number; fired: boolean; mode: HeroMode;
+  } | null>(null);
+  const contextDown = useCallback((mode: HeroMode) => {
+    if (mode !== 'ground' && mode !== 'crouch') {
+      contextAction(mode);
+      return;
+    }
+    const hold = { timer: 0, fired: false, mode };
+    hold.timer = window.setTimeout(() => {
+      hold.fired = true;
+      const eng = engineV24();
+      if (eng?.contextAction) {
+        eng.contextAction();
+        sfx.climb();
+        haptics.cast();
+      }
+    }, 450);
+    contextHold.current = hold;
+  }, [contextAction, engineV24]);
+  const contextUp = useCallback(() => {
+    const hold = contextHold.current;
+    contextHold.current = null;
+    if (!hold) return;
+    window.clearTimeout(hold.timer);
+    if (!hold.fired) contextAction(hold.mode);
+  }, [contextAction]);
 
   const startEncounter = useCallback((
     typeId: EncounterTypeId, opts: { training?: boolean } = {},
@@ -1347,6 +1598,27 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
     ? `${String(Math.floor(stats.timeOfDay * 24)).padStart(2, '0')}:${
       String(Math.floor((stats.timeOfDay * 24 % 1) * 60)).padStart(2, '0')}`
     : '--:--';
+  // v2.4 HUD derivations (all optional-contract safe).
+  const heroStateRaw = statsV24?.heroState
+    ?? (engineRef.current as unknown as EngineV24 | null)?.heroState;
+  const mode = heroMode(heroStateRaw, stats?.sailing ?? false);
+  const crouchOn = crouchUi || mode === 'crouch';
+  const hpFrac = hpFraction(statsV24?.heroHp, statsV24?.heroMaxHp)
+    ?? hitHp ?? 1;
+  const heroStaminaFrac = statsV24?.heroStamina !== undefined
+    ? Math.min(1, Math.max(0, statsV24.heroStamina > 1
+      ? statsV24.heroStamina / 100 : statsV24.heroStamina))
+    : (stats?.stamina ?? 1);
+  const nearestEnemyDist = (statsV24?.nearestEnemyDist !== undefined
+    && statsV24.nearestEnemyDist >= 0)
+    ? statsV24.nearestEnemyDist
+    : (enemyPing && stats
+      ? Math.round(Math.hypot(enemyPing.x - stats.heroX,
+        enemyPing.z - stats.heroZ)) : null);
+  const enemyPings: EnemyPing[] | undefined = statsV24?.enemies
+    ?? (enemyPing && Date.now() - enemyPing.at < 5000
+      ? [enemyPing] : undefined);
+  const lowHp = hpFrac <= 0.3 && heroReady && !encounter;
 
   const costChips = (cost: Partial<Record<string, number>>) => (
     <span className="world-cost">
@@ -1505,6 +1777,31 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
     if (night.threat !== 'danger') nightToastShown.current = false;
   }, [night.threat, night.unreviewedDue.length, isDusk, lang, showToast]);
 
+  // Floating joystick zone (nipplejs dynamic, dataOnly): inside the
+  // HUD layer normally (tutorial card z7 stays tappable above the
+  // zone z6); while placing, HUD hides so the zone renders outside
+  // it — movement while placing keeps working as in v2.3.
+  const joystickZone = !overlayOpen ? (
+    <div className="world-joystick-zone"
+      ref={setJoyZone} data-testid="world-joystick"
+      data-sprint={sprinting ? '1' : '0'}
+      data-active={joyActive ? '1' : '0'}
+      role="application" aria-label="joystick"
+      style={{ position: 'absolute', left: 0, bottom: 0,
+        width: 'min(52vw, 210px)', height: 210, zIndex: 6,
+        touchAction: 'none', userSelect: 'none',
+        WebkitUserSelect: 'none' }}>
+      <div ref={joyBaseRef}
+        className={`world-joystick${
+          joyActive ? ' active' : ''}${
+          sprinting ? ' sprinting' : ''}`}
+        style={{ position: 'absolute', left: 16,
+          bottom: 'calc(20px + var(--safe-bottom, 0px))',
+          pointerEvents: 'none' }}>
+        <div className="world-knob" ref={joyKnobRef} />
+      </div>
+    </div>
+  ) : null;
   if (failed) {
     return <p className="world-failed" data-testid="world-failed">{t(lang, 'worldNoWebgl')}</p>;
   }
@@ -1550,6 +1847,39 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
             <span className="world-xp-bar">
               <div style={{ width: `${Math.round(power.fraction * 100)}%` }} />
             </span>
+            <span className="world-hero-bars" data-testid="world-hero-bars"
+              style={{ display: 'flex', flexDirection: 'column',
+                gap: 2, marginTop: 1 }}>
+              <span className="world-hp-bar" data-testid="world-hero-hp"
+                role="meter" aria-valuenow={Math.round(hpFrac * 100)}
+                aria-label={tr ? 'Can' : 'الصحة'}
+                style={{ width: 110, height: 7, borderRadius: 999,
+                  overflow: 'hidden', background: 'rgba(255,255,255,.25)',
+                  boxShadow: 'inset 0 1px 2px rgba(0,0,0,.5)',
+                  display: 'block' }}>
+                <span style={{ display: 'block', height: '100%',
+                  width: `${Math.round(hpFrac * 100)}%`,
+                  borderRadius: 999, transition: 'width .25s ease',
+                  background: hpFrac <= 0.3
+                    ? 'linear-gradient(90deg,#e63946,#ff5d73)'
+                    : 'linear-gradient(90deg,#2ee6a8,#7bf1a8)' }} />
+              </span>
+              <span className="world-hero-stamina-bar"
+                data-testid="world-hero-stamina"
+                role="meter"
+                aria-valuenow={Math.round(heroStaminaFrac * 100)}
+                aria-label={tr ? 'Dayanıklılık' : 'التحمل'}
+                style={{ width: 110, height: 5, borderRadius: 999,
+                  overflow: 'hidden', background: 'rgba(255,255,255,.22)',
+                  display: 'block' }}>
+                <span style={{ display: 'block', height: '100%',
+                  width: `${Math.round(heroStaminaFrac * 100)}%`,
+                  borderRadius: 999, transition: 'width .2s ease',
+                  background: heroStaminaFrac <= 0.2
+                    ? 'linear-gradient(90deg,#fb8500,#ffb703)'
+                    : 'linear-gradient(90deg,#ffd166,#ffe3a3)' }} />
+              </span>
+            </span>
             <span className="world-sea-line" data-testid="world-sea-progress">
               🌊 {power.masteredCount}/{power.seaMasteredRequired}
               {gate.canCross ? ' ✅' : ''}
@@ -1577,6 +1907,38 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
             👹 {night.unreviewedDue.length}
           </div>
         )}
+        {enemyAlert >= 1 && (
+          <div className="world-enemy-alert" data-testid="world-enemy-alert"
+            data-alert={enemyAlert}
+            style={{ position: 'absolute',
+              top: 'calc(112px + var(--safe-top, 0px))', right: 10,
+              zIndex: 6, pointerEvents: 'none',
+              background: enemyAlert >= 2
+                ? 'rgba(150,10,30,.85)' : 'rgba(120,80,0,.85)',
+              border: `1.5px solid ${enemyAlert >= 2 ? '#ff5d73' : '#ffb703'}`,
+              color: '#fff', borderRadius: 999, padding: '3px 10px',
+              fontSize: 12, fontWeight: 900, whiteSpace: 'nowrap',
+              boxShadow: '0 4px 14px rgba(0,0,0,.5)' }}>
+            {enemyAlert >= 2 ? '❗' : '❓'}
+            {nearestEnemyDist !== null && nearestEnemyDist !== undefined
+              ? ` ${Math.round(nearestEnemyDist)}m` : ''}
+          </div>
+        )}
+        {/* Damage flash + horror/low-HP heartbeat vignettes. */}
+        <div className="world-damage-vignette" aria-hidden="true"
+          data-testid="world-damage-vignette"
+          style={{ position: 'absolute', inset: 0, zIndex: 4,
+            pointerEvents: 'none', opacity: hitFlash.opacity,
+            transition: 'opacity .5s ease',
+            background: `radial-gradient(ellipse at center, transparent 42%, rgba(${hitFlash.color},.55) 78%, rgba(${hitFlash.color},.9) 100%)` }} />
+        <div className="world-horror-vignette" aria-hidden="true"
+          data-testid="world-horror-vignette"
+          style={{ position: 'absolute', inset: 0, zIndex: 4,
+            pointerEvents: 'none',
+            opacity: beatOn ? (aggro ? 0.95 : 0.7)
+              : lowHp ? 0.45 : horrorBeat ? 0.3 : 0,
+            transition: 'opacity .32s ease',
+            background: 'radial-gradient(ellipse at center, transparent 38%, rgba(20,0,8,.55) 75%, rgba(60,0,14,.92) 100%)' }} />
         <CompassStrip heading={stats?.heading ?? Math.PI}
           objectiveBearing={objectiveBearing} lang={lang} />
         <Radar heroX={stats?.heroX ?? 0} heroZ={stats?.heroZ ?? 0}
@@ -1593,6 +1955,8 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
                   ? `${currentRegion.n}/15`
                   : (tr ? 'Ana Ada' : 'الجزيرة الرئيسية'))}
           zoom={radarZoom} lang={lang} sites={siteMarkers}
+          headingUp={headingUp} enemies={enemyPings}
+          onToggleHeadingUp={() => setHeadingUp((h) => !h)}
           onToggleZoom={() => setRadarZoom((z) => (z <= 60 ? 110 : 45))}
           onOpenMap={() => setFullMapOpen(true)} />
         {!overlayOpen && toastQueue[0] && (
@@ -1736,19 +2100,108 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
               )}
             </button>
           ) : null}
-          <button type="button" className="world-jump-btn"
-            data-testid="world-jump"
-            aria-label={tr ? 'Zıpla' : 'اقفز'}
-            onPointerDown={(e) => { e.preventDefault(); jump(); }}>
-            <ChevronsUp size={26} />
-          </button>
-          <button type="button" className="world-menu-btn"
-            data-testid="world-menu-btn" aria-label={tr ? 'Menü' : 'القائمة'}
-            onClick={() => setMenuOpen(true)}>
-            <LayoutGrid size={26} />
-          </button>
+          {/* v2.4 right cluster: crouch/dodge over attack/context,
+              menu beside it. Pointer-down (not click) + touch-action
+              none so it works while the joystick thumb is held. */}
+          <div className="world-controls-cluster"
+            data-testid="world-controls"
+            style={{ display: 'flex', alignItems: 'flex-end', gap: 8 }}>
+            {!stats?.sailing && mode !== 'death' && (
+              <div style={{ display: 'grid', gap: 8,
+                gridTemplateColumns: '50px 60px',
+                alignItems: 'end', justifyItems: 'center' }}>
+                <button type="button" className="world-jump-btn world-crouch-btn"
+                  data-testid="world-crouch"
+                  aria-pressed={crouchOn ? 'true' : 'false'}
+                  aria-label={tr ? 'Çömel' : 'انحنِ'}
+                  style={{ width: 50, height: 50, minHeight: 50,
+                    flexDirection: 'column', gap: 0, touchAction: 'none',
+                    visibility: mode === 'ground' || mode === 'crouch'
+                      ? 'visible' : 'hidden',
+                    ...(crouchOn ? { background: 'rgba(255,183,3,.8)',
+                      color: '#3a2400' } : {}) }}
+                  onPointerDown={(e) => {
+                    e.preventDefault(); toggleCrouch(!crouchOn);
+                  }}>
+                  <ArrowDown size={20} />
+                  <small style={{ fontSize: 9, fontWeight: 900,
+                    lineHeight: 1 }}>
+                    {tr ? 'Çömel' : 'انحنِ'}
+                  </small>
+                </button>
+                <button type="button" className="world-jump-btn world-dodge-btn"
+                  data-testid="world-dodge"
+                  aria-label={tr ? 'Kaçın' : 'تفادَ'}
+                  style={{ width: 54, height: 54, minHeight: 54,
+                    flexDirection: 'column', gap: 0, touchAction: 'none',
+                    // Engine dodge no-ops while swimming/climbing/riding.
+                    visibility: mode === 'climb' || mode === 'ledge'
+                      || mode === 'swim' || mode === 'dive'
+                      || mode === 'ride' ? 'hidden' : 'visible' }}
+                  onPointerDown={(e) => { e.preventDefault(); dodge(); }}>
+                  <Wind size={22} />
+                  <small style={{ fontSize: 9, fontWeight: 900,
+                    lineHeight: 1 }}>
+                    {tr ? 'Kaçın' : 'تفادَ'}
+                  </small>
+                </button>
+                <button type="button" className="world-jump-btn world-attack-btn"
+                  data-testid="world-attack"
+                  aria-label={tr ? 'Saldır' : 'هاجم'}
+                  style={{ width: 56, height: 56, minHeight: 56,
+                    flexDirection: 'column', gap: 0, touchAction: 'none',
+                    visibility: mode === 'climb' || mode === 'ledge'
+                      || mode === 'dive' ? 'hidden' : 'visible',
+                    background: 'rgba(150,10,30,.55)',
+                    borderColor: 'rgba(255,93,115,.8)' }}
+                  onPointerDown={(e) => { e.preventDefault(); attack(); }}>
+                  <Swords size={24} />
+                  <small style={{ fontSize: 9, fontWeight: 900,
+                    lineHeight: 1 }}>
+                    {tr ? 'Saldır' : 'هاجم'}
+                  </small>
+                </button>
+                <button type="button" className="world-jump-btn world-context-btn"
+                  data-testid="world-jump" data-hero-mode={mode}
+                  aria-label={tr
+                    ? CONTEXT_LABEL[mode].tr : CONTEXT_LABEL[mode].ar}
+                  style={{ width: 62, height: 62, minHeight: 62,
+                    flexDirection: 'column', gap: 0, touchAction: 'none' }}
+                  title={mode === 'ground'
+                    ? (tr ? 'Dokun: zıpla · Basılı tut: tırman'
+                      : 'المس: اقفز · اضغط مطولًا: تسلّق')
+                    : undefined}
+                  onPointerDown={(e) => {
+                    e.preventDefault(); contextDown(mode);
+                  }}
+                  onPointerUp={(e) => {
+                    e.preventDefault(); contextUp();
+                  }}
+                  onPointerCancel={contextUp}
+                  onPointerLeave={contextUp}>
+                  {mode === 'swim' ? <ArrowDown size={26} />
+                    : mode === 'dive' ? <ArrowUp size={26} />
+                      : mode === 'climb' ? <ArrowDown size={26} />
+                        : mode === 'air' || mode === 'glide'
+                          ? <Feather size={26} />
+                          : <ChevronsUp size={26} />}
+                  <small style={{ fontSize: 9.5, fontWeight: 900,
+                    lineHeight: 1, whiteSpace: 'nowrap' }}>
+                    {tr ? CONTEXT_LABEL[mode].tr : CONTEXT_LABEL[mode].ar}
+                  </small>
+                </button>
+              </div>
+            )}
+            <button type="button" className="world-menu-btn"
+              data-testid="world-menu-btn" aria-label={tr ? 'Menü' : 'القائمة'}
+              onClick={() => setMenuOpen(true)}>
+              <LayoutGrid size={26} />
+            </button>
+          </div>
         </div>
+        {!placing && joystickZone}
       </div>
+      {placing && joystickZone}
 
       {placing && !overlayOpen && (
         <div className="world-buildbar" data-testid="world-buildbar">
@@ -1775,29 +2228,6 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
           </button>
         </div>
       )}
-      {!overlayOpen && (
-        <div
-          className={`world-joystick${
-            knob.x !== 0 || knob.y !== 0 ? ' active' : ''}${
-            sprinting ? ' sprinting' : ''}`}
-          style={{ zIndex: 6 }}
-          ref={joyRef} data-testid="world-joystick"
-          data-sprint={sprinting ? '1' : '0'}
-          role="application" aria-label="joystick"
-          onPointerDown={(e) => {
-            joyPointer.current = e.pointerId;
-            (e.target as HTMLElement).setPointerCapture(e.pointerId);
-            joyMove(e);
-          }}
-          onPointerMove={joyMove}
-          onPointerUp={joyEnd}
-          onPointerCancel={joyEnd}
-        >
-          <div className="world-knob"
-            style={{ transform: `translate(${knob.x}px, ${knob.y}px)` }} />
-        </div>
-      )}
-
       {menuOpen && !panel && (
         <section className="world-sheet" data-testid="world-menu">
           <div className="world-sheet-inner">
@@ -2635,7 +3065,8 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
         <FullMap heroX={stats?.heroX ?? 0} heroZ={stats?.heroZ ?? 0}
           heading={stats?.heading ?? Math.PI}
           visited={visitedRegions} waypoint={waypoint} lang={lang}
-          sites={siteMarkers}
+          sites={siteMarkers} enemies={enemyPings}
+          objective={objectiveTarget}
           onWaypoint={(p) => {
             setWaypoint(p);
             if (p) showToast(`📍 ${p.x}, ${p.z}`);
