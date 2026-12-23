@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  clearSaveSlots, hasProgress, migratePersisted, readSave, useGame,
-  writeSave, type StorageLike,
+  clearSaveSlots, hasProgress, migratePersisted, readSave,
+  saveChecksum, useGame, writeSave, type StorageLike,
 } from '../store';
 import { freshWorld } from '../world';
 import { FRESH_CHAIN } from '../store';
@@ -87,6 +87,7 @@ describe('save safety: backup + quarantine (REVIEW §16)', () => {
     const migrated = migratePersisted(JSON.parse(saveJson()).state);
     expect(migrated?.settings).toEqual({
       quality: 'auto', soundOn: true, volume: 0.8, sensitivity: 1,
+      minimapHeadingUp: true,
     });
     expect(migrated?.player.started).toBe(false);
     expect(migrated?.player.x).toBe(0);
@@ -114,7 +115,7 @@ describe('settings / player / new game in store', () => {
   it('newGame/resetSave keep language+settings, clear progress', () => {
     useGame.setState({
       lang: 'ar', answered: 99,
-      settings: { quality: 'performance', soundOn: false, volume: 0.3, sensitivity: 1.6 },
+      settings: { quality: 'performance', soundOn: false, volume: 0.3, sensitivity: 1.6, minimapHeadingUp: false },
     });
     useGame.getState().newGame();
     let s = useGame.getState();
@@ -132,5 +133,56 @@ describe('settings / player / new game in store', () => {
     expect(s.player.x).toBe(0);
     expect(s.settings.soundOn).toBe(false);
     expect(s.screen).toBe('title');
+  });
+});
+
+
+describe('save safety v2.5: staged + checksum + mirror', () => {
+  it('writeSave stages, promotes, checksums, mirrors, clears staged', () => {
+    const storage = fakeStorage();
+    expect(writeSave(storage, NAME, saveJson({ answered: 11 }))).toBe(true);
+    expect(storage.data.get(`${NAME}-staged`)).toBeUndefined();
+    expect(storage.data.get(`${NAME}-mirror`))
+      .toBe(storage.data.get(NAME));
+    expect(storage.data.get(`${NAME}-checksum`))
+      .toBe(saveChecksum(storage.data.get(NAME)!));
+    expect(readSave(storage, NAME).state.answered).toBe(11);
+  });
+
+  it('garbage is never promoted over a good main save', () => {
+    const storage = fakeStorage({ [NAME]: saveJson({ answered: 5 }) });
+    expect(writeSave(storage, NAME, '{"state":{"version":99}}')).toBe(false);
+    expect(readSave(storage, NAME).state.answered).toBe(5);
+  });
+
+  it('checksum tamper on main recovers from mirror + quarantines', () => {
+    const storage = fakeStorage();
+    writeSave(storage, NAME, saveJson({ answered: 21 }));
+    const tampered = saveJson({ answered: 999 });
+    storage.data.set(NAME, tampered); // valid JSON, wrong checksum
+    const { state, notice } = readSave(storage, NAME);
+    expect(notice).toBe('recovered-backup');
+    expect(state.answered).toBe(21);
+    expect(storage.data.get(`${NAME}-quarantine`)).toBe(tampered);
+  });
+
+  it('interrupted write: staged slot recovers when main is corrupt', () => {
+    const storage = fakeStorage({
+      [NAME]: 'corrupt{',
+      [`${NAME}-staged`]: saveJson({ answered: 33 }),
+    });
+    const { state, notice } = readSave(storage, NAME);
+    expect(notice).toBe('recovered-backup');
+    expect(state.answered).toBe(33);
+  });
+
+  it('clearSaveSlots removes every v2.5 slot', () => {
+    const storage = fakeStorage({
+      [NAME]: 'a', [`${NAME}-backup`]: 'b',
+      [`${NAME}-quarantine`]: 'c', [`${NAME}-staged`]: 'd',
+      [`${NAME}-mirror`]: 'e', [`${NAME}-checksum`]: 'f',
+    });
+    clearSaveSlots(storage, NAME);
+    expect(storage.data.size).toBe(0);
   });
 });

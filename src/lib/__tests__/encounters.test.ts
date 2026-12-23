@@ -13,10 +13,10 @@ import { RULES } from '../rules';
 import { isProductionEvent } from '../world';
 
 describe('encounter catalogue', () => {
-  it('has 12 playable types with distinct mechanics and stakes', () => {
-    expect(ENCOUNTER_TYPES).toHaveLength(12);
+  it('has 16 playable types with distinct mechanics and stakes', () => {
+    expect(ENCOUNTER_TYPES).toHaveLength(16);
     const ids = ENCOUNTER_TYPES.map((e) => e.id);
-    expect(new Set(ids).size).toBe(12);
+    expect(new Set(ids).size).toBe(16);
     for (const id of [
       'bandit-ambush', 'merchant-caravan', 'shrine-echoes',
       'storm-shelter', 'herd-stampede', 'ruins-guardian',
@@ -171,7 +171,7 @@ describe('director determinism and cooldowns', () => {
     const b = encounterSites();
     expect(a).toEqual(b);
     expect(a).toHaveLength(28); // 4 authored + 24 seeded
-    expect(new Set(a.map((s) => s.typeId)).size).toBe(12);
+    expect(new Set(a.map((s) => s.typeId)).size).toBe(16);
     for (const site of a) {
       expect(Math.abs(site.x)).toBeLessThan(210);
       expect(Math.abs(site.z)).toBeLessThan(210);

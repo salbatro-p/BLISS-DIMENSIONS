@@ -111,7 +111,7 @@ describe('director pacing simulation (AUDIT Bug 2)', () => {
     expect(encounters[0]?.typeId).not.toBe('bandit-ambush');
   });
 
-  it('walking pool covers all 12 types over many rolls', () => {
+  it('walking pool covers all 16 types over many rolls', () => {
     const seen = new Set<string>();
     for (let count = 0; count < 400; count++) {
       const id = pickEncounterType(
@@ -120,7 +120,7 @@ describe('director pacing simulation (AUDIT Bug 2)', () => {
         freshLedger(), 5_000_000);
       if (id) seen.add(id);
     }
-    expect(seen.size).toBe(12);
+    expect(seen.size).toBe(16);
   });
 
   it('pity: after 2 failures the next encounter is gentle', () => {
@@ -143,7 +143,7 @@ describe('director pacing simulation (AUDIT Bug 2)', () => {
     expect(SITE_RADIUS_M).toBeLessThanOrEqual(12);
     const sites = encounterSites();
     expect(sites.length).toBe(28);
-    expect(new Set(sites.map((s) => s.typeId)).size).toBe(12);
+    expect(new Set(sites.map((s) => s.typeId)).size).toBe(16);
   });
 
   it('site trigger fires on entry only, re-arms after leaving', () => {
