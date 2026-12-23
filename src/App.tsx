@@ -15,6 +15,8 @@ import { Nemesis } from './modes/Nemesis';
 import { Ironman } from './modes/Ironman';
 import { Daily } from './modes/Daily';
 import { ChainReaction } from './modes/ChainReaction';
+import { Title } from './modes/Title';
+import { setSoundSettings } from './lib/sound';
 
 // Three.js world is code-split: it loads only when the mode opens.
 const World3D = lazy(() =>
@@ -107,15 +109,39 @@ function Home() {
 
 export default function App() {
   const { lang, screen, go, setLang, saveFailed, clearSaveFailed } = useGame();
+  const settings = useGame((s) => s.settings);
 
-  // Hardware back button: return home instead of exiting mid-game.
+  // Persisted sound settings drive the procedural SFX module.
+  useEffect(() => {
+    setSoundSettings(settings.soundOn, settings.volume);
+  }, [settings.soundOn, settings.volume]);
+
+  // Hardware back: title is the root (exit there); world/home return
+  // to title; training modes return home. Never exit mid-game.
   useEffect(() => {
     const sub = CapacitorApp.addListener('backButton', () => {
-      if (useGame.getState().screen !== 'home') go('home');
-      else void CapacitorApp.exitApp();
+      const current = useGame.getState().screen;
+      if (current === 'title') void CapacitorApp.exitApp();
+      else if (current === 'world' || current === 'home') go('title');
+      else go('home');
     });
     return () => { void sub.then((s) => s.remove()); };
   }, [go]);
+
+  // App lands on the title/main menu (v2.3).
+  if (screen === 'title') {
+    return (
+      <div className="app app-title" dir={lang === 'ar' ? 'rtl' : 'ltr'} lang={lang}>
+        <Title />
+        {saveFailed && (
+          <button type="button" className="save-toast" role="alert"
+            data-testid="save-failed" onClick={clearSaveFailed}>
+            {t(lang, 'saveFailed')}
+          </button>
+        )}
+      </div>
+    );
+  }
 
   // World screen is a fullscreen game canvas: no app frame/topbar
   // (back + language live in the world HUD/menu instead).
@@ -123,7 +149,13 @@ export default function App() {
     return (
       <div className="app app-world" dir={lang === 'ar' ? 'rtl' : 'ltr'} lang={lang}>
         <main className="world-main">
-          <Suspense fallback={<p className="world-loading">🌍 …</p>}>
+          <Suspense fallback={(
+            <div className="world-loading-screen" data-testid="world-loading">
+              <span className="title-sigma" aria-hidden="true">∑</span>
+              <h2>{t(lang, 'appName')}</h2>
+              <p>{t(lang, 'loadingWorld')}</p>
+            </div>
+          )}>
             <World3D />
           </Suspense>
         </main>
@@ -140,13 +172,14 @@ export default function App() {
   return (
     <div className="app" dir={lang === 'ar' ? 'rtl' : 'ltr'} lang={lang}>
       <nav className="topbar">
-        {screen !== 'home' ? (
-          <button type="button" className="icon-btn" onClick={() => go('home')} aria-label={t(lang, 'back')}>
-            <ArrowLeft size={22} />
-          </button>
-        ) : (
-          <span className="logo">∑</span>
-        )}
+        <button
+          type="button"
+          className="icon-btn"
+          onClick={() => go(screen === 'home' ? 'title' : 'home')}
+          aria-label={t(lang, 'back')}
+        >
+          <ArrowLeft size={22} />
+        </button>
         <strong>{t(lang, 'appName')}</strong>
         <button
           type="button"
