@@ -84,7 +84,9 @@ async function newPage(saveJson) {
 }
 async function openWorld(page, query = '') {
   await page.goto(`http://localhost:4175/${query}`, { waitUntil: 'networkidle' });
-  await page.locator('.mode-world').click();
+  const continueBtn = page.getByTestId('title-continue');
+  if (await continueBtn.count()) await continueBtn.click();
+  else await page.getByTestId('title-new-game').click();
   await page.waitForSelector('[data-testid="world-canvas"]', { timeout: 20000 });
   await page.waitForFunction(() => {
     const c = document.querySelector('[data-testid="world-canvas"]');
@@ -100,6 +102,7 @@ const ds = (page) => page.evaluate(() => ({
 {
   const page = await newPage(null);
   await page.goto('http://localhost:4175/', { waitUntil: 'networkidle' });
+  await page.getByTestId('title-modes').click(); // title -> training modes
   for (const mode of ['storm', 'boss', 'grader', 'nemesis', 'ironman',
     'daily', 'chain']) {
     await page.locator(`.mode-${mode}`).click();

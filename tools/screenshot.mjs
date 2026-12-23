@@ -5,7 +5,8 @@ import { mkdirSync } from 'node:fs';
 /**
  * Visual QA matrix (v2.2): world hud / menu / city / fullmap / exam /
  * gate / sea at 360x800 and 720x1600, full-page shots of the
- * fullscreen world. Run after `npm run build`.
+ * fullscreen world. Run after `VITE_WORLDTEST=1 npm run build`
+ * (worldtest hooks are compiled out of production builds).
  */
 const exe = process.env.HOME + '/.cache/ms-playwright/chromium-1248/chrome-linux64/chrome';
 const server = spawn(process.env.HOME + '/workspace/math-universes/node_modules/.bin/vite', ['preview', '--port', '4176', '--strictPort'], { stdio: 'ignore' });
@@ -21,7 +22,9 @@ const errors = [];
 
 async function openWorld(page, query = '') {
   await page.goto(`http://localhost:4176/${query}`, { waitUntil: 'networkidle' });
-  await page.locator('.mode-world').click();
+  const continueBtn = page.getByTestId('title-continue');
+  if (await continueBtn.count()) await continueBtn.click();
+  else await page.getByTestId('title-new-game').click();
   await page.waitForSelector('[data-testid="world-canvas"]', { timeout: 20000 });
   // Wait for the GLB swap wave to settle (sequential loads), so shots
   // show the real dressed world, not primitives mid-swap.
