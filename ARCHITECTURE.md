@@ -1,4 +1,6 @@
-# Architecture — Math Universes (one screen)
+# Architecture — BLISS DIMENSIONS (one screen)
+
+> Current identity since v3.0.0; formerly Math Universes. Repository: `salbatro-p/BLISS-DIMENSIONS`.
 
 Pipeline: `tools/gen_bank.py` (+ layered `bank_enrich.py` pedagogy metadata,
 `bank_diversity.py` new families) → SymPy-verified, deterministically
