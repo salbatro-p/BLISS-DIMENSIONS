@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Math Universes</string>
-    <string name="title_activity_main">Math Universes</string>
+    <string name="app_name">BLISS DIMENSIONS</string>
+    <string name="title_activity_main">BLISS DIMENSIONS</string>
     <string name="package_name">com.albatros.mathuniverses</string>
     <string name="custom_url_scheme">com.albatros.mathuniverses</string>
 </resources>
