@@ -1,5 +1,7 @@
 # AUDIT v2.3 — three user-reported bugs (read-only)
 
+> **Historical record.** Written when the project was formerly **Math Universes**. Current identity: **BLISS DIMENSIONS**; repository: `salbatro-p/BLISS-DIMENSIONS`. Original wording below is preserved as history.
+
 Repo: `~/workspace/math-universes` at HEAD `0dbcaa9`
 (note: that commit/package still self-label v2.2 — `package.json:4` `"version": "2.2.0"`;
 this audit is of the build the user played as v2.3).
