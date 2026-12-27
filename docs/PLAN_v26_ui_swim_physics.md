@@ -1,5 +1,7 @@
 # Math Universes v2.6 — Palworld UI grammar + swim look + rigidbody audit
 
+> **Historical record.** Written when the project was formerly **Math Universes**. Current identity: **BLISS DIMENSIONS**; repository: `salbatro-p/BLISS-DIMENSIONS`. Original wording below is preserved as history.
+
 Status: research / plan only. No code was changed for this document.
 Scope audited: `src/modes/World3D.tsx`, `src/modes/MapHud.tsx`,
 `src/index.css`, `src/world/engine.ts`, `src/world/physics.ts`,
