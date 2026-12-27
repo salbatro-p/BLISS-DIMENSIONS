@@ -1,5 +1,7 @@
 # Math Universes v2.5 — AI / Animation / Companion Systems Survey
 
+> **Historical record.** Written when the project was formerly **Math Universes**. Current identity: **BLISS DIMENSIONS**; repository: `salbatro-p/BLISS-DIMENSIONS`. Original wording below is preserved as history.
+
 Date: 2026-12-23. Research only; no code edits.
 Stack assumed from repo: Three.js 0.188, Capacitor Android, `mistreevous ^4.3.1` already adopted,
 KayKit/Quaternius CC0 assets already in `THIRD_PARTY_NOTICES.md`, target Galaxy M12 (low-end).
