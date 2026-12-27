@@ -1,5 +1,7 @@
 # All-Micro-Details-World harvest — for Math Universes v2.1
 
+> **Historical record.** Written when the project was formerly **Math Universes**. Current identity: **BLISS DIMENSIONS**; repository: `salbatro-p/BLISS-DIMENSIONS`. Original wording below is preserved as history.
+
 Source: owner's own private repo `salbatro-p/All-Micro-Details-World` (WILDHAVEN
 Chapter I, Godot 4 / GDScript), inspected 2026-12-22 at ref
 `6748577907511f7570f6dd60cc56bbcd5769dd04`. Reuse is the owner's instruction;
