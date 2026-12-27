@@ -246,6 +246,9 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
     districtId: null, poiId: null, poiKind: null,
   });
   const [toastQueue, setToastQueue] = useState<string[]>([]);
+  // v3.1 side notice drawer: writing never covers the hero.
+  const [noticeOpen, setNoticeOpen] = useState(false);
+  const [noticeSeen, setNoticeSeen] = useState('');
   const [rain, setRain] = useState(false);
   const [panel, setPanel] = useState<Panel | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -313,11 +316,11 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
     setToastQueue((q) => (q.includes(msg) ? q : [...q.slice(-2), msg]));
   }, []);
   useEffect(() => {
-    if (toastQueue.length === 0) return;
+    if (toastQueue.length === 0 || !noticeOpen) return;
     const timer = window.setTimeout(
-      () => setToastQueue((q) => q.slice(1)), 2600);
+      () => setToastQueue((q) => q.slice(1)), 4200);
     return () => window.clearTimeout(timer);
-  }, [toastQueue]);
+  }, [toastQueue, noticeOpen]);
 
   // World entry: today's quests + creature/story sync from progress.
   useEffect(() => { refreshWorld(); }, [refreshWorld]);
@@ -2100,6 +2103,20 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
     toast: !!toastQueue[0] && !menuOpen && panel === null,
     objective: true,
   });
+  // Side-drawer notice identity: any new writing flashes the tab
+  // until the player opens it; closing after reading stops flash.
+  const noticeKey = [
+    tutorialActive ? `tut:${tutorial.step}` : '',
+    toastQueue[0] ?? '',
+    challenge ? `ch:${challenge.kind}:${challenge.phase}` : '',
+    captureTarget ? `cap:${captureTarget.species.id}` : '',
+    bark ?? '', helpLabel ?? '',
+  ].join('|');
+  const noticeUnread = !noticeOpen && noticeKey.replace(/\|/g, '') !== ''
+    && noticeKey !== noticeSeen;
+  useEffect(() => {
+    if (noticeOpen) setNoticeSeen(noticeKey);
+  }, [noticeOpen, noticeKey]);
 
   const costChips = (cost: Partial<Record<string, number>>) => (
     <span className="world-cost">
@@ -2536,6 +2553,32 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
             ⚫ {blackStones}/{BLACK_STONES_REQUIRED}
           </span>
         </div>
+        {/* v3.1: all writing lives in a side drawer. A flashing
+            tab on the edge announces it; tapping slides the text
+            in from the side, never over the hero's centre view. */}
+        <button type="button"
+          className={`notice-tab${noticeUnread ? ' flashing' : ''}${
+            noticeOpen ? ' open' : ''}`}
+          data-testid="notice-tab"
+          data-unread={noticeUnread ? '1' : '0'}
+          aria-expanded={noticeOpen}
+          aria-label={tr ? 'Görev ve yazılar' : 'المهمة والكتابة'}
+          onClick={() => setNoticeOpen((o) => !o)}>
+          <span className="notice-tab-icon" aria-hidden="true">◆</span>
+          <span className="notice-tab-label">
+            {tr ? 'GÖREV' : 'المهمة'}
+          </span>
+          {noticeUnread && <span className="notice-badge">!</span>}
+        </button>
+        <aside className={`notice-drawer${noticeOpen ? ' open' : ''}`}
+          data-testid="notice-drawer" aria-hidden={!noticeOpen}>
+          <div className="notice-drawer-head">
+            <strong>◆ {tr ? 'GÖREV' : 'المهمة'}</strong>
+            <button type="button" className="notice-close"
+              data-testid="notice-close"
+              aria-label={tr ? 'Kapat' : 'أغلق'}
+              onClick={() => setNoticeOpen(false)}>✕</button>
+          </div>
         {/* Centre band = one queue slot: challenge > capture >
             toast > objective. Never a stack (old same-slot bug). */}
         {centre === 'toast' && toastQueue[0] && (
@@ -2709,6 +2752,7 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
             )}
           </div>
         )}
+        </aside>
         {/* Bottom-start survival cluster (Palworld grammar):
             party capsule portraits (hotbar) + HP/stamina slim bars,
             above the joystick thumb zone. */}
