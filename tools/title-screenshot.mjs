@@ -10,7 +10,7 @@ import { mkdirSync } from 'node:fs';
 const exe = process.env.HOME
   + '/.cache/ms-playwright/chromium-1248/chrome-linux64/chrome';
 const server = spawn(
-  process.env.HOME + '/workspace/math-universes/node_modules/.bin/vite',
+  process.cwd() + '/node_modules/.bin/vite',
   ['preview', '--port', '4177', '--strictPort'], { stdio: 'ignore' });
 await new Promise((r) => setTimeout(r, 2500));
 mkdirSync('qa-screenshots', { recursive: true });
