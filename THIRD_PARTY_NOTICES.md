@@ -1,6 +1,6 @@
 # Third-Party Notices
 
-Math Universes reuses the following open-source building blocks.
+BLISS DIMENSIONS reuses the following open-source building blocks.
 All licenses are permissive (MIT / Apache-2.0 / ISC). No GPL/copyleft code.
 
 | Package | Purpose | License |
