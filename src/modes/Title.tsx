@@ -11,15 +11,13 @@ import { setMusicMode, sfx } from '../lib/sound';
 
 type Panel = 'settings' | 'howto' | 'credits' | 'newgame' | null;
 
-const RUNES = ['∑', '∫', 'π', '√', '∞', 'θ', 'λ', 'Δ', '∂', 'φ'];
-
 /**
- * Title / main menu (v2.3): animated vista backdrop (our own world
- * screenshot, Ken-Burns pan + gradient + floating runes + Gate ring),
- * logo, Continue (only with a save, with progress summary), New Game
- * (confirms over an existing save), Settings, How to Play, Credits.
- * Hero assets preload in the background so entering the world never
- * flashes the primitive fallback (AUDIT Bug 1).
+ * Title / main menu — BLISS DIMENSIONS (v3.0.1): poster backdrop of
+ * the hooded masked graduate at the campus portal, icon emblem, clean
+ * navy/gold menu panel, Continue (only with a save, with progress
+ * summary), New Game (confirms over an existing save), Settings, How
+ * to Play, Credits. Hero assets preload in the background so entering
+ * the world never flashes the primitive fallback (AUDIT Bug 1).
  */
 export function Title() {
   const lang = useGame((s) => s.lang);
@@ -53,25 +51,12 @@ export function Title() {
     <div className="title-screen" data-testid="title-screen">
       <div className="title-vista" aria-hidden="true">
         <img
-          src={`${import.meta.env.BASE_URL}title-vista.jpg`}
+          src={`${import.meta.env.BASE_URL}brand/poster.jpg`}
           alt=""
           className="title-vista-img"
+          data-testid="title-poster"
         />
         <div className="title-vista-shade" />
-        <div className="title-gate-ring" />
-        {RUNES.map((rune, i) => (
-          <span
-            key={rune}
-            className="title-rune"
-            style={{
-              insetInlineStart: `${6 + i * 9.5}%`,
-              animationDelay: `${i * 0.9}s`,
-              fontSize: `${18 + (i % 4) * 7}px`,
-            }}
-          >
-            {rune}
-          </span>
-        ))}
       </div>
 
       <div className="title-content">
@@ -81,8 +66,13 @@ export function Title() {
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.6 }}
         >
-          <span className="title-sigma" aria-hidden="true">∑</span>
-          <h1>{t(lang, 'appName')}</h1>
+          <img
+            src={`${import.meta.env.BASE_URL}brand/icon.jpg`}
+            alt=""
+            className="brand-emblem title-emblem"
+            data-testid="title-emblem"
+          />
+          <h1 dir="ltr">{t(lang, 'appName')}</h1>
           <p>{t(lang, 'tagline')}</p>
         </motion.header>
 
@@ -190,7 +180,7 @@ export function Title() {
           </button>
         </motion.nav>
 
-        <footer className="title-version" dir="ltr">v2.6.0</footer>
+        <footer className="title-version" dir="ltr">v3.0.1</footer>
       </div>
 
       {panel && (
@@ -228,8 +218,14 @@ export function Title() {
             {panel === 'howto' && <HowToPanel />}
             {panel === 'credits' && (
               <div className="title-panel-body">
+                <img
+                  src={`${import.meta.env.BASE_URL}brand/turnaround.jpg`}
+                  alt=""
+                  className="brand-panel-art"
+                  data-testid="credits-turnaround"
+                />
                 <p>{t(lang, 'worldCreditsNote')}</p>
-                <p dir="ltr">Math Universes v2.6.0</p>
+                <p dir="ltr">BLISS DIMENSIONS v3.0.1</p>
               </div>
             )}
             {panel === 'newgame' && (
@@ -444,6 +440,12 @@ function HowToPanel() {
   ] as const;
   return (
     <div className="title-panel-body" data-testid="howto-panel">
+      <img
+        src={`${import.meta.env.BASE_URL}brand/stickers.jpg`}
+        alt=""
+        className="brand-panel-art"
+        data-testid="howto-stickers"
+      />
       {sections.map(([icon, title, body]) => (
         <article key={title} className="howto-section">
           <strong>{icon} {t(lang, title)}</strong>
