@@ -264,3 +264,15 @@ The new identity is a skin over the existing game doctrine, not a replacement:
   gold-ring minimap top-right, compass slim under vitals, skill
   (party capsule) bar bottom-centre, joystick bottom-left,
   gold-ring action cluster bottom-right, attack red-gold.
+
+## Map law (v3.2.0, user reference 2026-12-28)
+- Side minimap and full map share one deterministic detailed
+  hex-terrain model: turquoise sea/shallows, sand coast, green
+  meadow/forest, ochre desert, brown rock, snow peaks, rivers,
+  roads, relief marks and soft edge clouds.
+- Lesson territories are vivid gold hex clusters with navy/gold
+  diamond shields, readable numbers and short place labels.
+- GTA interaction preserved: tap side minimap to expand; tap map
+  for waypoint/pin; pinch, wheel, double-tap, +/- buttons and a
+  vertical slider zoom strongly from 1.0x to 8.0x. Zoom redraws
+  smaller world hexes (level of detail), never stretches pixels.
