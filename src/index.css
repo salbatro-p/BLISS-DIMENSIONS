@@ -2475,3 +2475,66 @@ button { min-height: 44px; }
     box-shadow: 0 0 18px 3px rgba(212,175,55,.8); }
   .notice-drawer { transition: none; }
 }
+
+/* ===== v3.2 detailed hex map — reference terrain grammar =====
+   Vivid hex relief in the side minimap and full map; strong zoom
+   rail (+ / slider / − / level) over the map's right edge. */
+.world-radar { width: 112px; height: 112px; }
+.world-radar-btn canvas {
+  width: 112px; height: 112px;
+  filter: saturate(1.12) contrast(1.04);
+}
+.hud-currency { top: calc(132px + var(--safe-top)); }
+.notice-tab { top: calc(202px + var(--safe-top)); }
+.world-fullmap {
+  background:
+    radial-gradient(90% 55% at 50% 0%, rgba(20,184,166,.24), transparent 62%),
+    linear-gradient(180deg, var(--navy-2), var(--navy));
+}
+.map-canvas-wrap {
+  position: relative; width: min(100%, 58dvh); margin: 0 auto;
+  flex: none;
+}
+.world-fullmap .map-canvas-wrap canvas {
+  width: 100%; max-height: none; display: block;
+  border: 2px solid rgba(212,175,55,.78); border-radius: 18px;
+  box-shadow: 0 18px 44px rgba(0,0,0,.55),
+    inset 0 0 0 1px rgba(255,246,218,.25);
+  filter: saturate(1.1) contrast(1.03);
+}
+.map-zoom-rail {
+  position: absolute; right: 10px; top: 50%;
+  transform: translateY(-50%);
+  display: flex; flex-direction: column; align-items: center; gap: 7px;
+  padding: 9px 6px; border-radius: 999px;
+  background: rgba(7,22,51,.78);
+  border: 1.5px solid rgba(212,175,55,.72);
+  box-shadow: 0 10px 26px rgba(0,0,0,.5);
+  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+}
+.map-zoom-rail button {
+  width: 34px; height: 34px; min-height: 34px; border-radius: 50%;
+  border: 1.5px solid var(--gold); background: rgba(13,36,80,.92);
+  color: var(--gold-2); font-size: 20px; font-weight: 900;
+  line-height: 1; cursor: pointer; padding: 0;
+}
+.map-zoom-rail input[type='range'] {
+  writing-mode: vertical-lr; direction: rtl;
+  width: 28px; height: 118px; accent-color: var(--gold);
+  cursor: pointer;
+}
+.map-zoom-rail span {
+  color: #fff6da; font-size: 11px; font-weight: 900;
+  min-width: 34px; text-align: center;
+}
+@media (orientation: landscape) and (max-height: 480px) {
+  .world-radar, .world-radar-btn canvas { width: 88px; height: 88px; }
+  .hud-currency { top: calc(108px + var(--safe-top)); }
+  .notice-tab { top: calc(150px + var(--safe-top)); }
+  .map-canvas-wrap { width: min(52vw, 58dvh); }
+  .map-zoom-rail input[type='range'] { height: 74px; }
+}
+@media (max-width: 400px) {
+  .world-radar, .world-radar-btn canvas { width: 104px; height: 104px; }
+  .hud-currency { top: calc(124px + var(--safe-top)); }
+}
