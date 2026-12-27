@@ -1,5 +1,7 @@
 # Math Universes v2.5 — OSS Three.js / WebGL Games & Tech Survey
 
+> **Historical record.** Written when the project was formerly **Math Universes**. Current identity: **BLISS DIMENSIONS**; repository: `salbatro-p/BLISS-DIMENSIONS`. Original wording below is preserved as history.
+
 **Date:** 2026-12-23 · **Stack assumed:** Three.js + Capacitor (Android WebView), offline APK, vanilla JS unless stated
 **Target device:** Samsung Galaxy M12 — Exynos 850, Mali-G52 MP1, 720×1600, 90 Hz panel (specs via search result below)
 **Rule honoured:** research only. No game code edited. Nothing here is device-verified; every perf number is a budget/estimate to prove on the M12, not a measured fps claim.
