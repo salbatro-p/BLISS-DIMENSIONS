@@ -1,5 +1,7 @@
 # Math Universes v2.6 — Research B: Memorization + Understanding, and Summon Combat
 
+> **Historical record.** Written when the project was formerly **Math Universes**. Current identity: **BLISS DIMENSIONS**; repository: `salbatro-p/BLISS-DIMENSIONS`. Original wording below is preserved as history.
+
 > Status: research / design plan only. No code was changed for this document.
 > Scope audited: `src/lib/lessons.ts` (77 lessons), `src/lib/rules.ts`
 > (31 rules / 62 instances), `src/modes/Lessons.tsx`,
