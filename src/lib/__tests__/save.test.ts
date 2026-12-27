@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
-  clearSaveSlots, hasProgress, migratePersisted, readSave,
+  clearSaveSlots, hasProgress, migratePersisted, migrateSaveSlots, readSave,
   saveChecksum, useGame, writeSave, type StorageLike,
 } from '../store';
 import { freshWorld } from '../world';
 import { FRESH_CHAIN } from '../store';
 
-const NAME = 'math-universes-save';
+const NAME = 'bliss-dimensions-save';
+const LEGACY_NAME = 'math-universes-save';
 
 function fakeStorage(seed: Record<string, string> = {}): StorageLike & {
   data: Map<string, string>;
@@ -257,5 +258,40 @@ describe('ring seal save law v2.6 (grandfather once + bounds)', () => {
     expect(Math.abs(migrated.world.continent.waypoint!.x)).toBeLessThanOrEqual(340);
     expect(Math.abs(migrated.player.x)).toBeLessThanOrEqual(340);
     expect(Math.abs(migrated.player.z)).toBeLessThanOrEqual(340);
+  });
+});
+
+describe('BLISS DIMENSIONS rename save migration', () => {
+  it('copies every legacy slot verbatim when the new save is absent', () => {
+    const main = saveJson({ answered: 17 });
+    const storage = fakeStorage({
+      [LEGACY_NAME]: main,
+      [`${LEGACY_NAME}-checksum`]: saveChecksum(main),
+      [`${LEGACY_NAME}-backup`]: saveJson({ answered: 9 }),
+    });
+    expect(migrateSaveSlots(storage)).toBe(true);
+    expect(storage.data.get(NAME)).toBe(main);
+    expect(readSave(storage, NAME).state.answered).toBe(17);
+    // Legacy remains as rollback until explicit reset.
+    expect(storage.data.get(LEGACY_NAME)).toBe(main);
+  });
+
+  it('never overwrites a newer BLISS DIMENSIONS save', () => {
+    const storage = fakeStorage({
+      [NAME]: saveJson({ answered: 99 }),
+      [LEGACY_NAME]: saveJson({ answered: 1 }),
+    });
+    expect(migrateSaveSlots(storage)).toBe(false);
+    expect(readSave(storage, NAME).state.answered).toBe(99);
+  });
+
+  it('explicit reset clears new and legacy slots (no resurrection)', () => {
+    const storage = fakeStorage({
+      [NAME]: saveJson(), [LEGACY_NAME]: saveJson(),
+      [`${LEGACY_NAME}-mirror`]: saveJson(),
+    });
+    clearSaveSlots(storage, NAME);
+    expect(storage.data.size).toBe(0);
+    expect(migrateSaveSlots(storage)).toBe(false);
   });
 });
