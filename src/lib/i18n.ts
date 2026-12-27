@@ -1,7 +1,7 @@
 import type { Lang } from './types';
 
 const STRINGS = {
-  appName: { tr: 'Math Universes', ar: 'عوالم الرياضيات' },
+  appName: { tr: 'BLISS DIMENSIONS', ar: 'BLISS DIMENSIONS' },
   tagline: { tr: 'Matematik 1 + 2 — sınav ustası ol', ar: 'الرياضيات 1 + 2 — كن خبير الامتحانات' },
   play: { tr: 'Oyna', ar: 'العب' },
   back: { tr: 'Geri', ar: 'رجوع' },
@@ -68,7 +68,7 @@ const STRINGS = {
   dneAnswer: { tr: 'Limit yok (DNE)', ar: 'النهاية غير موجودة' },
   intervalHint: { tr: 'Aralık yaz: $[a,b]$ veya $(a,b)$', ar: 'اكتب المجال: $[a,b]$ أو $(a,b)$' },
   topMisconception: { tr: 'En sık hatan', ar: 'خطؤك الأكثر تكرارا' },
-  universes: { tr: 'Evrenler (Konular)', ar: 'العوالم (المواضيع)' },
+  universes: { tr: 'Boyutlar (Konular)', ar: 'الأبعاد (المواضيع)' },
   mat1: { tr: 'Matematik 1', ar: 'الرياضيات 1' },
   mat2: { tr: 'Matematik 2', ar: 'الرياضيات 2' },
   modeChain: { tr: 'Zincir Reaksiyonu', ar: 'تفاعل السلسلة' },
