@@ -177,3 +177,12 @@ playtest pending — nothing final until owner says it grips him.
 - User screenshot: tutorial card covered centre like a newspaper.
   All writing moved to flashing-tab side drawer; centre clear.
 - HUD reordered to identity image corners; portrait + landscape.
+
+## v3.2.0 — detailed hex terrain map + strong zoom (2026-12-28)
+- Replaced flat rectangle/circle map painting with deterministic
+  vivid hex terrain in both side minimap and full map.
+- Gold lesson territories, diamond shields, short labels, rivers,
+  roads, coast/forest/desert/rock/snow relief and edge clouds.
+- Strong zoom 1.0x-8.0x via pinch, wheel, double-tap, buttons and
+  vertical slider; level-of-detail hexes shrink as zoom rises.
+- GTA tap-to-expand, waypoint, pin card and travel rules preserved.

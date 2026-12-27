@@ -1,6 +1,6 @@
 # BLISS DIMENSIONS
 
-> Visual identity reference: `docs/BRAND_BLISS_DIMENSIONS.md` (v3.1.0; formerly Math Universes — same memorization, summon-combat and save doctrine). Public repository; CI builds `BlissDimensions.apk` on a standard GitHub-hosted runner.
+> Visual identity reference: `docs/BRAND_BLISS_DIMENSIONS.md` (v3.2.0; formerly Math Universes — same memorization, summon-combat and save doctrine). Public repository; CI builds `BlissDimensions.apk` on a standard GitHub-hosted runner.
 
 A fun, fully offline Android game that builds exam-level mastery
 (kısa sınav · vize · final) of **Matematik 1 + Matematik 2** —
