@@ -188,7 +188,7 @@ test('world fresh: GLB hero+creatures visible, HUD live, hero moves', async ({ p
 test('world seeded: buildings, craft, quests, creatures, credits, move', async ({ page }) => {
   const errors: string[] = [];
   await page.addInitScript((save) => {
-    localStorage.setItem('math-universes-save', save);
+    localStorage.setItem('bliss-dimensions-save', save);
   }, seededSave());
   await openWorld(page, errors);
   await openMenu(page);
@@ -263,7 +263,7 @@ test('world 720x1600: day, panel and night screenshots', async ({ page }) => {
   const errors: string[] = [];
   await page.setViewportSize({ width: 720, height: 1600 });
   await page.addInitScript((save) => {
-    localStorage.setItem('math-universes-save', save);
+    localStorage.setItem('bliss-dimensions-save', save);
   }, seededSave());
   await openWorld(page, errors, '/?dev=1');
   await page.waitForTimeout(2500);
@@ -283,7 +283,7 @@ test('world 720x1600: day, panel and night screenshots', async ({ page }) => {
 test('bandit training: parts flash, recitation wins, catalogue pays nothing', async ({ page }) => {
   const errors: string[] = [];
   await page.addInitScript((save) => {
-    localStorage.setItem('math-universes-save', save);
+    localStorage.setItem('bliss-dimensions-save', save);
   }, seededSave());
   await openWorld(page, errors);
   await openTab(page, 'world-tab-quests');
@@ -345,7 +345,7 @@ test('bandit training: parts flash, recitation wins, catalogue pays nothing', as
 test('shop: buy pony + raft with tokens, equip mount, silhouettes gated', async ({ page }) => {
   const errors: string[] = [];
   await page.addInitScript((save) => {
-    localStorage.setItem('math-universes-save', save);
+    localStorage.setItem('bliss-dimensions-save', save);
   }, seededSave());
   await openWorld(page, errors);
   await expect(page.getByTestId('world-tokens')).toContainText('500');
@@ -388,7 +388,7 @@ test('sea gate denial: ship turns back, required power shown', async ({ page }) 
 test('continent exam wave: enemy exercise typed-answer flow', async ({ page }) => {
   const errors: string[] = [];
   await page.addInitScript((save) => {
-    localStorage.setItem('math-universes-save', save);
+    localStorage.setItem('bliss-dimensions-save', save);
   }, seededSave());
   await openWorld(page, errors, '/?worldtest=exam');
   const wave = page.getByTestId('exam-wave');
@@ -576,7 +576,7 @@ test('tutorial: fresh player guided, skippable, objective line live', async ({ p
 test('challenge telegraph: figure visible before overlay, then chase', async ({ page }) => {
   const errors: string[] = [];
   await page.addInitScript((save) => {
-    localStorage.setItem('math-universes-save', save);
+    localStorage.setItem('bliss-dimensions-save', save);
   }, seededSave());
   await openWorld(page, errors, '/?worldtest=challenge');
   // Returning player: no forced tutorial.
@@ -607,7 +607,7 @@ test('challenge telegraph: figure visible before overlay, then chase', async ({ 
 test('v2.6 UI grammar: tab shell, bag, box, build, pause, HUD clusters', async ({ page }) => {
   const errors: string[] = [];
   await page.addInitScript((save) => {
-    localStorage.setItem('math-universes-save', save);
+    localStorage.setItem('bliss-dimensions-save', save);
   }, seededSave());
   await openWorld(page, errors);
   // Corner clusters: party/hotbar + equipped + currency adjunct.
