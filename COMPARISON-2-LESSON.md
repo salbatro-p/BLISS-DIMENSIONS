@@ -1,5 +1,7 @@
 # 2-lesson vs Math Universes — deep comparative analysis
 
+> **Historical record.** Written when the project was formerly **Math Universes**. Current identity: **BLISS DIMENSIONS**; repository: `salbatro-p/BLISS-DIMENSIONS`. Original wording below is preserved as history.
+
 Date: 2026-12-22. Method: every file of `salbatro-p/2-lesson` was read in full via the
 GitHub connector (54 files, 72,165 bytes total) plus commit history; Math Universes
 was compared from its local tree (`SPEC.md`, `FINAL_REPORT.md`, `QA_REPORT.md`,
