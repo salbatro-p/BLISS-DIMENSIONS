@@ -1,5 +1,7 @@
 # PLAN v2.4 — Math Universes
 
+> **Historical record.** Written when the project was formerly **Math Universes**. Current identity: **BLISS DIMENSIONS**; repository: `salbatro-p/BLISS-DIMENSIONS`. Original wording below is preserved as history.
+
 Date: 2026-12-23. Status: **plan, not shipped.** Nothing in this document is
 device-verified; the Galaxy M12 remains the real test. v2.4's job is not
 "more content". It is to close the gap between a strong learning core and a
