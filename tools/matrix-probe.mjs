@@ -10,9 +10,9 @@ import { spawn } from 'node:child_process';
 const exe = process.env.HOME
   + '/.cache/ms-playwright/chromium-1248/chrome-linux64/chrome';
 const server = spawn(
-  process.env.HOME + '/workspace/math-universes/node_modules/.bin/vite',
+  process.cwd() + '/node_modules/.bin/vite',
   ['preview', '--port', '4175', '--strictPort'],
-  { cwd: process.env.HOME + '/workspace/math-universes', stdio: 'ignore' });
+  { cwd: process.cwd(), stdio: 'ignore' });
 await new Promise((r) => setTimeout(r, 2500));
 const browser = await chromium.launch({
   executablePath: exe,
@@ -77,7 +77,7 @@ async function newPage(saveJson) {
   page.on('pageerror', (e) => check('pageerror', false, e.message));
   if (saveJson) {
     await page.addInitScript((s) => {
-      localStorage.setItem('math-universes-save', s);
+      localStorage.setItem('bliss-dimensions-save', s);
     }, saveJson);
   }
   return page;
