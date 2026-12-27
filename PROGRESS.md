@@ -186,3 +186,6 @@ playtest pending — nothing final until owner says it grips him.
 - Strong zoom 1.0x-8.0x via pinch, wheel, double-tap, buttons and
   vertical slider; level-of-detail hexes shrink as zoom rises.
 - GTA tap-to-expand, waypoint, pin card and travel rules preserved.
+- Toast priority queue: sea-gate denial (required 28/31) jumps
+  ahead of queued story/normal notices without discarding them;
+  fixes the CI sea-gate E2E failure.
