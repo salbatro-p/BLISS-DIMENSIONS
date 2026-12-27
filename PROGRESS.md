@@ -162,3 +162,18 @@ deterministic capture readout (exact mastery %, no RNG) + shake
 rehearsal naming the missing rule. versionCode 10. No APK binary
 built in this run; no new dependency/asset in slice 3. Galaxy M12
 playtest pending — nothing final until owner says it grips him.
+
+## v3.0.1 — BLISS DIMENSIONS public repo + CI (2026-12-27)
+- Repository renamed to `salbatro-p/BLISS-DIMENSIONS` and made public.
+- Complete current-code rename; historical docs retain the former name
+  only as a documented historical record. Save migration preserves
+  legacy slots; `applicationId` intentionally unchanged to protect saves.
+- CI run 52171357726 succeeded on commit `80b483c` after fixing the
+  contextual world chip being intercepted by the party HUD.
+- Artifact `BlissDimensions-debug-apk` (23,540,537 bytes) was produced.
+- Galaxy M12 install/playtest remains the final verdict; not claimed.
+
+## v3.1.0 — side notice drawer HUD (2026-12-28)
+- User screenshot: tutorial card covered centre like a newspaper.
+  All writing moved to flashing-tab side drawer; centre clear.
+- HUD reordered to identity image corners; portrait + landscape.
