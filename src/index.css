@@ -587,7 +587,7 @@ button { min-height: 44px; }
 /* Bottom-end: contextual chip above one menu button. */
 .world-bottom-end {
   position: absolute; bottom: calc(20px + var(--safe-bottom));
-  right: 16px; z-index: 5;
+  right: 16px; z-index: 7;
   display: flex; flex-direction: column; align-items: flex-end; gap: 10px;
 }
 [dir='rtl'] .world-bottom-end { align-items: flex-start; }
@@ -1589,6 +1589,7 @@ button { min-height: 44px; }
 .capsule-btn.state-sleep { opacity: .65; border-color: #8ec5ff; }
 .capsule-btn.state-fainted { opacity: .65; border-color: #ff8fab; }
 .capsule-empty {
+  pointer-events: none;
   display: flex; flex-direction: column; align-items: center; gap: 1px;
   background: rgba(10,15,32,.35); color: #fff; border: 1.5px dashed var(--hud-border);
   border-radius: 16px; padding: 5px 6px; font-size: 21px; opacity: .7;
