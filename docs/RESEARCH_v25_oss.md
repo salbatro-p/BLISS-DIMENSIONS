@@ -1,5 +1,7 @@
 # Math Universes v2.5 — OSS research synthesis (all angles)
 
+> **Historical record.** Written when the project was formerly **Math Universes**. Current identity: **BLISS DIMENSIONS**; repository: `salbatro-p/BLISS-DIMENSIONS`. Original wording below is preserved as history.
+
 Date: 2026-12-23. Sources: the four angle files in
 `docs/research_v25_parts/` (ai-animation, survival-world, threejs-tech,
 ui-audio-systems), `docs/PLAN_v24.md`, `docs/REVIEW_v24.md`. Licenses were
