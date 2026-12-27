@@ -1,7 +1,7 @@
 import { chromium } from 'playwright-core';
 import { spawn } from 'node:child_process';
 const exe = process.env.HOME + '/.cache/ms-playwright/chromium-1248/chrome-linux64/chrome';
-const server = spawn(process.env.HOME + '/workspace/math-universes/node_modules/.bin/vite', ['preview', '--port', '4174', '--strictPort'], { cwd: process.env.HOME + '/workspace/math-universes', stdio: 'ignore' });
+const server = spawn(process.cwd() + '/node_modules/.bin/vite', ['preview', '--port', '4174', '--strictPort'], { cwd: process.cwd(), stdio: 'ignore' });
 await new Promise((r) => setTimeout(r, 2500));
 const browser = await chromium.launch({ executablePath: exe, args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const page = await browser.newPage({ viewport: { width: 360, height: 800 } });
