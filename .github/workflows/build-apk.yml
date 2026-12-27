@@ -1,4 +1,4 @@
-name: Build Math Universes APK
+name: Build BLISS DIMENSIONS APK
 
 on:
   push:
@@ -75,10 +75,10 @@ jobs:
 
       - name: Rename and upload APK
         run: |
-          cp android/app/build/outputs/apk/debug/app-debug.apk Math-Universes-debug.apk
-          ls -lh Math-Universes-debug.apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk BlissDimensions.apk
+          ls -lh BlissDimensions.apk
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Math-Universes-debug-apk
-          path: Math-Universes-debug.apk
+          name: BlissDimensions-debug-apk
+          path: BlissDimensions.apk
