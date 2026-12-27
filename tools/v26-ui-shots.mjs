@@ -30,9 +30,9 @@ console.log('district0', district0);
 const exe = process.env.HOME
   + '/.cache/ms-playwright/chromium-1248/chrome-linux64/chrome';
 const server = spawn(
-  process.env.HOME + '/workspace/math-universes/node_modules/.bin/vite',
+  process.cwd() + '/node_modules/.bin/vite',
   ['preview', '--port', '4179', '--strictPort'],
-  { cwd: process.env.HOME + '/workspace/math-universes', stdio: 'ignore' });
+  { cwd: process.cwd(), stdio: 'ignore' });
 await new Promise((r) => setTimeout(r, 2500));
 mkdirSync('qa-screenshots', { recursive: true });
 const browser = await chromium.launch({
@@ -92,7 +92,7 @@ for (const lang of ['tr', 'ar']) {
   const page = await browser.newPage({ viewport: { width: 360, height: 800 } });
   page.on('pageerror', (e) => console.log('PAGEERROR', lang, String(e)));
   await page.addInitScript((s) => {
-    localStorage.setItem('math-universes-save', s);
+    localStorage.setItem('bliss-dimensions-save', s);
   }, save(lang));
   await page.goto('http://localhost:4179/');
   await page.getByTestId('title-screen').waitFor({ timeout: 30000 });
