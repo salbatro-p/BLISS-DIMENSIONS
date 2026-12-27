@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate bank_v1.json for Math Universes (SUBU MAT111/MAT112 curriculum).
+"""Generate bank_v1.json for BLISS DIMENSIONS (SUBU MAT111/MAT112 curriculum).
 
 Every answer is computed with SymPy (diff/integrate/limit/solve/solveset).
 Distractors are derived programmatically from common student errors
