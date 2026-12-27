@@ -250,3 +250,17 @@ The new identity is a skin over the existing game doctrine, not a replacement:
   changing it would install as a different app and orphan existing saves.
   This is the one intentional legacy identifier, documented here and in
   `android/app/build.gradle` / `capacitor.config.ts`.
+
+## HUD law (v3.1.0, user screenshot 2026-12-28)
+- Centre of the screen is never covered by writing. All text
+  (tutorial, objective, toasts, challenge, capture, scout, help)
+  lives in a side drawer on the right edge.
+- A gold quest tab on the edge flashes with a "!" badge when new
+  writing arrives; tapping slides the drawer in from the side
+  (max 318px portrait / 340px landscape), hero stays visible.
+- Unread toasts do not expire while the drawer is closed.
+- Corners only, per identity gameplay image: round portrait +
+  angled green HP / blue stamina bars top-left, currency pills +
+  gold-ring minimap top-right, compass slim under vitals, skill
+  (party capsule) bar bottom-centre, joystick bottom-left,
+  gold-ring action cluster bottom-right, attack red-gold.
