@@ -48,7 +48,21 @@ function Home() {
   return (
     <div className="home">
       <header className="hero">
-        <h1>{t(lang, 'appName')}</h1>
+        <div className="hero-banner">
+          <img
+            src={`${import.meta.env.BASE_URL}brand/gameplay.jpg`}
+            alt=""
+            className="hero-banner-img"
+            data-testid="home-banner"
+          />
+          <img
+            src={`${import.meta.env.BASE_URL}brand/icon.jpg`}
+            alt=""
+            className="brand-emblem hero-emblem"
+            data-testid="home-emblem"
+          />
+        </div>
+        <h1 dir="ltr">{t(lang, 'appName')}</h1>
         <p>{t(lang, 'tagline')}</p>
         <div className="hero-stats">
           <span><Star size={16} /> {t(lang, 'powerXp')} {t(lang, 'level')} {power.level} · {power.xp}/{power.maxXp} XP</span>
@@ -155,8 +169,13 @@ export default function App() {
         <main className="world-main">
           <Suspense fallback={(
             <div className="world-loading-screen" data-testid="world-loading">
-              <span className="title-sigma" aria-hidden="true">∑</span>
-              <h2>{t(lang, 'appName')}</h2>
+              <img
+                src={`${import.meta.env.BASE_URL}brand/icon.jpg`}
+                alt=""
+                className="brand-emblem loading-emblem"
+                data-testid="loading-emblem"
+              />
+              <h2 dir="ltr">{t(lang, 'appName')}</h2>
               <p>{t(lang, 'loadingWorld')}</p>
             </div>
           )}>
@@ -184,7 +203,15 @@ export default function App() {
         >
           <ArrowLeft size={22} />
         </button>
-        <strong>{t(lang, 'appName')}</strong>
+        <span className="topbar-brand">
+          <img
+            src={`${import.meta.env.BASE_URL}brand/icon.jpg`}
+            alt=""
+            className="brand-emblem topbar-emblem"
+            aria-hidden="true"
+          />
+          <strong dir="ltr">{t(lang, 'appName')}</strong>
+        </span>
         <button
           type="button"
           className="icon-btn lang-btn"
