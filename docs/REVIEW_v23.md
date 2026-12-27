@@ -1,5 +1,7 @@
 # REVIEW v2.3 — exhaustive multi-angle review (read-only)
 
+> **Historical record.** Written when the project was formerly **Math Universes**. Current identity: **BLISS DIMENSIONS**; repository: `salbatro-p/BLISS-DIMENSIONS`. Original wording below is preserved as history.
+
 Repo: `~/workspace/math-universes`, HEAD `0dbcaa9` (self-labelled v2.2.0 in
 `package.json:4` and `android/app/build.gradle:17`; this is the build the user
 played and judged). No `src/` code was edited for this review.
