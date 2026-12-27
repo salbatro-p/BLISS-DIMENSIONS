@@ -526,6 +526,38 @@ export const SAVE_SLOT_SUFFIXES = [
   '', '-backup', '-quarantine', '-staged', '-mirror', '-checksum',
 ] as const;
 
+/** Current BLISS DIMENSIONS save key (v3.0.1 rename). */
+export const SAVE_NAME = 'bliss-dimensions-save';
+/** Former Math Universes save key, read once for migration. */
+export const LEGACY_SAVE_NAME = 'math-universes-save';
+
+/**
+ * One-way save migration for the rename: copy every legacy slot
+ * verbatim only when the new main slot is absent, so a newer BLISS
+ * DIMENSIONS save is never overwritten. Legacy slots stay as a
+ * rollback copy until an explicit New Game/reset clears both.
+ */
+export function migrateSaveSlots(
+  storage: StorageLike,
+  name: string = SAVE_NAME,
+  legacyName: string = LEGACY_SAVE_NAME,
+): boolean {
+  try {
+    if (storage.getItem(name) !== null) return false;
+    let copied = false;
+    for (const suffix of SAVE_SLOT_SUFFIXES) {
+      const raw = storage.getItem(`${legacyName}${suffix}`);
+      if (raw !== null) {
+        storage.setItem(`${name}${suffix}`, raw);
+        copied = true;
+      }
+    }
+    return copied;
+  } catch {
+    return false;
+  }
+}
+
 function slotValid(
   storage: StorageLike, name: string, suffix: string,
 ): { raw: string; state: Persisted } | null {
@@ -614,6 +646,14 @@ export function clearSaveSlots(storage: StorageLike, name: string): void {
   for (const suffix of SAVE_SLOT_SUFFIXES) {
     try { storage.removeItem(`${name}${suffix}`); } catch { /* ignore */ }
   }
+  // Explicit reset must also clear the legacy rollback copy, or the
+  // migration above would resurrect the save the player just erased.
+  if (name === SAVE_NAME) {
+    for (const suffix of SAVE_SLOT_SUFFIXES) {
+      try { storage.removeItem(`${LEGACY_SAVE_NAME}${suffix}`); }
+      catch { /* ignore */ }
+    }
+  }
 }
 
 let pendingSaveNotice: SaveNotice = null;
@@ -626,6 +666,7 @@ function validatedStorage() {
   return {
     getItem: (name: string): string | null => {
       try {
+        if (name === SAVE_NAME) migrateSaveSlots(localStorage);
         const { state, notice } = readSave(localStorage, name);
         pendingSaveNotice = notice;
         return JSON.stringify({ state, version: 4 });
@@ -643,7 +684,7 @@ function validatedStorage() {
       }
     },
     removeItem: (name: string): void => {
-      try { localStorage.removeItem(name); } catch { /* ignore */ }
+      try { clearSaveSlots(localStorage, name); } catch { /* ignore */ }
     },
   };
 }
@@ -675,7 +716,7 @@ export const useGame = create<GameState>()(
         })),
       newGame: () => {
         const s = get();
-        try { clearSaveSlots(localStorage, 'math-universes-save'); }
+        try { clearSaveSlots(localStorage, SAVE_NAME); }
         catch { /* storage unavailable: fresh state still applies */ }
         set({
           ...FRESH, lang: s.lang, settings: s.settings,
@@ -693,7 +734,7 @@ export const useGame = create<GameState>()(
         })),
       resetSave: () => {
         const s = get();
-        try { clearSaveSlots(localStorage, 'math-universes-save'); }
+        try { clearSaveSlots(localStorage, SAVE_NAME); }
         catch { /* storage unavailable: fresh state still applies */ }
         set({
           ...FRESH, lang: s.lang, settings: s.settings,
@@ -1257,7 +1298,7 @@ export const useGame = create<GameState>()(
         })),
     }),
     {
-      name: 'math-universes-save',
+      name: SAVE_NAME,
       version: 4,
       storage: createJSONStorage(validatedStorage),
       partialize: (s): Persisted => ({
