@@ -1,5 +1,7 @@
 # Math Universes v2.3 — AAA fun loops research
 
+> **Historical record.** Written when the project was formerly **Math Universes**. Current identity: **BLISS DIMENSIONS**; repository: `salbatro-p/BLISS-DIMENSIONS`. Original wording below is preserved as history.
+
 Date: 2026-12-23. Read-only research; no code changed.
 Scope: Palworld / Minecraft / Breath of the Wild (BOTW) / Genshin Impact
 first-10-minutes structure, challenge cadence, reward loops, companion
