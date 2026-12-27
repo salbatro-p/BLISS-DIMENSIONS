@@ -1,5 +1,5 @@
 /**
- * Math Universes 3D world engine (Three.js, WebGL2).
+ * BLISS DIMENSIONS 3D world engine (Three.js, WebGL2).
  *
  * Budget for Galaxy-M12-class hardware: instanced scatter (KayKit
  * Forest + Quaternius MegaKit, CC0), one height function, fog,
