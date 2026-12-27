@@ -1,5 +1,7 @@
 # Survival + World — Open-Source Survey for Math Universes v2.5
 
+> **Historical record.** Written when the project was formerly **Math Universes**. Current identity: **BLISS DIMENSIONS**; repository: `salbatro-p/BLISS-DIMENSIONS`. Original wording below is preserved as history.
+
 Date: 2026-12-23. Research only; no game code edited.
 Stack assumed throughout: Three.js + React + Capacitor (Android WebView),
 offline, zero permissions, Galaxy M12 (Exynos 850 / Mali-G52 MP1 or Helio P35
