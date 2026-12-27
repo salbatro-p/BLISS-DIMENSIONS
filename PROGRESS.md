@@ -1,5 +1,7 @@
 # Progress / acceptance tracker
 
+> **Historical record.** Written when the project was formerly **Math Universes**. Current identity: **BLISS DIMENSIONS**; repository: `salbatro-p/BLISS-DIMENSIONS`. Original wording below is preserved as history.
+
 ## v1.0 (2026-12-22) — verified
 - [x] 168 SymPy-verified problems, 21 SUBÜ topics (verify 2159 PASS)
 - [x] 5 modes, TR+AR, offline, zero Android permissions
