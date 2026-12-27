@@ -1,5 +1,7 @@
 # Math Universes v2.5 — Research: UI/UX, Audio, Quest, Inventory/Crafting, Save, Minimap, Day/Night/Weather, Water/Terrain
 
+> **Historical record.** Written when the project was formerly **Math Universes**. Current identity: **BLISS DIMENSIONS**; repository: `salbatro-p/BLISS-DIMENSIONS`. Original wording below is preserved as history.
+
 Date: 2026-12-23. Research only, no code changed. Nothing here is
 device-verified; the Galaxy M12 remains the real test.
 
