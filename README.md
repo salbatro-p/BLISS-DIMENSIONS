@@ -1,4 +1,6 @@
-# Math Universes (CalcForge)
+# BLISS DIMENSIONS
+
+> Visual identity reference: `docs/BRAND_BLISS_DIMENSIONS.md` (v3.0.0 rebrand; formerly Math Universes — same memorization, summon-combat and save doctrine).
 
 A fun, fully offline Android game that builds exam-level mastery
 (kısa sınav · vize · final) of **Matematik 1 + Matematik 2** —
@@ -38,8 +40,8 @@ cd android && ./gradlew assembleDebug
 ```
 
 ## Get the APK
-Push to GitHub → **Actions** tab → latest *Build Math Universes APK* run →
-download the `Math-Universes-debug-apk` artifact → install on the phone.
+Push to GitHub → **Actions** tab → latest *Build BLISS DIMENSIONS APK* run →
+download the `BlissDimensions-debug-apk` artifact → install on the phone.
 
 See `SPEC.md`, `ARCHITECTURE.md`, `PROGRESS.md`, `QA_REPORT.md`,
 `FINAL_REPORT.md`, `THIRD_PARTY_NOTICES.md`.
@@ -114,7 +116,7 @@ travel visited-only. See docs/REVIEW_v23.md (incl. re-check),
 docs/RESEARCH_v23.md, docs/ASSET_AUDIT_v23.md.
 
 ## v2.4.0 — living enemies, movement suite, 77 lessons (2026-12-23)
-See docs/PLAN_v24.md and docs/REVIEW_v24.md. APK MathUniverses240.apk, versionCode 8.
+See docs/PLAN_v24.md and docs/REVIEW_v24.md. historical APK MathUniverses240.apk (formerly Math Universes), versionCode 8.
 
 ## v2.5.0 — forgetting field, brains, companions, rings (2026-12-23)
 See docs/RESEARCH_v25_oss.md, docs/TAKE_LIST_v25.md,
