@@ -1,7 +1,9 @@
-# Math Universes (codename: CalcForge) — SPEC
+# BLISS DIMENSIONS — SPEC
+
+> Current identity since v3.0.0; formerly Math Universes (codename: CalcForge). Repository: `salbatro-p/BLISS-DIMENSIONS`. Historical sections below keep their original names/dates where they record past work.
 
 > Authored in-run on 2026-12-22: the target repository
-> (github.com/salbatro-p/Maths-universes) was empty and contained no SPEC.md,
+> (github.com/salbatro-p/BLISS-DIMENSIONS (formerly Maths-universes)) was empty and contained no SPEC.md,
 > so this specification was written from the owner's directive before building.
 
 ## Mission
@@ -73,7 +75,7 @@ FTC), `integral-derivative-mvt` (Leibniz rule, MVT, special functions),
 - Portrait-first, thumb-zone custom math keypad (`inputmode="none"`),
   horizontal scroll for long equations, hardware back-button routing.
 - Offline-first: no INTERNET permission needed; progress in local storage.
-- Capacitor Android shell, package `com.albatros.mathuniverses`.
+- Capacitor Android shell. Java namespace `com.albatros.blissdimensions`; legacy applicationId `com.albatros.mathuniverses` is deliberately retained so Android installs over the old app and preserves its save data.
 
 ## NON-GOALS
 - No accounts, no cloud sync, no leaderboards, no ads, no analytics.
@@ -193,7 +195,7 @@ only; test hooks compiled out of production. Assets: 229 total
 M12 device proof still pending owner playtest.
 
 ## v2.4.0 — living enemies, movement suite, 77 lessons (2026-12-23)
-See docs/PLAN_v24.md and docs/REVIEW_v24.md. APK MathUniverses240.apk, versionCode 8.
+See docs/PLAN_v24.md and docs/REVIEW_v24.md. historical APK MathUniverses240.apk, versionCode 8.
 
 ## v2.5.0 — forgetting field, brains, companions, rings (2026-12-23)
 See docs/RESEARCH_v25_oss.md, docs/TAKE_LIST_v25.md,
