@@ -1,5 +1,7 @@
 # FINAL REPORT — Math Universes (CalcForge)
 
+> **Historical record.** Written when the project was formerly **Math Universes**. Current identity: **BLISS DIMENSIONS**; repository: `salbatro-p/BLISS-DIMENSIONS`. Original wording below is preserved as history.
+
 Date: 2026-12-22. Phases 0–6 executed in one autonomous run.
 
 ## Honest preliminaries
@@ -68,10 +70,10 @@ touch feel on the Galaxy M12, hardware back button on device, airplane-mode
 play on device, long-session performance. **His phone is the real test.**
 
 ## How to grab & install the APK (3 steps)
-1. Push this project to `github.com/salbatro-p/Maths-universes` (main branch).
-2. Open the repo's **Actions** tab → latest *Build Math Universes APK* run →
-   download the `Math-Universes-debug-apk` artifact.
-3. Copy `Math-Universes-debug.apk` to the phone and install it
+1. Push this project to `github.com/salbatro-p/BLISS-DIMENSIONS` (main branch).
+2. Open the repo's **Actions** tab → latest *Build BLISS DIMENSIONS APK* run →
+   download the `BlissDimensions-debug-apk` artifact.
+3. Copy `BlissDimensions.apk` to the phone and install it
    (allow "install unknown apps" for the file manager if asked).
 
 ## v1.1.0 — 20-item improvement plan (2026-12-22)
