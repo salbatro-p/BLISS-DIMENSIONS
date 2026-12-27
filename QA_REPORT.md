@@ -1,5 +1,7 @@
 # QA Report — Phase 5 Self-Critique (strict professor + pro mobile gamer)
 
+> **Historical record.** Written when the project was formerly **Math Universes**. Current identity: **BLISS DIMENSIONS**; repository: `salbatro-p/BLISS-DIMENSIONS`. Original wording below is preserved as history.
+
 Date: 2026-12-22. Reviewer mindset: applied-math professor + mobile gamer.
 
 ## 1. Security / code audit
