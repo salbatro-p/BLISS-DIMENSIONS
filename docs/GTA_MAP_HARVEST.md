@@ -1,5 +1,7 @@
 # GTA map harvest — from `salbatro-p/All-Micro-Details-World`
 
+> **Historical record.** Written when the project was formerly **Math Universes**. Current identity: **BLISS DIMENSIONS**; repository: `salbatro-p/BLISS-DIMENSIONS`. Original wording below is preserved as history.
+
 Deep search 2026-12-22 (GitHub connector, `search_code` / `get_file_contents` /
 `list_commits`, default branch @ `67485779`). Verdict: **FOUND — twice.**
 The repo contains a complete side-of-screen circular minimap that expands to a
