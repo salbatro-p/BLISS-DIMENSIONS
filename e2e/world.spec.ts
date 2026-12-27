@@ -461,13 +461,23 @@ test('GTA map: radar, full map, waypoint + fast travel smoke', async ({ page }) 
   const errors: string[] = [];
   await openWorld(page, errors);
   await expect(page.getByTestId('world-radar')).toBeVisible();
+  await page.screenshot({ path: 'qa-screenshots/map-minimap-360x800.png' });
   // Exact interaction: tap the side circular minimap itself.
   await page.getByTestId('world-open-map').click();
   await expect(page.getByTestId('world-fullmap')).toBeVisible({
     timeout: 15_000,
   });
   await expect(page.getByTestId('world-fullmap-legend')).toBeVisible();
+  await expect(page.getByTestId('map-zoom-level')).toHaveText('1.0×');
+  await page.screenshot({ path: 'qa-screenshots/map-terrain-full-360x800.png' });
   await page.getByTestId('fullmap-zoom-in').click();
+  await page.getByTestId('fullmap-zoom-in').click();
+  await expect(page.getByTestId('map-zoom-level')).toHaveText('2.7×');
+  await page.getByTestId('fullmap-zoom-slider').fill('100');
+  await expect(page.getByTestId('map-zoom-level')).toHaveText('8.0×');
+  await page.screenshot({ path: 'qa-screenshots/map-terrain-zoom8-360x800.png' });
+  await page.getByTestId('fullmap-zoom-slider').fill('0');
+  await expect(page.getByTestId('map-zoom-level')).toHaveText('1.0×');
   // Tap canvas centre-south sets a waypoint.
   const box = await page.getByTestId('world-fullmap-canvas').boundingBox();
   if (box) {
