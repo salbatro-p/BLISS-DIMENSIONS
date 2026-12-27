@@ -70,6 +70,9 @@ import {
   productionStrike, softLockGuard, type EnemyKind,
 } from '../lib/summonCombat';
 import { understandingState } from '../lib/understanding';
+import {
+  TOAST_PRIORITY, enqueueToast, type ToastItem,
+} from '../lib/toastQueue';
 import { isMastered, masteryFraction } from '../lib/chain';
 import {
   BUILD_CATEGORY, BUILD_CATEGORY_TEXT, captureReadout,
@@ -245,7 +248,7 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
   const [prox, setProx] = useState<Proximity>({
     districtId: null, poiId: null, poiKind: null,
   });
-  const [toastQueue, setToastQueue] = useState<string[]>([]);
+  const [toastQueue, setToastQueue] = useState<ToastItem[]>([]);
   // v3.1 side notice drawer: writing never covers the hero.
   const [noticeOpen, setNoticeOpen] = useState(false);
   const [noticeSeen, setNoticeSeen] = useState('');
@@ -312,8 +315,11 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
   const sites = useMemo(() => encounterSites(), []);
   const layout = useMemo(() => buildLayout(), []);
 
-  const showToast = useCallback((msg: string) => {
-    setToastQueue((q) => (q.includes(msg) ? q : [...q.slice(-2), msg]));
+  const showToast = useCallback((
+    msg: string,
+    priority: number = TOAST_PRIORITY.normal,
+  ) => {
+    setToastQueue((q) => enqueueToast(q, msg, priority));
   }, []);
   useEffect(() => {
     if (toastQueue.length === 0 || !noticeOpen) return;
@@ -452,7 +458,8 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
       } else if (ev.type === 'quest-complete') {
         showToast(`📜 ${t(lang, 'worldQuestDone')}`);
       } else if (ev.type === 'chapter') {
-        showToast(`📖 ${t(lang, 'worldChapterNew')}`);
+        showToast(`📖 ${t(lang, 'worldChapterNew')}`,
+          TOAST_PRIORITY.story);
       }
     }
   }, [lastWorldEvents, lang, tr, showToast]);
@@ -810,10 +817,13 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
           setSeaDeniedAt(Date.now());
           const l = langRef.current;
           const p = powerRef.current;
+          // Urgent: a queued story/normal toast must never hide
+          // the denial or its required 28/31 (CI failure).
           showToast(gateRef.current.reason === 'no-ship'
             ? t(l, 'seaDeniedShip')
             : `${t(l, 'seaDeniedPower')} (${p.masteredCount}/${
-              p.seaMasteredRequired} · ⚡${p.xp}/${p.seaXpRequired})`);
+              p.seaMasteredRequired} · ⚡${p.xp}/${p.seaXpRequired})`,
+          TOAST_PRIORITY.urgent);
           if (testModeRef.current === 'sea') {
             engineRef.current?.setMoveInput(0, 0);
           }
@@ -2107,7 +2117,7 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
   // until the player opens it; closing after reading stops flash.
   const noticeKey = [
     tutorialActive ? `tut:${tutorial.step}` : '',
-    toastQueue[0] ?? '',
+    toastQueue[0]?.msg ?? '',
     challenge ? `ch:${challenge.kind}:${challenge.phase}` : '',
     captureTarget ? `cap:${captureTarget.species.id}` : '',
     bark ?? '', helpLabel ?? '',
@@ -2307,8 +2317,8 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
     if (weeklyToastShown.current) return;
     weeklyToastShown.current = true;
     const timer = window.setTimeout(() => {
-      setToastQueue((q) => (q.length > 0 ? q : [...q,
-        `🎪 ${t(lang, 'worldEvent')}: ${tr ? event.nameTr : event.nameAr}`]));
+      setToastQueue((q) => (q.length > 0 ? q : enqueueToast(q,
+        `🎪 ${t(lang, 'worldEvent')}: ${tr ? event.nameTr : event.nameAr}`)));
     }, 1600);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -2583,7 +2593,7 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
             toast > objective. Never a stack (old same-slot bug). */}
         {centre === 'toast' && toastQueue[0] && (
           <div className="world-toast" data-testid="world-toast">
-            {toastQueue[0]}
+            {toastQueue[0].msg}
           </div>
         )}
         {centre === 'objective' && (
