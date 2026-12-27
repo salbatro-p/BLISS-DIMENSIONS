@@ -1,5 +1,5 @@
 /**
- * Math Universes v2.0 — survival-world systems logic (pure TS, no
+ * BLISS DIMENSIONS (formerly Math Universes v2.0) — survival-world systems logic (pure TS, no
  * Three.js / React; the 3D engine renders this state, never owns it).
  *
  * Design contract (user spec 2026-12-22, research
