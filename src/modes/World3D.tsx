@@ -2350,8 +2350,13 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
       {!heroReady && (
         <div className="world-loading-screen" data-testid="world-loading"
           role="status" aria-label={t(lang, 'loadingWorld')}>
-          <span className="title-sigma" aria-hidden="true">∑</span>
-          <h2>{t(lang, 'appName')}</h2>
+          <img
+            src={`${import.meta.env.BASE_URL}brand/icon.jpg`}
+            alt=""
+            className="brand-emblem loading-emblem"
+            data-testid="loading-emblem"
+          />
+          <h2 dir="ltr">{t(lang, 'appName')}</h2>
           <div className="world-loading-bar" dir="ltr">
             <div style={{ width: `${Math.round(loadPct * 100)}%` }} />
           </div>
@@ -2374,6 +2379,13 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
           <ArrowLeft size={20} />
         </button>
         <div className="world-vitals" data-testid="world-power">
+          <img
+            src={`${import.meta.env.BASE_URL}brand/icon.jpg`}
+            alt=""
+            className="world-portrait"
+            data-testid="world-portrait"
+            aria-hidden="true"
+          />
           <span className="world-level-badge">
             <small>{tr ? 'SEVİYE' : 'المستوى'}</small>
             <strong>{power.level}</strong>
@@ -2384,6 +2396,22 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
             </span>
             <span className="world-xp-bar">
               <div style={{ width: `${Math.round(power.fraction * 100)}%` }} />
+            </span>
+            <span className="world-hero-bars" data-testid="world-hero-bars">
+              <span className="hud-bar hud-hp" data-testid="world-hero-hp"
+                role="meter" aria-valuenow={Math.round(hpFrac * 100)}
+                aria-label={tr ? 'Can' : 'الصحة'}>
+                <span style={{ width: `${Math.round(hpFrac * 100)}%` }}
+                  className={hpFrac <= 0.3 ? 'low' : ''} />
+              </span>
+              <span className="hud-bar hud-stamina"
+                data-testid="world-hero-stamina" role="meter"
+                aria-valuenow={Math.round(heroStaminaFrac * 100)}
+                aria-label={tr ? 'Dayanıklılık' : 'التحمل'}>
+                <span style={{
+                  width: `${Math.round(heroStaminaFrac * 100)}%`,
+                }} className={heroStaminaFrac <= 0.2 ? 'low' : ''} />
+              </span>
             </span>
             <span className="world-sea-line" data-testid="world-sea-progress">
               🌊 {power.masteredCount}/{power.seaMasteredRequired}
@@ -2737,22 +2765,6 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
               ⚡{partner.charge}
             </span>
           </div>
-          <span className="world-hero-bars" data-testid="world-hero-bars">
-            <span className="hud-bar hud-hp" data-testid="world-hero-hp"
-              role="meter" aria-valuenow={Math.round(hpFrac * 100)}
-              aria-label={tr ? 'Can' : 'الصحة'}>
-              <span style={{ width: `${Math.round(hpFrac * 100)}%` }}
-                className={hpFrac <= 0.3 ? 'low' : ''} />
-            </span>
-            <span className="hud-bar hud-stamina"
-              data-testid="world-hero-stamina" role="meter"
-              aria-valuenow={Math.round(heroStaminaFrac * 100)}
-              aria-label={tr ? 'Dayanıklılık' : 'التحمل'}>
-              <span style={{
-                width: `${Math.round(heroStaminaFrac * 100)}%`,
-              }} className={heroStaminaFrac <= 0.2 ? 'low' : ''} />
-            </span>
-          </span>
         </div>
         {captureDrama && (
           <div className="capture-drama" data-testid="capture-drama"
