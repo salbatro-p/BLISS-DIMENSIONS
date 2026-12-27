@@ -111,6 +111,14 @@ async function openWorld(
   }, undefined, { timeout: 60_000 });
 }
 
+async function openNotice(page: import('@playwright/test').Page) {
+  const drawer = page.getByTestId('notice-drawer');
+  if (!(await drawer.evaluate((el) => el.classList.contains('open')))) {
+    await page.getByTestId('notice-tab').click();
+  }
+  await expect(drawer).toHaveClass(/open/);
+}
+
 test('world fresh: GLB hero+creatures visible, HUD live, hero moves', async ({ page }) => {
   const errors: string[] = [];
   await openWorld(page, errors);
@@ -500,6 +508,7 @@ test('Arabic RTL: text mirrors, controls stay on physical sides', async ({ page 
   expect(joyBox).not.toBeNull();
   expect((joyBox?.x ?? 999)).toBeLessThan(60);
   await expect(page.locator('.world-hud-layer')).not.toHaveClass(/hud-hidden/);
+  await openNotice(page);
   await expect(page.getByTestId('world-objective-line')).toBeVisible();
   await page.waitForTimeout(1500);
   await page.screenshot({ path: 'qa-screenshots/world-hud-ar-360x800.png' });
@@ -536,8 +545,25 @@ test('tutorial: fresh player guided, skippable, objective line live', async ({ p
   const errors: string[] = [];
   await openWorld(page, errors);
   const card = page.getByTestId('tutorial-card');
+  // v3.1: writing waits in the side drawer; tab flashes, centre clear.
+  await expect(page.getByTestId('notice-tab'))
+    .toHaveAttribute('data-unread', '1', { timeout: 15_000 });
+  await expect(card).toBeHidden();
+  await page.screenshot({ path: 'qa-screenshots/hud-notice-closed-360x800.png' });
+  await openNotice(page);
+  const drawerBox = await page.getByTestId('notice-drawer').boundingBox();
+  expect(drawerBox).not.toBeNull();
+  expect(drawerBox!.x).toBeGreaterThan(60); // side, never centre-cover
+  expect(drawerBox!.width).toBeLessThanOrEqual(318);
   await expect(card).toBeVisible({ timeout: 15_000 });
+  await page.screenshot({ path: 'qa-screenshots/hud-notice-open-360x800.png' });
+  await page.setViewportSize({ width: 800, height: 360 });
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: 'qa-screenshots/hud-notice-open-800x360.png' });
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.waitForTimeout(600);
   await expect(card).toHaveAttribute('data-step', 'move');
+  await openNotice(page);
   await expect(page.getByTestId('world-objective-line')).toBeVisible();
   // Visible encounter-site markers exist in world (rings+pillars+icons).
   await page.waitForFunction(() => {
@@ -569,6 +595,7 @@ test('tutorial: fresh player guided, skippable, objective line live', async ({ p
   // Skippable, persisted: card gone, objective becomes next site.
   await page.getByTestId('tutorial-skip').click();
   await expect(card).toHaveCount(0);
+  await openNotice(page);
   await expect(page.getByTestId('world-objective-line')).toBeVisible();
   expect(errors).toEqual([]);
 });
@@ -586,9 +613,11 @@ test('challenge telegraph: figure visible before overlay, then chase', async ({ 
       .__muStartChallenge?.();
   });
   const banner = page.getByTestId('challenge-banner');
+  await openNotice(page);
   await expect(banner).toBeVisible({ timeout: 15_000 });
   await expect(banner).toHaveAttribute('data-kind', 'bandit-chase');
-  await expect(banner).toHaveAttribute('data-phase', 'telegraph');
+  // Telegraph may elapse while the drawer opens headless.
+  await expect(banner).toHaveAttribute('data-phase', /telegraph|active/);
   // No overlay during the telegraph: the event is seen in-world.
   await expect(page.getByTestId('encounter')).toHaveCount(0);
   await page.screenshot({ path: 'qa-screenshots/challenge-telegraph-360x800.png' });
