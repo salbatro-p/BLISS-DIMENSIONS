@@ -2306,3 +2306,172 @@ button { min-height: 44px; }
     max-height: calc(100dvh - 258px);
   }
 }
+
+/* ===== v3.1 HUD — identity image grammar (user screenshot fix) =====
+   Corners only: portrait+bars top-left, currency+minimap top-right,
+   quest tab on the right edge, skill bar bottom-centre, joystick
+   bottom-left, action cluster bottom-right. ALL writing lives in
+   the side drawer; the centre of the screen stays clear. */
+.notice-tab {
+  position: absolute; right: 0; top: calc(186px + var(--safe-top));
+  z-index: 9; display: flex; flex-direction: column; align-items: center;
+  gap: 2px; width: 34px; padding: 10px 2px; cursor: pointer;
+  background: linear-gradient(180deg, rgba(13,36,80,.94), rgba(7,22,51,.94));
+  border: 1.5px solid var(--gold); border-right: 0;
+  border-radius: 14px 0 0 14px; color: var(--gold-2);
+  box-shadow: -4px 6px 18px rgba(0,0,0,.5);
+}
+.notice-tab-icon { font-size: 15px; line-height: 1; color: var(--gold); }
+.notice-tab-label {
+  writing-mode: vertical-rl; font-size: 10px; font-weight: 900;
+  letter-spacing: .14em; line-height: 1;
+}
+.notice-badge {
+  position: absolute; top: -7px; left: -7px; width: 19px; height: 19px;
+  border-radius: 50%; display: flex; align-items: center;
+  justify-content: center; font-size: 12px; font-weight: 900;
+  background: radial-gradient(circle at 35% 30%, #ffe9a8, var(--gold));
+  color: #241a02; border: 1.5px solid #fff3cf;
+  box-shadow: 0 0 0 3px rgba(212,175,55,.35), 0 4px 10px rgba(0,0,0,.5);
+}
+.notice-tab.flashing { animation: notice-flash 1s ease-in-out infinite; }
+@keyframes notice-flash {
+  0%, 100% { box-shadow: -4px 6px 18px rgba(0,0,0,.5),
+    0 0 0 0 rgba(212,175,55,.0); }
+  50% { box-shadow: -4px 6px 18px rgba(0,0,0,.5),
+    0 0 22px 4px rgba(212,175,55,.75); }
+}
+.notice-tab.open { right: min(78vw, 318px); }
+.notice-drawer {
+  position: absolute; right: 0; top: calc(150px + var(--safe-top));
+  z-index: 8; width: min(78vw, 318px);
+  max-height: calc(100dvh - 330px - var(--safe-top) - var(--safe-bottom));
+  overflow-y: auto; overscroll-behavior: contain;
+  display: flex; flex-direction: column; gap: 8px;
+  padding: 10px 12px 12px;
+  background: linear-gradient(180deg, rgba(10,31,69,.93), rgba(7,22,51,.95));
+  border: 1.5px solid var(--hud-border); border-right: 0;
+  border-radius: 18px 0 0 18px;
+  box-shadow: -10px 12px 34px rgba(0,0,0,.55);
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  transform: translateX(105%); visibility: hidden;
+  transition: transform .28s ease, visibility 0s linear .28s;
+}
+.notice-drawer.open {
+  transform: translateX(0); visibility: visible;
+  transition: transform .28s ease;
+}
+.notice-drawer-head {
+  display: flex; align-items: center; justify-content: space-between;
+  color: var(--gold-2); font-size: 13px; letter-spacing: .08em;
+}
+.notice-close {
+  width: 28px; height: 28px; min-height: 28px; border-radius: 50%;
+  background: rgba(13,36,80,.9); color: #fff6da; cursor: pointer;
+  border: 1.5px solid var(--hud-border); font-size: 13px; line-height: 1;
+}
+/* Writing blocks: static flow inside the drawer, compact, no
+   newspaper columns, nothing positioned over the world. */
+.notice-drawer .world-toast,
+.notice-drawer .world-objective-line,
+.notice-drawer .challenge-banner,
+.notice-drawer .capture-readout,
+.notice-drawer .tutorial-card,
+.notice-drawer .companion-help-label,
+.notice-drawer .scout-report,
+.notice-drawer .ring-gate-btn {
+  position: static; transform: none; left: auto; right: auto;
+  top: auto; bottom: auto; width: auto; max-width: none;
+  max-height: none; overflow: visible; margin: 0;
+  animation: none; text-align: start;
+}
+.notice-drawer .world-objective-line {
+  border-inline-start: 3px solid var(--gold); border-radius: 10px;
+  padding: 8px 10px; font-size: 13px; line-height: 1.45;
+}
+.notice-drawer .tutorial-card { padding: 10px; border-radius: 14px; }
+.notice-drawer .tutorial-guide { font-size: 13.5px; line-height: 1.5; }
+.notice-drawer .benefit-cards { gap: 6px; }
+.notice-drawer .benefit-card { padding: 8px 10px; border-radius: 12px; }
+.notice-drawer .benefit-card p { font-size: 12.5px; line-height: 1.45; }
+.notice-drawer .tutorial-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.notice-drawer .challenge-banner,
+.notice-drawer .capture-readout { padding: 10px; border-radius: 14px; }
+.notice-drawer .ring-gate-btn { width: 100%; }
+/* Bark: one short line, side, above joystick — never centre. */
+.companion-bark {
+  left: 12px; right: auto; transform: none; max-width: 62vw;
+  bottom: calc(300px + var(--safe-bottom)) !important;
+  font-size: 12px; padding: 6px 10px; border-radius: 12px;
+}
+/* Vitals like the identity: round portrait, angled HP/stamina. */
+.world-vitals { border-radius: 18px; }
+.world-portrait { border-radius: 50%; width: 50px; height: 50px; }
+.world-level-badge { left: 42px; bottom: 0; }
+.world-hero-bars .hud-bar, .world-xp-bar {
+  clip-path: polygon(0 0, 100% 0, calc(100% - 7px) 100%, 0 100%);
+  border-radius: 3px;
+}
+.hud-hp > span { background: linear-gradient(90deg, #16a34a, #4ade80); }
+.hud-stamina > span { background: linear-gradient(90deg, #0284c7, #38bdf8); }
+/* Currency pills: coin gold + stone, right column under minimap. */
+.hud-currency { top: calc(116px + var(--safe-top)); right: 8px; }
+.hud-currency span { border-radius: 999px; font-size: 12px; }
+/* Compass: slim, under vitals, left column. */
+.world-compass-strip {
+  left: 58px; top: calc(104px + var(--safe-top)); width: 168px;
+}
+/* Skill bar bottom-centre like the identity, compact capsules. */
+.hud-party {
+  left: 50%; transform: translateX(-50%);
+  bottom: calc(152px + var(--safe-bottom));
+  padding: 6px; border-radius: 18px;
+}
+.capsule-btn, .capsule-empty { min-width: 52px; min-height: 50px; }
+.capsule-btn small, .capsule-empty small { font-size: 10.5px; }
+.hud-equipped { right: 10px; bottom: calc(196px + var(--safe-bottom)); }
+.partner-skill-btn.equipped-slot { width: 64px; min-height: 64px; }
+.partner-skill-caption { font-size: 10px; max-width: 60px; }
+/* Action cluster: gold-ring navy circles, attack red-gold. */
+.world-jump-btn, .world-menu-btn {
+  border-radius: 50%; border: 2px solid var(--hud-border);
+  background: radial-gradient(circle at 35% 30%,
+    rgba(24,58,115,.92), rgba(7,22,51,.94));
+  box-shadow: 0 6px 18px rgba(0,0,0,.5);
+}
+.world-attack-btn {
+  border-color: rgba(255,93,115,.9) !important;
+  box-shadow: 0 0 0 2px rgba(212,175,55,.35), 0 6px 18px rgba(0,0,0,.5);
+}
+.world-context-btn {
+  border-color: var(--gold) !important;
+  box-shadow: 0 0 16px rgba(212,175,55,.45), 0 6px 18px rgba(0,0,0,.5);
+}
+.world-joystick { width: 96px; height: 96px; bottom: calc(16px + var(--safe-bottom)); }
+.world-chip { border-radius: 999px; }
+@media (orientation: landscape) and (min-width: 640px) {
+  .hud-currency {
+    top: calc(12px + var(--safe-top)); right: auto; left: 50%;
+    transform: translateX(-50%);
+  }
+  .world-compass-strip { left: 58px; top: calc(92px + var(--safe-top)); }
+  .notice-tab { top: calc(150px + var(--safe-top)); }
+  .notice-drawer {
+    top: calc(118px + var(--safe-top)); width: min(38vw, 340px);
+    max-height: calc(100dvh - 210px - var(--safe-top) - var(--safe-bottom));
+  }
+  .notice-tab.open { right: min(38vw, 340px); }
+  .hud-party { bottom: calc(12px + var(--safe-bottom)); }
+  .hud-equipped { bottom: calc(12px + var(--safe-bottom)); right: 158px; }
+  .companion-bark { bottom: calc(120px + var(--safe-bottom)) !important; }
+}
+@media (orientation: landscape) and (max-height: 480px) {
+  .notice-drawer { max-height: calc(100dvh - 190px); }
+  .hud-party { bottom: calc(8px + var(--safe-bottom)); }
+  .capsule-btn, .capsule-empty { min-width: 48px; min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .notice-tab.flashing { animation: none;
+    box-shadow: 0 0 18px 3px rgba(212,175,55,.8); }
+  .notice-drawer { transition: none; }
+}
