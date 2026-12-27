@@ -8,13 +8,15 @@ def androidxJunitVersion = rootProject.ext.androidxJunitVersion
 def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
 
 android {
-    namespace = "com.albatros.mathuniverses"
+    namespace = "com.albatros.blissdimensions"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
+        // Legacy applicationId retained deliberately: changing it would make Android
+        // treat BLISS DIMENSIONS as a different app and orphan the old save data.
         applicationId "com.albatros.mathuniverses"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 10
-        versionName "2.6.0"
+        versionCode 12
+        versionName "3.0.1"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
