@@ -19,7 +19,7 @@ describe('Rapier character controller (v2.2)', () => {
     expect(slide.x).toBeGreaterThan(0.3);
     // Identity when caller disables collision (fallback path).
     const free = physics.move({ x: 0, y: 0, z: 2 }, 0, -1.6, false);
-    expect(free).toEqual({ x: 0, y: 0, z: -1.6, hit: false });
+    expect(free).toEqual({ x: 0, y: 0, z: -1.6, hit: false, grounded: false });
     physics.dispose();
   }, 30_000);
 });
