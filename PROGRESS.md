@@ -201,3 +201,13 @@ playtest pending — nothing final until owner says it grips him.
   floating-island/crystal backdrop from existing CC0 decor. No new assets.
 - Doctrine unchanged: production memorization, summons primary, side drawer,
   GTA map 8x zoom, rings/sea gate. Galaxy M12 verdict pending.
+
+## v3.4.0 — summon tray + painterly ring map (2026-12-29)
+Owner correction: summon cards no longer protrude or repeat the
+generic summon label. Integrated bottom skill tray titled
+"رفقاء الاستدعاء" / "Çağrı Yoldaşları", each companion named.
+Map terrain repainted as bright shining organic land (no hex or
+square tiles), concentric lesson rings from Main restored as the
+organising structure, 8x zoom preserved. Research principle:
+painterly palette + contour/relief + landmarks + readable labels
+only at useful zoom (Zelda/Genshin map grammar, own art).
