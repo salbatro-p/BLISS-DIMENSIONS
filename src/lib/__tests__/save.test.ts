@@ -135,6 +135,22 @@ describe('settings / player / new game in store', () => {
     expect(s.settings.soundOn).toBe(false);
     expect(s.screen).toBe('title');
   });
+
+  it('dev stages bypass marks steps done as if completed', () => {
+    useGame.getState().newGame();
+    useGame.getState().devCompleteToRing(3);
+    let s = useGame.getState();
+    expect(s.world.ringsPassed).toBe(3);
+    expect(s.world.tutorial.status).toBe('done');
+    expect(s.world.partner.charge).toBeGreaterThanOrEqual(9);
+    expect(s.world.economy.owned).toContain('raft');
+    useGame.getState().devCompleteToRing(999, true);
+    s = useGame.getState();
+    expect(s.world.continent.blackStones).toBe(8);
+    expect(s.world.continent.gateOpen).toBe(true);
+    expect(s.world.continent.visitedRegions).toHaveLength(15);
+    useGame.getState().resetSave();
+  });
 });
 
 
