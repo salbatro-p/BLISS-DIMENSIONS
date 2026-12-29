@@ -709,14 +709,32 @@ test('v2.6 UI grammar: tab shell, bag, box, build, pause, HUD clusters', async (
   expect(errors).toEqual([]);
 });
 
-test('v3.5 landscape: summon tray flush bottom like reference', async ({ page }) => {
+test('v3.6 landscape: collapsible summon tray + large map', async ({ page }) => {
   const errors: string[] = [];
   await page.setViewportSize({ width: 800, height: 360 });
   await page.addInitScript((save) => {
     localStorage.setItem('bliss-dimensions-save', save);
   }, seededSave());
   await openWorld(page, errors);
+  // v3.6: entry cover fades once landscape is stable (no flash).
+  await expect(page.getByTestId('world-entry-cover')).toHaveCount(0,
+    { timeout: 5000 });
+  // v3.6 owner suggestion: only the title shows at the bottom first.
   await expect(page.getByTestId('summon-tray-title')).toBeVisible();
+  await expect(page.getByTestId('hud-party'))
+    .toHaveAttribute('data-open', '0');
+  const collapsed = await page.getByTestId('hud-party').boundingBox();
+  expect(collapsed!.y).toBeGreaterThan(360 - 60);
+  await page.screenshot({
+    path: 'qa-screenshots/hud-v36-collapsed-800x360.png' });
+  // Tap the title: companions rise smoothly into the tray.
+  await page.getByTestId('summon-tray-title').click();
+  await expect(page.getByTestId('hud-party'))
+    .toHaveAttribute('data-open', '1');
+  await expect.poll(async () => {
+    const b = await page.getByTestId('hud-party').boundingBox();
+    return b ? Math.abs((b.y + b.height) - 360) : 999;
+  }, { timeout: 25000 }).toBeLessThanOrEqual(1);
   const tray = await page.getByTestId('hud-party').boundingBox();
   expect(tray).not.toBeNull();
   // Flush with the bottom edge, centred — not floating above buttons.
@@ -733,7 +751,18 @@ test('v3.5 landscape: summon tray flush bottom like reference', async ({ page })
   const jump = await page.getByTestId('world-jump').boundingBox();
   expect(joy!.x + joy!.width).toBeLessThanOrEqual(tray!.x + 4);
   expect(jump!.x).toBeGreaterThanOrEqual(tray!.x + tray!.width - 4);
-  await page.screenshot({ path: 'qa-screenshots/hud-v35-landscape-800x360.png' });
+  await page.screenshot({ path: 'qa-screenshots/hud-v36-landscape-800x360.png' });
+  // v3.6: landscape full map is LARGE (fills the height), side rail.
+  await page.getByTestId('world-open-map').click();
+  await expect(page.getByTestId('world-fullmap')).toBeVisible();
+  const mapBox = await page.getByTestId('world-fullmap-canvas')
+    .boundingBox();
+  expect(mapBox!.height).toBeGreaterThanOrEqual(330);
+  expect(mapBox!.width).toBeGreaterThanOrEqual(330);
+  await page.screenshot({
+    path: 'qa-screenshots/map-v36-landscape-800x360.png' });
+  await page.getByTestId('world-fullmap-close').click();
+  await expect(page.getByTestId('world-fullmap')).toHaveCount(0);
   // Temporary developer stages: bypass a ring as if done, no exam.
   await page.getByTestId('dev-stages-btn').click();
   await expect(page.getByTestId('dev-stages-panel')).toBeVisible();
