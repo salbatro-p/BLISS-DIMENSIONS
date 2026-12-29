@@ -209,6 +209,37 @@ describe('living agents (behaviour tree)', () => {
     sys.dispose();
   });
 
+  it('summoned starter companion kills a minion unaided (v3.7)', () => {
+    const { sys } = makeSystem();
+    const a = sys.spawnAt('minion', 0, 15);
+    if (a) a.meter = 1;
+    const profile = { job: 'gather' as const, stage: 1, bond: 0 };
+    let killed = false; let hits = 0;
+    for (let i = 0; i < 8 && !killed; i++) {
+      const hit = sys.companionAutoTick(1.6, profile, 0, 9, 2, 9);
+      if (hit) { hits++; killed = hit.killed;
+        expect(hit.damage).toBeGreaterThanOrEqual(9); }
+    }
+    expect(killed).toBe(true);
+    expect(hits).toBeLessThanOrEqual(3);
+    sys.dispose();
+  });
+
+  it('companion breaks shield then finishes shielded enemy', () => {
+    const { sys } = makeSystem();
+    const a = sys.spawnAt('thief', 0, 15);
+    if (a) a.meter = 1;
+    const profile = { job: 'gather' as const, stage: 1, bond: 0 };
+    let broke = false; let killed = false;
+    for (let i = 0; i < 8 && !killed; i++) {
+      const hit = sys.companionAutoTick(1.6, profile, 0, 9, 2, 9);
+      if (hit) { broke = broke || hit.shieldBroke; killed = hit.killed; }
+    }
+    expect(broke).toBe(true);
+    expect(killed).toBe(true);
+    sys.dispose();
+  });
+
   it('caps active agents and horror stalks at night', () => {
     const { sys, events } = makeSystem();
     for (let i = 0; i < 16; i++) sys.spawnAt('minion', i * 3, 60);
