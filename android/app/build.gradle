@@ -15,8 +15,8 @@ android {
         // treat BLISS DIMENSIONS as a different app and orphan the old save data.
         applicationId "com.albatros.mathuniverses"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 14
-        versionName "3.2.0"
+        versionCode 15
+        versionName "3.3.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
