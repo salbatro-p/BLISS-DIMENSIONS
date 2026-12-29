@@ -169,6 +169,7 @@ test('world fresh: GLB hero+creatures visible, HUD live, hero moves', async ({ p
 
   const drawCalls = Number(await canvas.getAttribute('data-draw-calls') ?? '999');
   const glb = Number(await canvas.getAttribute('data-glb-models') ?? '0');
+  console.log(`drawCalls=${drawCalls} glb=${glb} visible=${await canvas.getAttribute('data-visible-meshes')} tris=${await canvas.getAttribute('data-triangles')} approx=${await canvas.getAttribute('data-render-approx')}`);
   expect(drawCalls).toBeGreaterThan(10);
   expect(drawCalls).toBeLessThanOrEqual(150);
   expect(glb).toBeGreaterThanOrEqual(15);
