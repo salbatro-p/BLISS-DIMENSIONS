@@ -189,3 +189,15 @@ playtest pending — nothing final until owner says it grips him.
 - Toast priority queue: sea-gate denial (required 28/31) jumps
   ahead of queued story/normal notices without discarding them;
   fixes the CI sea-gate E2E failure.
+
+## v3.3.0 — UI/UX + art overhaul (2026-12-29)
+- One enamel/gold material system: clipped ceremonial panels, diamond studs,
+  angled buttons, circular gold-ring action arc (primary largest), hotbar
+  tray with EXP crown, portrait medallion + BLISS GRADUATE nameplate.
+- Compass: cardinal letters only (two-letter labels overlapped/clipped).
+- World grade: saturated daylight palette, exposure/hemi raised; hero tint
+  corrected to brand (hood teal-blue, mask deep teal, low emissive).
+- Campus vista flanked by existing CC0 medieval houses + red/blue flags;
+  floating-island/crystal backdrop from existing CC0 decor. No new assets.
+- Doctrine unchanged: production memorization, summons primary, side drawer,
+  GTA map 8x zoom, rings/sea gate. Galaxy M12 verdict pending.
