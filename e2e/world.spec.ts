@@ -48,6 +48,12 @@ function seededSave(): string {
         stolenInsight: 0, stolenTokens: 0, stolenMaterials: {},
         completed: {}, lastAt: {},
       },
+      partner: {
+        activeId: 'wild-mushnub', charge: 3, bond: 40,
+        team: ['wild-blob', 'wild-mushnub'],
+        summonedId: null, introduced: ['wild-blob', 'wild-mushnub'],
+        faintedId: null,
+      },
       economy: {
         tokens: 500, owned: [], mountId: null, hat: false,
         capeColor: null,
@@ -700,5 +706,44 @@ test('v2.6 UI grammar: tab shell, bag, box, build, pause, HUD clusters', async (
   await page.getByTestId('map-jump-hero').click();
   await page.screenshot({ path: 'qa-screenshots/v26-map-tr-360x800.png' });
   await page.getByTestId('world-fullmap-close').click();
+  expect(errors).toEqual([]);
+});
+
+test('v3.5 landscape: summon tray flush bottom like reference', async ({ page }) => {
+  const errors: string[] = [];
+  await page.setViewportSize({ width: 800, height: 360 });
+  await page.addInitScript((save) => {
+    localStorage.setItem('bliss-dimensions-save', save);
+  }, seededSave());
+  await openWorld(page, errors);
+  await expect(page.getByTestId('summon-tray-title')).toBeVisible();
+  const tray = await page.getByTestId('hud-party').boundingBox();
+  expect(tray).not.toBeNull();
+  // Flush with the bottom edge, centred — not floating above buttons.
+  expect(Math.abs((tray!.y + tray!.height) - 360)).toBeLessThanOrEqual(1);
+  expect(Math.abs((tray!.x + tray!.width / 2) - 400)).toBeLessThanOrEqual(2);
+  // Partner skill seated inside the tray frame, not an oval above it.
+  const skill = await page.getByTestId('hud-equipped').boundingBox();
+  expect(skill).not.toBeNull();
+  expect(skill!.x).toBeGreaterThanOrEqual(tray!.x);
+  expect(skill!.x + skill!.width).toBeLessThanOrEqual(tray!.x + tray!.width + 1);
+  expect(skill!.y).toBeGreaterThanOrEqual(tray!.y - 1);
+  // Thumbs: joystick bottom-left, actions bottom-right, tray between.
+  const joy = await page.getByTestId('world-joystick').boundingBox();
+  const jump = await page.getByTestId('world-jump').boundingBox();
+  expect(joy!.x + joy!.width).toBeLessThanOrEqual(tray!.x + 4);
+  expect(jump!.x).toBeGreaterThanOrEqual(tray!.x + tray!.width - 4);
+  await page.screenshot({ path: 'qa-screenshots/hud-v35-landscape-800x360.png' });
+  // Temporary developer stages: bypass a ring as if done, no exam.
+  await page.getByTestId('dev-stages-btn').click();
+  await expect(page.getByTestId('dev-stages-panel')).toBeVisible();
+  await page.screenshot({ path: 'qa-screenshots/dev-stages-800x360.png' });
+  await page.getByTestId('dev-stage-ring-3').click();
+  await expect(page.getByTestId('dev-stages-panel')).toHaveCount(0);
+  await page.setViewportSize({ width: 915, height: 412 });
+  await page.waitForTimeout(800);
+  const tray2 = await page.getByTestId('hud-party').boundingBox();
+  expect(Math.abs((tray2!.y + tray2!.height) - 412)).toBeLessThanOrEqual(1);
+  await page.screenshot({ path: 'qa-screenshots/hud-v35-landscape-915x412.png' });
   expect(errors).toEqual([]);
 });
