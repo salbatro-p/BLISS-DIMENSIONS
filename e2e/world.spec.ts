@@ -462,6 +462,12 @@ test('GTA map: radar, full map, waypoint + fast travel smoke', async ({ page }) 
   const errors: string[] = [];
   await openWorld(page, errors);
   await expect(page.getByTestId('world-radar')).toBeVisible();
+  // v3.4: integrated summon tray, named companions, no repeated
+  // generic summon label on the cards.
+  await expect(page.getByTestId('summon-tray-title')).toBeVisible();
+  const trayText = await page.getByTestId('hud-party').innerText();
+  expect(trayText).not.toContain('استدع\n');
+  await page.screenshot({ path: 'qa-screenshots/hud-v34-summon-map-360x800.png' });
   await page.screenshot({ path: 'qa-screenshots/map-minimap-360x800.png' });
   // Exact interaction: tap the side circular minimap itself.
   await page.getByTestId('world-open-map').click();
