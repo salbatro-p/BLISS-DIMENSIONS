@@ -2921,3 +2921,18 @@ button.summon-tray-title{cursor:pointer;font-family:inherit;min-height:30px}
 }
 .hud-equipped{visibility:visible}
 .hud-equipped.tray-collapsed{visibility:hidden;transition:opacity .25s ease,transform .52s cubic-bezier(.22,1,.36,1),visibility 0s linear .3s}
+
+.summon-acquire-note{margin:5px 8px 2px;text-align:center;font-size:10px;line-height:1.35;color:#ffe9a8;text-shadow:0 1px 3px #000}
+.summon-acquire-panel{border:1px solid rgba(255,209,102,.55);background:rgba(13,36,80,.72);border-radius:12px;padding:9px 11px;color:#fff3cf}
+
+.encounter-teach{max-height:62vh;overflow:auto;padding:4px 2px;text-align:start}
+.encounter-teach h3{margin:4px 0;color:#ffe9a8}
+.encounter-teach-why{font-size:15px;line-height:1.55}
+.encounter-worked{border:1.5px solid rgba(255,209,102,.6);border-radius:14px;padding:10px 14px;margin:10px 0;background:rgba(13,36,80,.55)}
+.encounter-worked ol{margin:6px 0;padding-inline-start:22px;line-height:1.5}
+.encounter-skip{position:sticky;bottom:0;width:100%;min-height:48px;font-size:16px}
+.encounter-quick{text-align:center;border:1.5px dashed rgba(46,230,168,.7);border-radius:14px;padding:12px;margin:10px 0}
+@media (orientation:landscape) and (max-height:500px){
+  .encounter-teach{max-height:46vh}
+  .encounter-head{padding-bottom:2px}
+}
