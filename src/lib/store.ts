@@ -33,6 +33,8 @@ import {
 import type { CheckKind } from './why';
 import { switchCost } from './summonCombat';
 import { RINGS, derivedPassedFloor } from './rings';
+import { LESSONS } from './lessons';
+import { RULES } from './rules';
 
 export type Screen = 'title' | 'home' | 'lessons' | 'storm' | 'boss' | 'grader' | 'nemesis' | 'ironman' | 'daily' | 'chain' | 'world';
 
@@ -483,6 +485,14 @@ interface GameState extends Omit<Persisted, 'version'> {
   markIntroduced: (id: string) => void;
   /** Pass current ring gate test: territory expands one ring. */
   passRing: () => void;
+  /**
+   * TEMPORARY developer bypass (owner order 2026-12-29, remove when
+   * development completes): mark every step up to the target ring
+   * as done — tutorial, lesson rules mastered, territory, partner,
+   * tokens/ship — exactly as if the player had done it, no exams.
+   * `all` also grants Final War stones + open Gate.
+   */
+  devCompleteToRing: (ringsTarget: number, all?: boolean) => void;
   /** v2.6 why-layer: record a why-card view (first-contact teach). */
   recordWhyView: (id: string) => void;
   /** Record an understanding check; correct also charges partner +1. */
@@ -1286,6 +1296,65 @@ export const useGame = create<GameState>()(
               (s.world.ringsPassed ?? 0) + 1),
           },
         })),
+      devCompleteToRing: (ringsTarget, all = false) =>
+        set((s) => {
+          const target = Math.max(s.world.ringsPassed ?? 0,
+            Math.min(RINGS.length, ringsTarget));
+          const lessonTo = all ? LESSONS.length
+            : (RINGS[target - 1]?.lessonTo ?? 0);
+          const ruleIds = all
+            ? RULES.map((r) => r.id)
+            : LESSONS.slice(0, lessonTo).flatMap((l) => l.ruleIds);
+          const rules = { ...s.chain.rules };
+          for (const id of ruleIds) {
+            rules[id] = {
+              scaffold: 3,
+              correctSessions: ['dev-1', 'dev-2', 'dev-3'],
+              dueAt: Date.now() + 30 * 86_400_000,
+              intervalDays: 30, casts: 9, correctCasts: 9, lapses: 0,
+              mechanics: ['dev-a', 'dev-b', 'dev-c'],
+              nearMiss: true, condition: true, bestMs: 1000,
+            };
+          }
+          const owned = [...new Set([...s.world.economy.owned,
+            'pony', 'raft', ...(all ? ['sailboat', 'galleon'] : [])])];
+          return {
+            chain: { ...s.chain, rules,
+              insight: Math.max(s.chain.insight, 999) },
+            world: {
+              ...s.world,
+              ringsPassed: target,
+              ringsMigrated: true,
+              tutorial: { ...s.world.tutorial, status: 'done' as const },
+              productionCount: Math.max(s.world.productionCount, 99),
+              partner: {
+                ...s.world.partner,
+                activeId: s.world.partner.activeId ?? 'wild-blob',
+                team: [...new Set([...(s.world.partner.team ?? []),
+                  'wild-blob', 'wild-mushnub'])].slice(0, 3),
+                introduced: [...new Set([...s.world.partner.introduced,
+                  'wild-blob', 'wild-mushnub'])],
+                charge: Math.max(s.world.partner.charge, 9),
+                bond: 100, faintedId: null,
+              },
+              economy: { ...s.world.economy, owned,
+                tokens: Math.max(s.world.economy.tokens, 9999) },
+              continent: {
+                ...s.world.continent,
+                visitedRegions: [...new Set([
+                  ...s.world.continent.visitedRegions,
+                  ...Array.from({ length: all ? 15
+                    : Math.min(15, Math.ceil(lessonTo / 6)) },
+                    (_, i) => i + 1)])],
+                ...(all ? { blackStones: 8, finalWarWon: true,
+                  gateOpen: true,
+                  visitedPlaces: [...new Set([
+                    ...s.world.continent.visitedPlaces,
+                    'island', 'continent', 'gate'])] } : {}),
+              },
+            },
+          };
+        }),
       recordChainRun: (wave, insight, relics) =>
         set((s) => ({
           chain: {
