@@ -248,7 +248,7 @@ export function CompassStrip(props: CompassProps): React.JSX.Element {
     <div className="world-compass-strip" data-testid="world-compass-strip">
       {cardinals.map((card) => {
         const r = rel(card.deg);
-        if (Math.abs(r) > 75) return null;
+        if (Math.abs(r) > 75 || card.deg % 90 !== 0) return null;
         return (
           <span key={card.deg} className="compass-cardinal"
             style={{ left: `${50 + (r / 75) * 48}%` }}>
@@ -260,7 +260,7 @@ export function CompassStrip(props: CompassProps): React.JSX.Element {
         && Math.abs(rel(props.objectiveBearing)) <= 75 && (
         <span className="compass-objective" data-testid="compass-objective"
           style={{ left: `${50 + (rel(props.objectiveBearing) / 75) * 48}%` }}>
-          ⚔️
+          ◆
         </span>
       )}
       <span className="compass-center">▼</span>

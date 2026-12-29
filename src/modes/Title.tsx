@@ -12,7 +12,7 @@ import { setMusicMode, sfx } from '../lib/sound';
 type Panel = 'settings' | 'howto' | 'credits' | 'newgame' | null;
 
 /**
- * Title / main menu — BLISS DIMENSIONS (v3.2.0): poster backdrop of
+ * Title / main menu — BLISS DIMENSIONS (v3.3.0): poster backdrop of
  * the hooded masked graduate at the campus portal, icon emblem, clean
  * navy/gold menu panel, Continue (only with a save, with progress
  * summary), New Game (confirms over an existing save), Settings, How
@@ -180,7 +180,7 @@ export function Title() {
           </button>
         </motion.nav>
 
-        <footer className="title-version" dir="ltr">v3.2.0</footer>
+        <footer className="title-version" dir="ltr">v3.3.0</footer>
       </div>
 
       {panel && (
@@ -225,7 +225,7 @@ export function Title() {
                   data-testid="credits-turnaround"
                 />
                 <p>{t(lang, 'worldCreditsNote')}</p>
-                <p dir="ltr">BLISS DIMENSIONS v3.2.0</p>
+                <p dir="ltr">BLISS DIMENSIONS v3.3.0</p>
               </div>
             )}
             {panel === 'newgame' && (

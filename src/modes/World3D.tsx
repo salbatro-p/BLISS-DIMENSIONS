@@ -2440,6 +2440,7 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
                 }} className={heroStaminaFrac <= 0.2 ? 'low' : ''} />
               </span>
             </span>
+            <span className="world-nameplate" dir="ltr">BLISS GRADUATE</span>
             <span className="world-sea-line" data-testid="world-sea-progress">
               🌊 {power.masteredCount}/{power.seaMasteredRequired}
               {gate.canCross ? ' ✅' : ''}
@@ -2767,6 +2768,10 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
             party capsule portraits (hotbar) + HP/stamina slim bars,
             above the joystick thumb zone. */}
         <div className="hud-party" data-testid="hud-party">
+          <div className="hud-exp" data-testid="hud-exp" dir="ltr">
+            <span>EXP {Math.round(power.fraction * 1000) / 10}%</span>
+            <i><b style={{ width: `${Math.round(power.fraction * 100)}%` }} /></i>
+          </div>
           <div className="capsule-bar" data-testid="capsule-bar"
             data-testid-hotbar="hud-hotbar">
             {normalizeTeam(partner.team && partner.team.length > 0
@@ -3021,18 +3026,14 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
               menu beside it. Pointer-down (not click) + touch-action
               none so it works while the joystick thumb is held. */}
           <div className="world-controls-cluster"
-            data-testid="world-controls"
-            style={{ display: 'flex', alignItems: 'flex-end', gap: 8 }}>
+            data-testid="world-controls">
             {!stats?.sailing && mode !== 'death' && (
-              <div style={{ display: 'grid', gap: 8,
-                gridTemplateColumns: '50px 60px',
-                alignItems: 'end', justifyItems: 'center' }}>
+              <div className="world-action-arc">
                 <button type="button" className="world-jump-btn world-crouch-btn"
                   data-testid="world-crouch"
                   aria-pressed={crouchOn ? 'true' : 'false'}
                   aria-label={tr ? 'Çömel' : 'انحنِ'}
-                  style={{ width: 50, height: 50, minHeight: 50,
-                    flexDirection: 'column', gap: 0, touchAction: 'none',
+                  style={{ touchAction: 'none',
                     visibility: mode === 'ground' || mode === 'crouch'
                       ? 'visible' : 'hidden',
                     ...(crouchOn ? { background: 'rgba(255,183,3,.8)',
@@ -3049,8 +3050,7 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
                 <button type="button" className="world-jump-btn world-dodge-btn"
                   data-testid="world-dodge"
                   aria-label={tr ? 'Kaçın' : 'تفادَ'}
-                  style={{ width: 54, height: 54, minHeight: 54,
-                    flexDirection: 'column', gap: 0, touchAction: 'none',
+                  style={{ touchAction: 'none',
                     // Engine dodge no-ops while swimming/climbing/riding.
                     visibility: mode === 'climb' || mode === 'ledge'
                       || mode === 'swim' || mode === 'dive'
@@ -3065,8 +3065,7 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
                 <button type="button" className="world-jump-btn world-attack-btn"
                   data-testid="world-attack"
                   aria-label={tr ? 'Saldır' : 'هاجم'}
-                  style={{ width: 56, height: 56, minHeight: 56,
-                    flexDirection: 'column', gap: 0, touchAction: 'none',
+                  style={{ touchAction: 'none',
                     visibility: mode === 'climb' || mode === 'ledge'
                       || mode === 'dive' ? 'hidden' : 'visible',
                     background: 'rgba(150,10,30,.55)',
@@ -3082,8 +3081,7 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
                   data-testid="world-jump" data-hero-mode={mode}
                   aria-label={tr
                     ? CONTEXT_LABEL[mode].tr : CONTEXT_LABEL[mode].ar}
-                  style={{ width: 62, height: 62, minHeight: 62,
-                    flexDirection: 'column', gap: 0, touchAction: 'none' }}
+                  style={{ touchAction: 'none' }}
                   title={mode === 'ground'
                     ? (tr ? 'Dokun: zıpla · Basılı tut: tırman'
                       : 'المس: اقفز · اضغط مطولًا: تسلّق')
