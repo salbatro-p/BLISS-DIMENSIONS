@@ -2799,7 +2799,6 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
               const name = guide
                 ? (tr ? guide.nameTr : guide.nameAr)
                 : sp ? (tr ? sp.stageNamesTr[0] : sp.stageNamesAr[0]) : id;
-              const job = world.creatures[id]?.job ?? sp?.job ?? guide?.job;
               const entry = album.find((a) => a.species.id === id);
               const state = slotState({
                 id, summonedId: partner.summonedId,
