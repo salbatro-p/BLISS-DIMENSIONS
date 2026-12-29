@@ -559,7 +559,8 @@ test('tutorial: fresh player guided, skippable, objective line live', async ({ p
   await expect(page.getByTestId('notice-tab'))
     .toHaveAttribute('data-unread', '1', { timeout: 15_000 });
   await expect(card).toBeHidden();
-  await page.screenshot({ path: 'qa-screenshots/hud-notice-closed-360x800.png' });
+  await expect(page.getByTestId('hud-exp')).toBeVisible();
+  await page.screenshot({ path: 'qa-screenshots/hud-v33-closed-360x800.png' });
   await openNotice(page);
   const drawerBox = await page.getByTestId('notice-drawer').boundingBox();
   expect(drawerBox).not.toBeNull();
@@ -569,7 +570,7 @@ test('tutorial: fresh player guided, skippable, objective line live', async ({ p
   await page.screenshot({ path: 'qa-screenshots/hud-notice-open-360x800.png' });
   await page.setViewportSize({ width: 800, height: 360 });
   await page.waitForTimeout(600);
-  await page.screenshot({ path: 'qa-screenshots/hud-notice-open-800x360.png' });
+  await page.screenshot({ path: 'qa-screenshots/hud-v33-open-800x360.png' });
   await page.setViewportSize({ width: 360, height: 800 });
   await page.waitForTimeout(600);
   await expect(card).toHaveAttribute('data-step', 'move');
