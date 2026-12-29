@@ -258,6 +258,9 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   // TEMPORARY developer stages (owner order, remove at dev end).
   const [devOpen, setDevOpen] = useState(false);
+  // v3.6 owner suggestion: only the «رفقاء الاستدعاء» title shows at
+  // the bottom; tapping it raises the companions smoothly.
+  const [summonOpen, setSummonOpen] = useState(false);
   // v2.6 UI grammar state: box selection, build recipe, capture
   // shake rehearsal, quit confirm, HUD wake clock.
   const [selectedCreature, setSelectedCreature] = useState<string | null>(null);
@@ -2775,12 +2778,19 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
         {/* Bottom-start survival cluster (Palworld grammar):
             party capsule portraits (hotbar) + HP/stamina slim bars,
             above the joystick thumb zone. */}
-        <div className="hud-party summon-tray" data-testid="hud-party">
-          <div className="summon-tray-title" data-testid="summon-tray-title">
+        <div className={`hud-party summon-tray${summonOpen ? ' open' : ' collapsed'}`}
+          data-testid="hud-party" data-open={summonOpen ? '1' : '0'}>
+          <button type="button" className="summon-tray-title"
+            data-testid="summon-tray-title" aria-expanded={summonOpen}
+            aria-label={tr ? 'Çağrı Yoldaşları' : 'رفقاء الاستدعاء'}
+            onClick={() => setSummonOpen((v) => !v)}>
             <span aria-hidden="true">◆</span>
             {tr ? 'Çağrı Yoldaşları' : 'رفقاء الاستدعاء'}
+            <span className="summon-tray-chevron" aria-hidden="true">
+              {summonOpen ? '▾' : '▴'}
+            </span>
             <span aria-hidden="true">◆</span>
-          </div>
+          </button>
           <div className="hud-exp" data-testid="hud-exp" dir="ltr">
             <span>EXP {Math.round(power.fraction * 1000) / 10}%</span>
             <i><b style={{ width: `${Math.round(power.fraction * 100)}%` }} /></i>
@@ -3010,7 +3020,7 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
           </div>
         )}
         {partner.activeId && activeJob && (
-          <div className="hud-equipped" data-testid="hud-equipped">
+          <div className={`hud-equipped${summonOpen ? '' : ' tray-collapsed'}`} data-testid="hud-equipped">
             <button type="button"
               className={`partner-skill-btn equipped-slot${
                 canUsePartnerSkill(partner) ? ' ready' : ''}`}
