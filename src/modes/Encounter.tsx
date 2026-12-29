@@ -18,10 +18,12 @@ import { diagnoseWrongTiles, repairCheck } from '../lib/understanding';
 import { useGame } from '../lib/store';
 
 /**
- * Memorization encounter overlay: flash -> recite/produce.
- * Bandit design faithfully: part of the answer flashes visible, then
- * disappears; another part flashes, disappears; repeated rounds —
- * then the full answer must be produced tile by tile (no MCQ).
+ * Memorization encounter overlay (v3.7 lesson flow, owner order):
+ * 1) TEACH: the lesson is explained well first, with a worked
+ *    answered example, and stays until the player presses Skip.
+ * 2) QUICK EXAMPLE: only after Skip, the current question's answered
+ *    example flashes quickly.
+ * 3) FLASH parts, then 4) PRODUCE tile by tile (no MCQ).
  */
 export interface EncounterResult {
   success: boolean;
@@ -35,7 +37,7 @@ export interface EncounterResult {
   understanding?: { ruleId: string; kind: string; correct: boolean };
 }
 
-type Phase = 'flash' | 'produce' | 'done';
+type Phase = 'teach' | 'quick-example' | 'flash' | 'produce' | 'done';
 
 export function EncounterOverlay({ type, rules, progress, lang, firstEver,
   extraFlashRounds = 0, flashRoundsOverride, difficulty = 1,
@@ -76,7 +78,7 @@ export function EncounterOverlay({ type, rules, progress, lang, firstEver,
       flashRoundsFor(type, progress, rule.id, firstEver)
       + extraFlashRounds, modifiers);
   const timerTotal = plan.modifierTimerSec ?? type.timerSec;
-  const [phase, setPhase] = useState<Phase>('flash');
+  const [phase, setPhase] = useState<Phase>('teach');
   const [flashStep, setFlashStep] = useState(0);
   const [assembled, setAssembled] = useState<string[]>(() =>
     plan.parts.filter((_, i) => plan.prefilledIndices.includes(i)));
@@ -94,7 +96,7 @@ export function EncounterOverlay({ type, rules, progress, lang, firstEver,
 
   // Reset per rule (storm shelter produces two in a row).
   useEffect(() => {
-    setPhase('flash');
+    setPhase('teach');
     setFlashStep(0);
     setWrongAttempts(0);
     setTimeLeft(timerTotal);
@@ -118,6 +120,16 @@ export function EncounterOverlay({ type, rules, progress, lang, firstEver,
     }
     return seq;
   }, [plan, rounds, type.flashMode]);
+
+  // Quick answered example: brief, only reachable via Skip.
+  useEffect(() => {
+    if (phase !== 'quick-example') return;
+    const timer = window.setTimeout(() => {
+      setFlashStep(0);
+      setPhase('flash');
+    }, 1600);
+    return () => window.clearTimeout(timer);
+  }, [phase]);
 
   useEffect(() => {
     if (phase !== 'flash') return;
@@ -178,6 +190,9 @@ export function EncounterOverlay({ type, rules, progress, lang, firstEver,
   };
 
   const current = flashSequence[flashStep];
+  const worked = rule.instances[
+    (ruleIndex + 1) % rule.instances.length] ?? rule.instances[0];
+  const workedAnswer = worked?.tiles.join('') ?? plan.fullAnswer;
   const stakeText = type.stakeInsight > 0
     ? `${t(lang, 'encStakes')}: ✨${type.stakeInsight}`
       + (type.stakeMaterials > 0 ? ` + 🪙` : '')
@@ -208,19 +223,6 @@ export function EncounterOverlay({ type, rules, progress, lang, firstEver,
         {timerTotal > 0 && phase === 'produce'
           && ` · ⏱️ ${t(lang, 'encTimeLeft')} ${timeLeft}s`}
       </p>
-      {RULE_WHY_BY_ID[rule.id]
-        && (understanding[rule.id]?.seen ?? 0) === 0
-        && phase === 'flash' && (
-        <div className="encounter-why-ribbon"
-          data-testid="encounter-why-ribbon">
-          <WhyCard card={RULE_WHY_BY_ID[rule.id]!} lang={lang} compact />
-          <button type="button" className="world-tool"
-            data-testid="encounter-why-seen"
-            onClick={() => recordWhyView(rule.id)}>
-            {tr ? 'Anladım, üretime geç' : 'فهمت، إلى الإنتاج'}
-          </button>
-        </div>
-      )}
       {modifiers.length > 0 && (
         <div className="encounter-modifiers" data-testid="encounter-modifiers">
           {modifiers.map((m) => (
@@ -265,9 +267,60 @@ export function EncounterOverlay({ type, rules, progress, lang, firstEver,
           </div>
         </div>
       )}
-      <div className="encounter-prompt" dir="ltr">
-        <Tex tex={plan.promptTex} block />
-      </div>
+      {phase !== 'teach' && (
+        <div className="encounter-prompt" dir="ltr">
+          <Tex tex={plan.promptTex} block />
+        </div>
+      )}
+
+      {phase === 'teach' && (
+        <div className="encounter-teach" data-testid="encounter-teach">
+          <h3>{tr ? '📚 Dersi öğren' : '📚 تعلم الدرس'}</h3>
+          <p className="encounter-teach-why">
+            {tr ? rule.whyTr : rule.whyAr}
+          </p>
+          {RULE_WHY_BY_ID[rule.id] && (
+            <WhyCard card={RULE_WHY_BY_ID[rule.id]!} lang={lang} />
+          )}
+          <div className="encounter-worked"
+            data-testid="encounter-worked-example">
+            <strong>{tr ? 'Çözümlü örnek' : 'مثال محلول'}</strong>
+            <ol>
+              <li>{tr
+                ? 'Soruyu oku: neyin istendiğini bul.'
+                : 'اقرأ السؤال: حدد ما هو المطلوب.'}
+                <span dir="ltr"><Tex tex={worked?.promptTex ?? plan.promptTex} block /></span>
+              </li>
+              <li>{tr
+                ? `Kuralı uygula: ${rule.whyTr}`
+                : `طبق القاعدة: ${rule.whyAr}`}
+              </li>
+              <li>{tr ? 'Cevabı yaz:' : 'اكتب الجواب:'}
+                <span dir="ltr">
+                  <Tex tex={`${worked?.promptTex ?? plan.promptTex} = ${workedAnswer}`} block />
+                </span>
+              </li>
+            </ol>
+          </div>
+          <button type="button" className="world-action encounter-skip"
+            data-testid="encounter-teach-skip"
+            onClick={() => {
+              recordWhyView(rule.id);
+              setPhase('quick-example');
+            }}>
+            Skip · {tr ? 'Geç' : 'تخطي'}
+          </button>
+        </div>
+      )}
+
+      {phase === 'quick-example' && (
+        <div className="encounter-quick" data-testid="encounter-quick-example">
+          <p>{tr ? '⚡ Hızlı çözümlü örnek' : '⚡ مثال سريع محلول'}</p>
+          <div dir="ltr">
+            <Tex tex={`${plan.promptTex} = ${plan.fullAnswer}`} block />
+          </div>
+        </div>
+      )}
 
       {phase === 'flash' && (
         <div className="encounter-flash" data-testid="encounter-flash">

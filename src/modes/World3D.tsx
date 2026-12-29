@@ -66,8 +66,11 @@ import {
 } from '../lib/economy';
 import { EncounterOverlay, type EncounterResult } from './Encounter';
 import {
-  JOB_COUNTER, JOB_FINISHERS, TILE_HIT_DMG, counterReport,
-  productionStrike, softLockGuard, type EnemyKind,
+  JOB_COUNTER, JOB_FINISHERS, TILE_HIT_DMG, companionAutoCooldown,
+  companionAutoDamage, companionProductionBonus, counterReport,
+  productionStrike, softLockGuard, summonCombatProfile,
+  SUMMON_COMBAT_ROLES, type CompanionCombatProfile,
+  type EnemyKind,
 } from '../lib/summonCombat';
 import { understandingState } from '../lib/understanding';
 import {
@@ -605,6 +608,12 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
       ?? activeSpecies?.job
       ?? WILD_GUIDES[partner.activeId]?.job ?? 'gather')
     : null;
+  const companionCombatProfile: CompanionCombatProfile | null =
+    partner.summonedId ? summonCombatProfile(
+      partner.summonedId,
+      world.creatures[partner.summonedId]?.stage
+        ?? (HYBRIDS.some((h) => h.id === partner.summonedId) ? 2 : 1),
+      partner.bond ?? 0) : null;
   const activeName = partner.activeId
     ? (activeSpecies
       ? (tr ? activeSpecies.stageNamesTr[0] : activeSpecies.stageNamesAr[0])
@@ -928,6 +937,11 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
     engineRef.current?.setSensitivity(settings.sensitivity);
   }, [settings.sensitivity]);
   useEffect(() => { engineRef.current?.setCompanions(companions); }, [companions]);
+  useEffect(() => {
+    engineRef.current?.setCompanionCombat(companionCombatProfile);
+  }, [companionCombatProfile?.job, companionCombatProfile?.stage,
+    companionCombatProfile?.bond, companionCombatProfile?.family,
+    heroReady]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (heroReady) engineRef.current?.setSiteMarkers(siteMarkers);
   }, [heroReady, siteMarkers]);
@@ -1695,7 +1709,9 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
           marked: info.marked,
           jobCounter: JOB_COUNTER[info.kind as EnemyKind]
             === activeJobRef.current,
-        });
+        }) + companionProductionBonus(summonCombatProfile(
+          summoned, st.world.creatures[summoned]?.stage ?? 1,
+          st.world.partner.bond ?? 0));
         const strike = engineRef.current?.companionStrike(dmg);
         if (strike?.hit) {
           showToast(tr
@@ -2813,10 +2829,12 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
               }
               const guide = WILD_GUIDES[id];
               const sp = CREATURE_BY_ID[id];
-              const icon = guide?.icon ?? sp?.icon ?? '🐾';
+              const hy = HYBRIDS.find((h) => h.id === id);
+              const icon = guide?.icon ?? sp?.icon ?? hy?.icon ?? '🐾';
               const name = guide
                 ? (tr ? guide.nameTr : guide.nameAr)
-                : sp ? (tr ? sp.stageNamesTr[0] : sp.stageNamesAr[0]) : id;
+                : sp ? (tr ? sp.stageNamesTr[0] : sp.stageNamesAr[0])
+                : hy ? (tr ? hy.nameTr : hy.nameAr) : id;
               const entry = album.find((a) => a.species.id === id);
               const state = slotState({
                 id, summonedId: partner.summonedId,
@@ -2836,7 +2854,14 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
                     {name}
                   </small>
                   <em className="summon-state">
-                    {out ? (tr ? 'Yanında' : 'بجانبك')
+                    {out && companionCombatProfile ? (
+                      <span data-testid="companion-combat-stat">
+                        ⚔️{companionAutoDamage(
+                          companionCombatProfile, 'minion')}/
+                        {companionAutoCooldown(companionCombatProfile)
+                          .toFixed(1)}s
+                      </span>
+                    ) : out ? (tr ? 'Yanında' : 'بجانبك')
                       : state === 'sleep' ? (tr ? 'Uyuyor' : 'نائم')
                       : state === 'fainted' ? (tr ? 'Dinleniyor' : 'يستريح')
                       : '1⚡'}
@@ -2848,6 +2873,12 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
               ⚡{partner.charge}
             </span>
           </div>
+          <p className="summon-acquire-note"
+            data-testid="summon-acquire-note">
+            {tr
+              ? 'Yeni yoldaş: bir ailenin kurallarını üret, ezber %15 olunca katılır; %40/%70 büyür.'
+              : 'رفيق جديد: أنتج قواعد عائلة واحدة، عند حفظ 15% ينضم إليك؛ وعند 40%/70% يكبر.'}
+          </p>
         </div>
 
         {devOpen && (
@@ -3940,6 +3971,12 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
                   ? 'Yoldaşlar sana yardım eder ama cevabı asla onlar vermez. Doğru üretim aktif yoldaşın yeteneğini doldurur (3 dolunca düğmeye bas). Ailesinin kurallarını ürettikçe beslenir ve büyür; tekrar gecikirse uyur, uyanmak için tekrar et.'
                   : 'الرفاق يساعدونك لكنهم لا يعطون الجواب أبدا. الإنتاج الصحيح يملأ مهارة الرفيق النشط (عند ٣ اضغط الزر). يتغذى ويكبر بإنتاج قواعد عائلته؛ إن تأخرت المراجعة نام، وراجع ليستيقظ.'}
               </p>
+              <p className="world-note summon-acquire-panel"
+                data-testid="summon-acquire-panel">
+                🐾 {tr
+                  ? 'Yeni hayvan yoldaş nasıl alınır? Bir kural ailesinin kurallarını ezberden üret: aile ezberi %15 olunca o ailenin yoldaşı kendiliğinden katılır, %40 ikinci aşama, %70 + kuralların yarısı ustalaşınca üçüncü aşama. İki ebeveyni yakalayıp iki özel kuralı ustalaşırsan hibrit doğar. Sonra takımına ekleyip 1⚡ ile çağır.'
+                  : 'كيف تكسب رفيقا حيوانيا جديدا؟ أنتج قواعد عائلة واحدة من الذاكرة: عند حفظ العائلة 15% ينضم رفيقها من تلقاء نفسه، وعند 40% المرحلة الثانية، وعند 70% مع إتقان نصف القواعد المرحلة الثالثة. وإن أمسكت الوالدين وأتقنت قاعدتين خاصتين يولد هجين. ثم أضفه إلى فريقك واستدعه بقوة واحدة.'}
+              </p>
               <p className="world-note" data-testid="partner-charge-note">
                 🐾 {partnerChargeText(lang, partner.charge)}
                 {' '}{summonText(lang, partner.charge)}
@@ -3956,7 +3993,9 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
                     {id ? (
                       <>
                         <span>{WILD_GUIDES[id]?.icon
-                          ?? CREATURE_BY_ID[id]?.icon ?? '🐾'}</span>
+                          ?? CREATURE_BY_ID[id]?.icon
+                          ?? HYBRIDS.find((h) => h.id === id)?.icon
+                          ?? '🐾'}</span>
                         <small>{partner.summonedId === id
                           ? (tr ? 'Dışarıda' : 'خارج')
                           : (tr ? 'Kapsülde' : 'في الكبسولة')}</small>
@@ -3999,8 +4038,9 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
                   const entry = album.find((a) => a.species.id === selId);
                   const guide = WILD_GUIDES[selId];
                   const hy = HYBRIDS.find((h) => h.id === selId);
-                  const job = world.creatures[selId]?.job
-                    ?? entry?.species.job ?? guide?.job ?? 'gather';
+                  const job = SUMMON_COMBAT_ROLES[selId]?.job
+                    ?? world.creatures[selId]?.job
+                    ?? entry?.species.job ?? guide?.job ?? 'guard';
                   const name = entry
                     ? (entry.captured
                       ? (tr ? entry.species.stageNamesTr[entry.stage - 1]
@@ -4025,6 +4065,21 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
                         <p>{COMPANION_ABILITIES[job].icon}{' '}
                           {tr ? COMPANION_ABILITIES[job].benefitTr
                             : COMPANION_ABILITIES[job].benefitAr}</p>
+                        {SUMMON_COMBAT_ROLES[selId] && (
+                          <p data-testid="summon-combat-role">
+                            ⚔️ {tr
+                              ? SUMMON_COMBAT_ROLES[selId].roleTr
+                              : SUMMON_COMBAT_ROLES[selId].roleAr}
+                            {' · '}{companionAutoDamage(
+                              summonCombatProfile(selId,
+                                entry?.stage ?? (hy ? 2 : 1),
+                                partner.bond ?? 0), 'minion')}
+                            /{companionAutoCooldown(
+                              summonCombatProfile(selId,
+                                entry?.stage ?? (hy ? 2 : 1),
+                                partner.bond ?? 0)).toFixed(1)}s
+                          </p>
+                        )}
                         {entry && (
                           <p>{tr ? 'Aile ezberi' : 'حفظ العائلة'}{' '}
                             {Math.round(entry.avg * 100)}%
@@ -4058,8 +4113,8 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
                         )}
                         {!captured && entry && (
                           <p>{tr
-                            ? 'Yakalamak için ailesinin kurallarını üret: ezber %100 olunca kendiliğinden katılır.'
-                            : 'لإمساكه أنتج قواعد عائلته: عند اكتمال الحفظ ينضم من تلقاء نفسه.'}</p>
+                            ? 'Yakalamak için ailesinin kurallarını üret: aile ezberi %15 olunca kendiliğinden katılır.'
+                            : 'لإمساكه أنتج قواعد عائلته: عند حفظ العائلة 15% ينضم من تلقاء نفسه.'}</p>
                         )}
                       </div>
                     </article>

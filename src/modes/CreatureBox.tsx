@@ -10,6 +10,7 @@ import {
   HYBRIDS, type AlbumEntry, type CreatureJob,
 } from '../lib/world';
 import { COMPANION_ABILITIES, WILD_GUIDES } from '../lib/companions';
+import { SUMMON_COMBAT_ROLES } from '../lib/summonCombat';
 import { slotState } from '../lib/uiGrammar';
 
 export interface CreatureBoxProps {
@@ -65,7 +66,8 @@ export function CreatureBox(props: CreatureBoxProps): React.JSX.Element {
   for (const hy of HYBRIDS) {
     const owned = props.hybridsOwned.includes(hy.id);
     cells.push({
-      id: hy.id, icon: hy.icon, job: 'guard', captured: owned,
+      id: hy.id, icon: hy.icon,
+      job: SUMMON_COMBAT_ROLES[hy.id]?.job ?? 'guard', captured: owned,
       mystery: owned ? 'revealed' : 'unknown',
       name: owned ? (tr ? hy.nameTr : hy.nameAr) : '🥚 ???',
     });
