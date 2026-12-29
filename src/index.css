@@ -2669,3 +2669,48 @@ button:focus-visible{outline:2px solid var(--gold-pale);outline-offset:2px}
 .world-vitals{overflow:visible}
 .compass-objective{color:var(--gold-pale);font-size:11px}
 @media (max-width:400px){.world-nameplate{font-size:8px;letter-spacing:.1em}}
+
+/* v3.4 owner correction: summon companions are an integrated
+   bottom skill tray like the reference, never protruding cards. */
+.hud-party.summon-tray{
+  left:50%;right:auto;transform:translateX(-50%);
+  bottom:calc(6px + var(--safe-bottom));
+  min-width:0;width:min(430px,calc(100vw - 252px));
+  padding:18px 10px 7px;border-radius:16px 16px 10px 10px;
+  background:linear-gradient(180deg,rgba(10,31,69,.96),rgba(4,13,32,.97));
+  border:2px solid var(--gold-line);
+  box-shadow:0 -6px 28px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,246,218,.35);
+}
+.summon-tray-title{
+  position:absolute;top:-11px;left:50%;transform:translateX(-50%);
+  display:flex;gap:8px;align-items:center;white-space:nowrap;
+  padding:3px 16px;color:#ffe9a8;font-size:11px;font-weight:900;
+  letter-spacing:.04em;background:linear-gradient(180deg,#123a73,#071633);
+  border:1.5px solid var(--gold-line);
+  clip-path:polygon(12px 0,calc(100% - 12px) 0,100% 100%,0 100%);
+}
+.summon-tray .hud-exp{top:auto;bottom:-7px;width:58%;padding:1px 10px;font-size:8px}
+.summon-tray .capsule-bar{gap:6px}
+.summon-tray .capsule-btn,.summon-tray .capsule-empty{
+  flex:1;min-width:0;min-height:52px;padding:4px 2px 3px;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;
+  border-radius:10px;clip-path:none;
+}
+.summon-portrait{font-size:22px;line-height:1;filter:drop-shadow(0 3px 5px #000a)}
+.summon-name{font-size:10px;font-weight:900;color:#fff6da;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.summon-state{font-style:normal;font-size:8px;font-weight:800;color:#bfe9ff;line-height:1}
+.summon-empty-mark{font-size:18px;color:rgba(255,233,168,.55)}
+.summon-tray .capsule-charge{padding:6px 7px;border-radius:9px;clip-path:none}
+@media (max-width:520px){
+  .hud-party.summon-tray{width:min(300px,calc(100vw - 238px));padding-top:16px}
+  .summon-name{font-size:9px}.summon-portrait{font-size:19px}
+  .summon-tray .capsule-btn,.summon-tray .capsule-empty{min-height:47px}
+}
+@media (orientation:landscape) and (max-height:480px){
+  .hud-party.summon-tray{width:min(430px,calc(100vw - 300px));bottom:calc(4px + var(--safe-bottom))}
+  .summon-tray .capsule-btn,.summon-tray .capsule-empty{min-height:42px}
+}
+@media (orientation:portrait){
+  .hud-party.summon-tray{width:min(324px,92vw);bottom:calc(136px + var(--safe-bottom))}
+}
