@@ -3,7 +3,7 @@ import {
   hexCentersInBounds, isMapLand, terrainAt,
 } from '../../modes/mapTerrain';
 
-describe('detailed hex map terrain', () => {
+describe('painterly organic map terrain', () => {
   it('is deterministic and separates sea, channel and land', () => {
     expect(terrainAt(-80, -40)).toEqual(terrainAt(-80, -40));
     expect(isMapLand(0, 0)).toBe(true);
@@ -33,7 +33,7 @@ describe('detailed hex map terrain', () => {
     expect(visited.visitedTerritory).toBe(true);
   });
 
-  it('hex detail increases strongly when zooming in', () => {
+  it('sampled detail increases strongly when zooming in', () => {
     const coarse = hexCentersInBounds(-100, -100, 100, 100, 15);
     const fine = hexCentersInBounds(-100, -100, 100, 100, 4.5);
     expect(fine.length).toBeGreaterThan(coarse.length * 6);
