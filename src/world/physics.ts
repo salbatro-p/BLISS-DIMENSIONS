@@ -75,7 +75,7 @@ export type CapsuleProfile =
 const PROFILES: Record<CapsuleProfile, {
   halfHeight: number; radius: number; offsetY: number; layer: number;
 }> = {
-  foot: { halfHeight: 0.55, radius: 0.34, offsetY: 0.9, layer: LAYER.HERO },
+  foot: { halfHeight: 0.685, radius: 0.34, offsetY: 1.025, layer: LAYER.HERO },
   // Lowered so surface obstacles still block while swimming but
   // seabed rocks do not snag the capsule.
   swim: { halfHeight: 0.35, radius: 0.34, offsetY: 0.45, layer: LAYER.HERO },
@@ -128,15 +128,16 @@ export class WorldPhysics {
       this.collider = this.createHeroCollider();
       this.controller = this.world.createCharacterController(0.03);
       this.controller.setUp({ x: 0, y: 1, z: 0 });
-      this.controller.setMaxSlopeClimbAngle(0.85);
-      this.controller.setMinSlopeSlideAngle(1.0);
-      this.controller.enableAutostep(0.45, 0.25, true);
+      this.controller.setMaxSlopeClimbAngle(0.555);
+      this.controller.setMinSlopeSlideAngle(0.65);
+      this.controller.enableAutostep(0.35, 0.25, true);
       this.controller.enableSnapToGround(0.35);
       this.controller.setApplyImpulsesToDynamicBodies(false);
       for (const spec of this.pendingStatic) this.addStatic(spec);
       this.pendingStatic = [];
-      this.setPlacementColliders(this.pendingPlacements);
       this.ready = true;
+      this.setPlacementColliders(this.pendingPlacements);
+      this.pendingPlacements = [];
     } catch {
       this.failed = true; // analytic fallback: movement unchanged
     }
@@ -258,32 +259,50 @@ export class WorldPhysics {
   move(
     pos: { x: number; y: number; z: number },
     dx: number, dz: number, collide: boolean, dy = 0, dt = FIXED_STEP,
-  ): { x: number; y: number; z: number; hit: boolean } {
-    if (!collide || !this.ready || !this.controller || !this.collider
-      || !this.body || !this.world || !this.R) {
+  ): { x: number; y: number; z: number; hit: boolean; grounded: boolean } {
+    if (!collide) {
       this.lastSubsteps = 0;
-      return { x: dx, y: dy, z: dz, hit: false };
+      return { x: dx, y: dy, z: dz, hit: false, grounded: false };
+    }
+    if (!this.ready || !this.controller || !this.collider
+      || !this.body || !this.world || !this.R) {
+      // Rapier still loading/failed: analytic obstacle push-out so
+      // the hero never ghosts through trees/rocks in the meantime.
+      this.lastSubsteps = 0;
+      const r = PROFILES[this.profile].radius;
+      const pushed = pushOutOfCircles(pos.x + dx, pos.z + dz, r,
+        this.queryCircles(pos.x + dx, pos.z + dz, 4)
+          .filter((c) => c.topY > pos.y + 0.35));
+      return { x: pushed.x - pos.x, y: dy, z: pushed.z - pos.z,
+        hit: Math.abs(pushed.x - pos.x - dx) > 0.001
+          || Math.abs(pushed.z - pos.z - dz) > 0.001,
+        grounded: false };
     }
     const dist = Math.hypot(dx, dy, dz);
-    const steps = Math.min(6, Math.max(1,
+    const steps = Math.min(12, Math.max(1,
       Math.ceil(dt / FIXED_STEP), Math.ceil(dist / MAX_SUBSTEP_M)));
     this.lastSubsteps = steps;
     let cx = pos.x; let cy = pos.y; let cz = pos.z;
     let hit = false;
+    // Sync the kinematic body ONCE; later substeps advance through
+    // setNextKinematicTranslation + world.step() so the body keeps
+    // a real kinematic velocity instead of teleporting each substep.
+    this.body.setTranslation({ x: cx, y: cy, z: cz }, false);
     for (let i = 0; i < steps; i++) {
-      this.body.setTranslation({ x: cx, y: cy, z: cz }, false);
       this.controller.computeColliderMovement(
         this.collider,
         { x: dx / steps, y: dy / steps, z: dz / steps },
         this.R.QueryFilterFlags.EXCLUDE_SENSORS);
       const m = this.controller.computedMovement();
       if (Math.abs(m.x - dx / steps) > 0.001
+        || Math.abs(m.y - dy / steps) > 0.001
         || Math.abs(m.z - dz / steps) > 0.001) hit = true;
       cx += m.x; cy += m.y; cz += m.z;
       this.body.setNextKinematicTranslation({ x: cx, y: cy, z: cz });
       this.world.step();
     }
-    return { x: cx - pos.x, y: cy - pos.y, z: cz - pos.z, hit };
+    return { x: cx - pos.x, y: cy - pos.y, z: cz - pos.z, hit,
+      grounded: this.controller.computedGrounded() };
   }
 
   dispose(): void {

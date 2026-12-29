@@ -245,7 +245,7 @@ export class WorldEngine {
   private lastSeaGateDeniedAt = -99;
   private gateMarkers: THREE.Sprite[] = [];
   private regionLabels: {
-    label: THREE.Object3D; ring: THREE.Mesh; x: number; z: number; radius: number;
+    label: THREE.Object3D; ring: THREE.Object3D; x: number; z: number; radius: number;
   }[] = [];
   private shadowProxies: {
     inst: THREE.InstancedMesh; subset: THREE.Matrix4[]; primM: THREE.Matrix4;
@@ -1048,35 +1048,35 @@ export class WorldEngine {
       });
     }
     const group = new THREE.Group();
-    const ribbon = (radius: number, color: string, opacity: number,
-      width: number) => {
-      const seg = 128;
-      const pos: number[] = [];
-      const idx: number[] = [];
-      for (let i = 0; i <= seg; i++) {
-        const a = (i / seg) * Math.PI * 2;
-        for (const r of [radius - width, radius + width]) {
-          const x = Math.cos(a) * r; const z = Math.sin(a) * r;
-          pos.push(x, Math.max(this.terrain.heightAt(x, z),
-            WATER_LEVEL) + 0.22, z);
-        }
-        if (i < seg) {
-          const b = i * 2;
-          idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
-        }
+    // Owner correction 2026-12-29: NO bright ground lines drawn
+    // over the scenery. Boundaries are physical rune stones planted
+    // in the terrain (instanced, 1 draw call each) — guidance you
+    // can see and walk to, never a neon ribbon across the world.
+    const stones = (radius: number, color: string, scale: number) => {
+      const count = Math.max(12, Math.min(72,
+        Math.round((Math.PI * 2 * radius) / 16)));
+      const geo = new THREE.DodecahedronGeometry(0.42, 0);
+      const mat = new THREE.MeshStandardMaterial({
+        color, roughness: 0.55, metalness: 0.1,
+        emissive: color, emissiveIntensity: 0.35,
+      });
+      const mesh = new THREE.InstancedMesh(geo, mat, count);
+      const dummy = new THREE.Object3D();
+      for (let i = 0; i < count; i++) {
+        const a = (i / count) * Math.PI * 2;
+        const x = Math.cos(a) * radius; const z = Math.sin(a) * radius;
+        dummy.position.set(x,
+          Math.max(this.terrain.heightAt(x, z), WATER_LEVEL) + 0.28, z);
+        dummy.rotation.set(0, a, 0.15);
+        dummy.scale.setScalar(scale);
+        dummy.updateMatrix();
+        mesh.setMatrixAt(i, dummy.matrix);
       }
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position',
-        new THREE.Float32BufferAttribute(pos, 3));
-      geo.setIndex(idx);
-      const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
-        color, transparent: true, opacity,
-        side: THREE.DoubleSide, depthWrite: false,
-      }));
+      mesh.castShadow = true;
       group.add(mesh);
     };
-    ribbon(unlockedR, isReview ? '#ffd166' : '#2ee6a8', 0.85, 0.55);
-    if (nextR > unlockedR) ribbon(nextR, '#b8c7ff', 0.28, 0.4);
+    stones(unlockedR, isReview ? '#e8aa31' : '#1fae7d', 1);
+    if (nextR > unlockedR) stones(nextR, '#5a6a8a', 0.7);
     this.ringGroup = group;
     this.scene.add(group);
   }
@@ -1135,13 +1135,6 @@ export class WorldEngine {
       disposeObject(child);
     }
     if (sites.length === 0) return;
-    const ringGeo = new THREE.RingGeometry(10.2, 11, 40);
-    ringGeo.rotateX(-Math.PI / 2);
-    const rings = new THREE.InstancedMesh(ringGeo,
-      new THREE.MeshBasicMaterial({
-        transparent: true, opacity: 0.5, depthWrite: false,
-        side: THREE.DoubleSide,
-      }), sites.length);
     const pillarGeo = new THREE.CylinderGeometry(0.22, 0.4, 6, 8, 1, true);
     const pillars = new THREE.InstancedMesh(pillarGeo,
       new THREE.MeshBasicMaterial({
@@ -1152,14 +1145,9 @@ export class WorldEngine {
     const color = new THREE.Color();
     sites.forEach((site, i) => {
       const y = this.terrain.heightAt(site.x, site.z);
-      dummy.position.set(site.x, y + 0.16, site.z);
       dummy.rotation.set(0, 0, 0);
       dummy.scale.setScalar(1);
-      dummy.updateMatrix();
-      rings.setMatrixAt(i, dummy.matrix);
-      rings.setColorAt(i, color.set(site.color)
-        .multiplyScalar(site.locked ? 0.25 : 1));
-      dummy.position.y = y + 3;
+      dummy.position.set(site.x, y + 3, site.z);
       dummy.updateMatrix();
       pillars.setMatrixAt(i, dummy.matrix);
       pillars.setColorAt(i, color.set(site.color)
@@ -1169,9 +1157,8 @@ export class WorldEngine {
       icon.name = 'site-icon';
       this.siteGroup.add(icon);
     });
-    rings.name = 'site-rings';
     pillars.name = 'site-pillars';
-    this.siteGroup.add(rings, pillars);
+    this.siteGroup.add(pillars);
   }
   /** Challenge/micro-beat target: ring + pillar + icon (or clear). */
   setChallengeMarker(marker: {
@@ -1186,14 +1173,6 @@ export class WorldEngine {
     }
     if (!marker) return;
     const y = this.terrain.heightAt(marker.x, marker.z);
-    const ringGeo = new THREE.RingGeometry(2.7, 3.5, 36);
-    ringGeo.rotateX(-Math.PI / 2);
-    const ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({
-      color: marker.color, transparent: true, opacity: 0.85,
-      depthWrite: false, side: THREE.DoubleSide,
-    }));
-    ring.position.set(marker.x, y + 0.18, marker.z);
-    ring.name = 'challenge-ring';
     const pillar = new THREE.Mesh(
       new THREE.CylinderGeometry(0.25, 0.5, 5, 10, 1, true),
       new THREE.MeshBasicMaterial({
@@ -1204,7 +1183,7 @@ export class WorldEngine {
     const icon = textSprite(marker.icon, 1.35);
     icon.position.set(marker.x, y + 3.4, marker.z);
     icon.name = 'challenge-icon';
-    this.challengeGroup.add(ring, pillar, icon);
+    this.challengeGroup.add(pillar, icon);
     this.challengeGroup.userData.marker = marker;
     // Plant the challenge's real GLB prop at the ring edge (race
     // finish sign, fishing bucket, gold chest, watchtower...).
@@ -1239,6 +1218,15 @@ export class WorldEngine {
    * mantle/dodge/knockback/buffer/coyote so no in-flight motion
    * can override the landing point next frame.
    */
+  /** TEMPORARY developer teleport (owner order, remove with the
+   *  dev stages button): ignores territory law. */
+  teleportDev(x: number, z: number): boolean {
+    const prev = this.territoryBypass;
+    this.territoryBypass = true;
+    const ok = this.teleport(x, z);
+    this.territoryBypass = prev;
+    return ok;
+  }
   teleport(x: number, z: number): boolean {
     const tx = clamp(x, -WORLD_HALF, WORLD_HALF);
     const tz = clamp(z, -WORLD_HALF, WORLD_HALF);
@@ -1534,13 +1522,9 @@ export class WorldEngine {
     for (const r of this.opts.regionMarkers ?? []) {
       const y = Math.max(
         this.terrain.heightAt(r.x, r.z), WATER_LEVEL) + 0.12;
-      const ring = new THREE.Mesh(
-        new THREE.RingGeometry(r.radius - 0.7, r.radius, 48),
-        new THREE.MeshBasicMaterial({
-          color: r.color, transparent: true, opacity: 0.55,
-          side: THREE.DoubleSide, depthWrite: false,
-        }));
-      ring.rotation.x = -Math.PI / 2;
+      // No ground ring drawn over the scenery (owner correction);
+      // region identity lives on the side map + city dressing.
+      const ring = new THREE.Object3D();
       ring.position.set(r.x, y, r.z);
       this.regionGroup.add(ring);
       // No floating place/lesson name in world (owner law):
@@ -2338,16 +2322,6 @@ export class WorldEngine {
     path.position.set(base.x, y + 0.09, base.z - 1);
     path.receiveShadow = true;
     this.scene.add(path);
-    const ring = new THREE.Mesh(
-      new THREE.RingGeometry(base.radius * 0.58, base.radius * 0.64, 40),
-      new THREE.MeshBasicMaterial({
-        color: '#ffd166', transparent: true, opacity: 0.8,
-        side: THREE.DoubleSide, depthWrite: false,
-      }),
-    );
-    ring.rotation.x = -Math.PI / 2;
-    ring.position.set(base.x, y + 0.08, base.z);
-    this.scene.add(ring);
     // Signpost with a home sprite.
     const post = new THREE.Group();
     post.name = 'primitive-signpost';
@@ -3818,6 +3792,18 @@ export class WorldEngine {
       if (this.airborne) {
         this.heroPos.y += resolved.y;
         yFed = true;
+        // Rigidbody landing: the controller stopped the fall on a
+        // collider top (rock/placement), above analytic terrain.
+        // Land there instead of hovering airborne forever.
+        if (resolved.grounded && dy < 0 && this.vy <= 0
+          && resolved.y > dy + 0.001) {
+          this.airborne = false;
+          this.gliding = false;
+          this.vy = 0;
+          this.coyoteTimer = 0.12;
+          this.landTimer = 0.22;
+          this.setHeroAnim('land', 0.07);
+        }
       }
       let nextX = clamp(this.heroPos.x + resolved.x, -WORLD_HALF, WORLD_HALF);
       let nextZ = clamp(this.heroPos.z + resolved.z, -WORLD_HALF, WORLD_HALF);
