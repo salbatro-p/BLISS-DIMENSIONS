@@ -2767,7 +2767,12 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
         {/* Bottom-start survival cluster (Palworld grammar):
             party capsule portraits (hotbar) + HP/stamina slim bars,
             above the joystick thumb zone. */}
-        <div className="hud-party" data-testid="hud-party">
+        <div className="hud-party summon-tray" data-testid="hud-party">
+          <div className="summon-tray-title" data-testid="summon-tray-title">
+            <span aria-hidden="true">◆</span>
+            {tr ? 'Çağrı Yoldaşları' : 'رفقاء الاستدعاء'}
+            <span aria-hidden="true">◆</span>
+          </div>
           <div className="hud-exp" data-testid="hud-exp" dir="ltr">
             <span>EXP {Math.round(power.fraction * 1000) / 10}%</span>
             <i><b style={{ width: `${Math.round(power.fraction * 100)}%` }} /></i>
@@ -2783,8 +2788,8 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
                     className="capsule-btn capsule-empty"
                     data-testid={`capsule-empty-${slot}`}
                     aria-hidden="true">
-                    <span>⬜</span>
-                    <small>{tr ? 'Boş' : 'فارغ'}</small>
+                    <span className="summon-empty-mark">✦</span>
+                    <small>{tr ? 'Yoldaş yeri' : 'مكان رفيق'}</small>
                   </span>
                 );
               }
@@ -2809,14 +2814,16 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
                   data-out={out ? '1' : '0'} data-state={state}
                   aria-label={name}
                   onClick={() => (out ? doRecall() : doSummon(id))}>
-                  <span>{icon}</span>
-                  <small>
-                    {job ? COMPANION_ABILITIES[job].icon : ''}{' '}
-                    {out ? (tr ? 'Dışarıda' : 'خارج')
+                  <span className="summon-portrait">{icon}</span>
+                  <small className="summon-name">
+                    {name}
+                  </small>
+                  <em className="summon-state">
+                    {out ? (tr ? 'Yanında' : 'بجانبك')
                       : state === 'sleep' ? (tr ? 'Uyuyor' : 'نائم')
                       : state === 'fainted' ? (tr ? 'Dinleniyor' : 'يستريح')
-                      : (tr ? 'Çağır 1⚡' : 'استدع')}
-                  </small>
+                      : '1⚡'}
+                  </em>
                 </button>
               );
             })}

@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Map as MapIcon } from 'lucide-react';
 import { GATE_SITE, MAIN_ISLE, REGIONS } from '../lib/regions';
 import {
-  RINGS, canTravelTo, currentRing, territoryName, unlockedRadius,
+  RINGS, canTravelTo, currentRing, territoryName,
   type TerritoryCtx,
 } from '../lib/rings';
 import {
@@ -63,10 +63,9 @@ export function Radar(props: RadarProps): React.JSX.Element {
           c - (dx * fx + dz * fz) * scale]
         : [c + dx * scale, c + dz * scale];
     };
-    // Detailed hex terrain (v3.2): the same vivid relief model as
-    // the full map, scaled for the side minimap. Zooming in uses
-    // smaller world hexes, so coast/forest/rock detail grows
-    // instead of merely enlarging a blurry picture.
+    // Painterly terrain (v3.4): organic relief, never tiles.
+    // Zooming samples finer world detail, so coast/forest/rock
+    // detail grows instead of merely enlarging a blurry picture.
     drawDetailedTerrain(ctx, rot, {
       minX: heroX - zoom * 1.45,
       minZ: heroZ - zoom * 1.45,
@@ -308,11 +307,10 @@ export function FullMap(props: FullMapProps): React.JSX.Element {
       (((x + 340) / 680) * S - S / 2) * view.scale + S / 2 + view.ox;
     const pz = (z: number) =>
       (((z + 340) / 680) * S - S / 2) * view.scale + S / 2 + view.oy;
-    // Detailed hex terrain (v3.2), reference-map grammar: vivid
-    // gold territories over green/ochre relief, turquoise sea,
-    // rivers, roads and edge clouds. Strong zoom redraws with
-    // smaller world hexes (level of detail), so terrain detail
-    // genuinely increases instead of stretching pixels.
+    // Painterly terrain (v3.4), reference-map grammar: bright
+    // shining land, turquoise sea, organic relief, rivers, roads
+    // and edge clouds — no hex/square tiles. Strong zoom samples
+    // finer world detail, so detail grows instead of stretching.
     const worldAt = (sx: number, sy: number): [number, number] => {
       const bx = (sx - S / 2 - view.ox) / view.scale + S / 2;
       const by = (sy - S / 2 - view.oy) / view.scale + S / 2;
@@ -334,25 +332,30 @@ export function FullMap(props: FullMapProps): React.JSX.Element {
     // Concentric lesson rings around Main: unlocked territory is
     // named by current level HERE on the map (never in world).
     const passed = props.ringsPassed ?? 0;
-    const unlocked = unlockedRadius(passed);
     for (const ring of RINGS) {
-      if (ring.radius > unlocked + 90) break;
+      if (ring.radius > 300) break;
       ctx.beginPath();
       ctx.arc(px(0), pz(0), (ring.radius / 680) * S * view.scale,
         0, Math.PI * 2);
+      const isCurrent = ring.index === passed;
       ctx.strokeStyle = ring.index < passed
-        ? 'rgba(46,230,168,0.35)'
-        : ring.index === passed
-          ? (ring.kind === 'review' ? '#ffd166' : '#2ee6a8')
-          : 'rgba(184,199,255,0.4)';
-      ctx.lineWidth = ring.index === passed ? 3 : 1.4;
+        ? 'rgba(255,246,218,0.72)'
+        : isCurrent ? '#ffd166'
+        : ring.kind === 'review'
+          ? 'rgba(255,209,102,0.5)' : 'rgba(7,22,51,0.42)';
+      ctx.lineWidth = isCurrent ? 4.5 : ring.kind === 'review' ? 2.2 : 1.2;
+      ctx.setLineDash(ring.kind === 'review' && !isCurrent ? [8, 6] : []);
       ctx.stroke();
-      if (ring.index <= passed + 2) {
-        ctx.fillStyle = '#fff';
-        ctx.font = `bold ${Math.max(10, S / 42)}px sans-serif`;
-        ctx.fillText(ring.kind === 'review'
-          ? `↺1–${ring.lessonTo}` : `${ring.lessonTo}.L`,
-          px(0), pz(-ring.radius));
+      ctx.setLineDash([]);
+      if (ring.index < 9 || isCurrent || view.scale >= 2.4) {
+        const label = ring.kind === 'review'
+          ? `↺1.L–${ring.lessonTo}.L` : `${ring.lessonTo}.L`;
+        ctx.font = `900 ${isCurrent ? 25 : 19}px sans-serif`;
+        ctx.lineWidth = 7;
+        ctx.strokeStyle = 'rgba(7,22,51,.78)';
+        ctx.strokeText(label, px(0), pz(-ring.radius));
+        ctx.fillStyle = isCurrent ? '#ffe9a8' : '#ffffff';
+        ctx.fillText(label, px(0), pz(-ring.radius));
       }
     }
     ctx.textAlign = 'center';
@@ -362,7 +365,7 @@ export function FullMap(props: FullMapProps): React.JSX.Element {
       const x = px(r.x);
       const y = pz(r.z);
       if (x < -90 || y < -70 || x > S + 90 || y > S + 70) continue;
-      // Territory rim over the gold hex cluster.
+      // Territory rim over the shining land.
       ctx.beginPath();
       ctx.arc(x, y, (r.radius / 680) * S * view.scale, 0, Math.PI * 2);
       ctx.strokeStyle = seen
@@ -381,6 +384,7 @@ export function FullMap(props: FullMapProps): React.JSX.Element {
       const shortName = tr
         ? rawName.replace(/^\d+\.\s*/, '').replace(/\s*Bölgesi$/, '')
         : rawName.replace(/^المنطقة\s*\d+:\s*/, '');
+      if (view.scale < 1.55) continue;
       ctx.font = `900 ${view.scale >= 2 ? 30 : 20}px sans-serif`;
       ctx.lineWidth = 8;
       ctx.strokeStyle = 'rgba(7,22,51,.82)';

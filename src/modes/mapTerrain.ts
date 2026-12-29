@@ -1,11 +1,11 @@
 /**
- * BLISS DIMENSIONS detailed hex-terrain map painter.
+ * BLISS DIMENSIONS painterly terrain map painter (v3.4).
  *
  * One deterministic terrain model feeds both the circular side
- * minimap and the expanded full map: vivid sea, coast, meadow,
- * forest, desert, rock and snow hexes; gold lesson territories;
- * rivers, roads, relief marks and soft edge clouds. Presentation
- * only — gameplay coordinates and travel rules are untouched.
+ * minimap and the expanded full map. Owner correction 2026-12-29:
+ * terrain is bright, shining, organic land — NEVER hex/square
+ * tiles. Overlapping soft colour washes, contour shading, relief
+ * marks, rivers, roads and edge clouds. Presentation only.
  */
 import { REGIONS } from '../lib/regions';
 
@@ -133,38 +133,17 @@ export function terrainAt(
 }
 
 const PALETTE: Record<TerrainKind, [string, string]> = {
-  'deep-sea': ['#075985', '#082f49'],
-  sea: ['#0e9bb5', '#0369a1'],
-  shallows: ['#67e8f9', '#14b8a6'],
+  'deep-sea': ['#0ea5c6', '#075985'],
+  sea: ['#22d3ee', '#0284c7'],
+  shallows: ['#a5f3fc', '#2dd4bf'],
   beach: ['#fde68a', '#d97706'],
-  meadow: ['#facc15', '#84cc16'],
-  grass: ['#4ade80', '#15803d'],
-  forest: ['#22c55e', '#14532d'],
-  desert: ['#fbbf24', '#c2410c'],
+  meadow: ['#d9f99d', '#65a30d'],
+  grass: ['#86efac', '#22c55e'],
+  forest: ['#4ade80', '#15803d'],
+  desert: ['#fde68a', '#f97316'],
   rock: ['#d6a05a', '#713f12'],
   snow: ['#ffffff', '#bae6fd'],
 };
-
-function hexPath(
-  ctx: CanvasRenderingContext2D,
-  project: MapProject,
-  cx: number,
-  cz: number,
-  radius: number,
-  shrink = 0.965,
-): void {
-  ctx.beginPath();
-  for (let i = 0; i < 6; i += 1) {
-    const angle = (Math.PI / 3) * i;
-    const [px, py] = project(
-      cx + Math.cos(angle) * radius * shrink,
-      cz + Math.sin(angle) * radius * shrink,
-    );
-    if (i === 0) ctx.moveTo(px, py);
-    else ctx.lineTo(px, py);
-  }
-  ctx.closePath();
-}
 
 export interface HexCenter { x: number; z: number; q: number; row: number }
 
@@ -314,100 +293,108 @@ export interface TerrainPaintOptions {
   clouds?: boolean;
 }
 
-/** Paint the complete detailed terrain under markers/labels. */
+/** Paint bright organic terrain under markers/labels. No tiles:
+ * overlapping soft washes sampled from the world; zoom samples
+ * finer, so detail genuinely increases. */
 export function drawDetailedTerrain(
   ctx: CanvasRenderingContext2D,
   project: MapProject,
   options: TerrainPaintOptions,
 ): void {
   const detail = options.detail ?? 1;
+  const step = Math.max(2.2, options.hexRadius);
+  // Base sea wash first so no gaps can show between land washes.
+  const [bx0, by0] = project(options.minX, options.minZ);
+  const [bx1, by1] = project(options.maxX, options.maxZ);
+  const sea = ctx.createLinearGradient(
+    Math.min(bx0, bx1), Math.min(by0, by1),
+    Math.max(bx0, bx1), Math.max(by0, by1));
+  sea.addColorStop(0, '#67e8f9'); sea.addColorStop(.55, '#0ea5c6');
+  sea.addColorStop(1, '#0369a1');
+  ctx.fillStyle = sea;
+  ctx.fillRect(Math.min(bx0, bx1) - 90, Math.min(by0, by1) - 90,
+    Math.abs(bx1 - bx0) + 180, Math.abs(by1 - by0) + 180);
   const centers = hexCentersInBounds(
-    options.minX, options.minZ, options.maxX, options.maxZ,
-    options.hexRadius,
-  );
-  for (const center of centers) {
-    const sample = terrainAt(center.x, center.z, options.visited);
-    const [cx, cy] = project(center.x, center.z);
-    const [edgeX, edgeY] = project(
-      center.x + options.hexRadius, center.z + options.hexRadius,
-    );
-    const pxRadius = Math.max(3, Math.hypot(edgeX - cx, edgeY - cy) / Math.SQRT2);
-    const gradient = ctx.createLinearGradient(
-      cx - pxRadius, cy - pxRadius, cx + pxRadius, cy + pxRadius,
-    );
-    if (sample.territory !== null && !sample.kind.includes('sea')
-      && sample.kind !== 'shallows') {
-      const gold = sample.visitedTerritory
-        ? ['#fef9c3', '#facc15'] : ['#fde68a', '#f59e0b'];
-      gradient.addColorStop(0, gold[0] as string);
-      gradient.addColorStop(0.55, sample.visitedTerritory ? '#fde047' : '#fbbf24');
-      gradient.addColorStop(1, gold[1] as string);
-    } else {
+    options.minX, options.minZ, options.maxX, options.maxZ, step);
+  // Two passes: broad colour washes, then relief/sparkle. Circles
+  // overlap heavily and jitter deterministically, so coasts and
+  // biome edges read as painted land, never a tile grid.
+  for (const pass of [0, 1]) {
+    for (const center of centers) {
+      const jx = (terrainHash(center.q, center.row, 7) - .5) * step * .9;
+      const jz = (terrainHash(center.q, center.row, 11) - .5) * step * .9;
+      const sample = terrainAt(center.x + jx, center.z + jz, options.visited);
+      const [cx, cy] = project(center.x + jx, center.z + jz);
+      const [ex] = project(center.x + step, center.z);
+      const px = Math.max(3, Math.abs(ex - cx));
+      if (pass === 1) {
+        if (!sample.kind.includes('sea') && sample.kind !== 'shallows') {
+          drawRelief(ctx, project,
+            { ...center, x: center.x + jx, z: center.z + jz },
+            step, sample, detail);
+        }
+        continue;
+      }
       const [light, dark] = PALETTE[sample.kind];
-      gradient.addColorStop(0, light);
-      gradient.addColorStop(1, dark);
+      const r = px * (sample.kind.includes('sea') ? 1.15 : 1.55);
+      const g = ctx.createRadialGradient(
+        cx - r * .35, cy - r * .4, r * .08, cx, cy, r);
+      const territoryGlow = sample.territory !== null
+        && !sample.kind.includes('sea') && sample.kind !== 'shallows';
+      g.addColorStop(0, territoryGlow ? '#fff7cc' : light);
+      g.addColorStop(.62, territoryGlow
+        ? (sample.visitedTerritory ? '#fef08a' : '#fde68a') : light);
+      g.addColorStop(1, territoryGlow ? 'rgba(245,158,11,0)' : dark);
+      ctx.globalAlpha = sample.kind.includes('sea') ? .45 : .68;
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, r, r * .82,
+        terrainHash(center.q, center.row, 3) * Math.PI, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      // Sunlit sparkle on land: the shining reference-map feel.
+      if (!sample.kind.includes('sea')
+        && terrainHash(center.q, center.row, 41) > .72) {
+        ctx.fillStyle = 'rgba(255,255,220,.5)';
+        ctx.beginPath();
+        ctx.ellipse(cx - px * .3, cy - px * .35,
+          px * .42, px * .16, -.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
-    hexPath(ctx, project, center.x, center.z, options.hexRadius);
-    ctx.fillStyle = gradient;
-    ctx.fill();
-    ctx.strokeStyle = sample.territory !== null
-      ? 'rgba(120,53,15,.42)' : 'rgba(7,22,51,.24)';
-    ctx.lineWidth = Math.max(0.7, pxRadius * 0.055);
-    ctx.stroke();
-    // Sunlit upper-left facet: gives every hex a carved relief feel.
-    ctx.save();
-    hexPath(ctx, project, center.x, center.z, options.hexRadius, 0.9);
-    ctx.clip();
-    const shine = ctx.createLinearGradient(
-      cx - pxRadius, cy - pxRadius, cx + pxRadius * 0.25, cy + pxRadius,
-    );
-    shine.addColorStop(0, 'rgba(255,255,255,.24)');
-    shine.addColorStop(0.48, 'rgba(255,255,255,0)');
-    shine.addColorStop(1, 'rgba(0,0,0,.16)');
-    ctx.fillStyle = shine;
-    ctx.fillRect(cx - pxRadius, cy - pxRadius, pxRadius * 2, pxRadius * 2);
-    ctx.restore();
-    drawRelief(ctx, project, center, options.hexRadius, sample, detail);
   }
-
-  // Rivers sit above hexes, with a pale bank and bright water core.
   for (const river of RIVERS) {
-    drawPolyline(ctx, project, river, 'rgba(186,230,253,.5)',
-      Math.max(2.2, options.hexRadius * 0.24));
-    drawPolyline(ctx, project, river, 'rgba(14,165,183,.88)',
-      Math.max(1.2, options.hexRadius * 0.12));
+    drawPolyline(ctx, project, river, 'rgba(224,242,254,.65)',
+      Math.max(2.4, step * .26));
+    drawPolyline(ctx, project, river, 'rgba(2,132,199,.9)',
+      Math.max(1.3, step * .13));
   }
-
   if (options.roads) {
     const route: [number, number][] = [[0, 0],
       ...REGIONS.map((r) => [r.x, r.z] as [number, number])];
-    drawPolyline(ctx, project, route, 'rgba(69,26,3,.38)',
-      Math.max(2.4, options.hexRadius * 0.2));
-    drawPolyline(ctx, project, route, 'rgba(255,247,214,.78)',
-      Math.max(1.2, options.hexRadius * 0.1), [5, 5]);
+    drawPolyline(ctx, project, route, 'rgba(69,26,3,.35)',
+      Math.max(2.4, step * .2));
+    drawPolyline(ctx, project, route, 'rgba(255,247,214,.85)',
+      Math.max(1.2, step * .1), [5, 5]);
   }
-
   if (options.clouds) {
     const cloudPoints: [number, number, number][] = [
       [-318, -292, 54], [318, -250, 62], [332, 238, 76],
-      [-286, 318, 70], [96, 336, 58],
-    ];
+      [-286, 318, 70], [96, 336, 58]];
     for (const [x, z, r] of cloudPoints) {
       const [cx, cy] = project(x, z);
       const [ex] = project(x + r, z);
       const radius = Math.abs(ex - cx);
       for (let i = 0; i < 5; i += 1) {
-        const ox = (terrainHash(x, z, i) - 0.5) * radius * 1.25;
-        const oy = (terrainHash(z, x, i + 9) - 0.5) * radius * 0.42;
-        const puff = radius * (0.34 + terrainHash(x, z, i + 20) * 0.3);
-        const g = ctx.createRadialGradient(
-          cx + ox, cy + oy, 0, cx + ox, cy + oy, puff,
-        );
+        const ox = (terrainHash(x, z, i) - .5) * radius * 1.25;
+        const oy = (terrainHash(z, x, i + 9) - .5) * radius * .42;
+        const puff = radius * (.34 + terrainHash(x, z, i + 20) * .3);
+        const g = ctx.createRadialGradient(cx + ox, cy + oy, 0,
+          cx + ox, cy + oy, puff);
         g.addColorStop(0, 'rgba(255,255,255,.52)');
         g.addColorStop(1, 'rgba(255,255,255,0)');
         ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.arc(cx + ox, cy + oy, puff, 0, Math.PI * 2);
+        ctx.beginPath(); ctx.arc(cx + ox, cy + oy, puff, 0, Math.PI * 2);
         ctx.fill();
       }
     }
