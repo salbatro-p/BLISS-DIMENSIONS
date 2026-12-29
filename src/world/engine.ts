@@ -2875,7 +2875,7 @@ export class WorldEngine {
       }
       // Only large props cast shadows; small dressing (lanterns,
       // flowers, crates...) would each cost a shadow draw call.
-      holder.userData.castOk = /stall|workbench|tent|cart|tree|arch|fence|tower|temple|house|hut|dock|bridge|shipwreck|castle|watermill|crypt/.test(d.key);
+      holder.userData.castOk = (d.y ?? 0) <= 20 && /tower|temple|house|hut|dock|bridge|shipwreck|castle|watermill|crypt/.test(d.key);
       this.decorGroup.add(holder);
       this.glbModels++;
       if (model.animations.length) {
@@ -4832,6 +4832,35 @@ export class WorldEngine {
         return n;
       };
       this.statsTick += 1;
+      if (this.statsTick % 8 === 1) {
+        const frustum = new THREE.Frustum().setFromProjectionMatrix(
+          new THREE.Matrix4().multiplyMatrices(
+            this.camera.projectionMatrix, this.camera.matrixWorldInverse));
+        const approx = (root: THREE.Object3D) => {
+          let main = 0; let shadow = 0;
+          root.traverse((o) => {
+            const m = o as THREE.Mesh;
+            if (!m.isMesh && !(o as THREE.Sprite).isSprite) return;
+            let q: THREE.Object3D | null = o; let vis = true;
+            while (q) { if (!q.visible) vis = false; q = q.parent; }
+            if (!vis) return;
+            if (o.layers.test(this.camera.layers)
+              && (!(o as THREE.Mesh).frustumCulled
+                || frustum.intersectsObject(o))) main++;
+            if (m.isMesh && m.castShadow && this.sun.castShadow) shadow++;
+          });
+          return `${main}+${shadow}`;
+        };
+        ds.renderApprox = [
+          `decor:${approx(this.decorGroup)}`,
+          `poi:${approx(this.poiGroup)}`,
+          `district:${approx(this.districtGroup)}`,
+          `region:${approx(this.regionGroup)}`,
+          `hero:${approx(this.heroGroup)}`,
+          `agents:${approx(this.agents.group)}`,
+          `scene:${approx(this.scene)}`,
+        ].join(' ');
+      }
       if (this.statsTick % 8 === 1) ds.visibleMeshes = [
         `decor:${countVisible(this.decorGroup)}`,
         `poi:${countVisible(this.poiGroup)}`,
@@ -4855,29 +4884,29 @@ export class WorldEngine {
       };
       for (const obj of this.poiGroup.children) {
         const d = distTo(obj);
-        obj.visible = d < 88;
+        obj.visible = d < 78;
         if (obj.visible) {
-          gateShadow(obj, d < 42
+          gateShadow(obj, d < 26
             && obj.userData.poiKind !== 'chest'
             && obj.userData.poiKind !== 'risk');
           for (const child of obj.children) {
-            if (child.name === 'poi-marker') child.visible = d < 55;
-            if (child.name === 'poi-ring') child.visible = d < 42;
+            if (child.name === 'poi-marker') child.visible = d < 38;
+            if (child.name === 'poi-ring') child.visible = d < 30;
           }
         }
       }
       for (const obj of this.decorGroup.children) {
         const d = distTo(obj);
-        obj.visible = d < 88 || obj.userData.backdrop === true;
+        obj.visible = d < 78 || obj.userData.backdrop === true;
         if (obj.visible) {
-          gateShadow(obj, d < 42 && obj.userData.castOk === true);
+          gateShadow(obj, d < 22 && obj.userData.castOk === true);
         }
       }
       for (const obj of this.districtGroup.children) {
         const d = distTo(obj);
         obj.visible = d < 165;
         if (obj.visible) {
-          gateShadow(obj, d < 55);
+          gateShadow(obj, d < 32);
           const sign = obj.getObjectByName('city-sign') as
             THREE.Sprite | undefined;
           if (sign) {
@@ -4888,19 +4917,19 @@ export class WorldEngine {
         }
       }
       for (const obj of this.placementGroup.children) {
-        gateShadow(obj, distTo(obj) < 42);
+        gateShadow(obj, distTo(obj) < 26);
       }
       const camDir = new THREE.Vector3();
       this.camera.getWorldDirection(camDir);
       for (const r of this.regionLabels) {
         const d = Math.hypot(r.x - this.heroPos.x, r.z - this.heroPos.z);
-        r.ring.visible = d < 130;
+        r.ring.visible = d < 90;
       }
       for (const m of this.gateMarkers) {
         // Sea-gate ⛔ markers also respect the gate state.
         const seaMarker = Math.abs(m.position.x
           - this.terrain.layout.seaChannel.x0) < 1;
-        m.visible = distTo(m) < 165 && (!seaMarker || !this.seaGateOpen);
+        m.visible = distTo(m) < 120 && (!seaMarker || !this.seaGateOpen);
       }
       if (this.opts.gateSite) {
         this.gateGroup.visible = Math.hypot(
