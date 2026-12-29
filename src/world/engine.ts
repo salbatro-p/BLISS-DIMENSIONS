@@ -59,8 +59,8 @@ interface Palette {
 const PALETTES: Palette[] = [
   { t: 0.0, top: '#0b1026', bottom: '#1c2447', fog: '#141a33', sun: '#8fb7ff', sunI: 0.25, hemiI: 0.35, stars: 1 },
   { t: 0.22, top: '#2c3e70', bottom: '#e8a06a', fog: '#8d7d8f', sun: '#ffb37a', sunI: 0.9, hemiI: 0.55, stars: 0.25 },
-  { t: 0.32, top: '#2f7fe0', bottom: '#ffe0ae', fog: '#cfe0e4', sun: '#fff2d9', sunI: 2.0, hemiI: 1.0, stars: 0 },
-  { t: 0.5, top: '#1f7fe0', bottom: '#eaf7ff', fog: '#cfe9f5', sun: '#ffffff', sunI: 2.3, hemiI: 1.1, stars: 0 },
+  { t: 0.32, top: '#1e8fe8', bottom: '#fff0c2', fog: '#d8f0f2', sun: '#fff2d9', sunI: 2.25, hemiI: 1.12, stars: 0 },
+  { t: 0.5, top: '#1593e6', bottom: '#f2fbff', fog: '#d9f2f7', sun: '#ffffff', sunI: 2.55, hemiI: 1.22, stars: 0 },
   { t: 0.68, top: '#2b7cd3', bottom: '#ffcf8f', fog: '#e8d9ae', sun: '#ffdf9e', sunI: 2.1, hemiI: 0.9, stars: 0 },
   { t: 0.78, top: '#3a3f7d', bottom: '#f08a4b', fog: '#9a7d8a', sun: '#ff9a5c', sunI: 0.8, hemiI: 0.55, stars: 0.3 },
   { t: 0.88, top: '#101736', bottom: '#2a2f57', fog: '#1a2040', sun: '#8fb7ff', sunI: 0.25, hemiI: 0.35, stars: 1 },
@@ -367,7 +367,7 @@ export class WorldEngine {
     this.renderer.setPixelRatio(this.basePixelRatio * this.resolutionScale);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.13;
+    this.renderer.toneMappingExposure = 1.22;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     const canvas = this.renderer.domElement;
@@ -1457,7 +1457,7 @@ export class WorldEngine {
   setCosmetics(hat: boolean, capeColor: string | null): void {
     this.cosmeticsState = { hat, capeColor };
     // Cape tint rides the hero's own cape mesh (no separate model).
-    this.heroCapeMat?.color.set(capeColor ?? '#35a7ff');
+    this.heroCapeMat?.color.set(capeColor ?? '#8fd8ec');
     if (!hat) {
       if (this.hatMesh) this.hatMesh.visible = false;
       return;
@@ -2619,13 +2619,13 @@ export class WorldEngine {
             || name.includes('mask') || name.includes('head')) {
             const mat = (mesh.material as THREE.MeshStandardMaterial).clone();
             mat.emissive = new THREE.Color('#17557f');
-            mat.emissiveIntensity = 0.5;
+            mat.emissiveIntensity = 0.05;
             if (name.includes('cape')) {
               this.heroCapeMat = mat;
-              mat.color.set(this.cosmeticsState.capeColor ?? '#35a7ff');
-            } else if (name.includes('body')) mat.color.set('#c7dbff');
-            else if (name.includes('head')) mat.color.set('#bfe0ff');
-            else mat.color.set('#ffd166');
+              mat.color.set(this.cosmeticsState.capeColor ?? '#8fd8ec');
+            } else if (name.includes('body')) mat.color.set('#b8e6f2');
+            else if (name.includes('head')) mat.color.set('#c8ecf6');
+            else mat.color.set('#2a7a8c');
             mesh.material = mat;
           }
         });
@@ -2819,6 +2819,17 @@ export class WorldEngine {
       { key: 'decor-jack-o-lantern', x: 290, z: 50 },
       { key: 'decor-snowman', x: -104, z: -252, rot: 0.4 },
       { key: 'decor-hot-air-balloon', x: -32, z: -74, y: 19 },
+      // v3.3 campus vista + floating-island backdrop (existing CC0):
+      { key: 'decor-house-medieval', x: -19, z: -30, rot: 0.45, scale: 1.7 },
+      { key: 'decor-house-medieval', x: 19, z: -32, rot: -0.45, scale: 1.7 },
+      { key: 'decor-flag-red', x: -5.6, z: -12.5, rot: 0.2 },
+      { key: 'decor-flag-blue', x: 5.6, z: -12.5, rot: -0.2 },
+      { key: 'decor-mountain', x: -58, z: -118, y: 34, rot: 0.5, scale: 1.15 },
+      { key: 'decor-temple', x: -58, z: -118, y: 43, rot: 0.4, scale: 0.8 },
+      { key: 'decor-mountain', x: 64, z: -132, y: 40, rot: -0.4, scale: 0.95 },
+      { key: 'decor-crystal', x: 64, z: -132, y: 49, scale: 1.4 },
+      { key: 'decor-crystal', x: -34, z: -96, y: 30, scale: 1.1 },
+      { key: 'decor-crystal', x: 38, z: -104, y: 36, scale: 1.2 },
     ];
     // Lesson City themed architecture (real GLBs per city theme).
     for (const site of this.terrain.layout.districts) {
@@ -2858,7 +2869,8 @@ export class WorldEngine {
       holder.scale.setScalar(d.scale ?? 1);
       // Horizon silhouettes survive distance culling (fog-faded).
       if (d.key.includes('mountain') || d.key.includes('windmill')
-        || d.key.includes('hot-air-balloon') || d.key.includes('castle')) {
+        || d.key.includes('hot-air-balloon') || d.key.includes('castle')
+        || (d.y ?? 0) > 20 || d.key.includes('watchtower')) {
         holder.userData.backdrop = true;
       }
       // Only large props cast shadows; small dressing (lanterns,
@@ -3362,7 +3374,7 @@ export class WorldEngine {
     }
     mixInto(this.sun.color, a.sun, b.sun);
     this.sun.intensity = lerp(a.sunI, b.sunI, f);
-    this.hemi.intensity = lerp(a.hemiI, b.hemiI, f) * 0.62;
+    this.hemi.intensity = lerp(a.hemiI, b.hemiI, f) * 0.78;
     const starO = lerp(a.stars, b.stars, f);
     (this.stars.material as THREE.PointsMaterial).opacity = starO;
     this.stars.visible = starO > 0.03;
