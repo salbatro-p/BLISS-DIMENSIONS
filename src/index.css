@@ -2846,3 +2846,78 @@ button:focus-visible{outline:2px solid var(--gold-pale);outline-offset:2px}
   background:linear-gradient(165deg,#143d7a,#071633);color:#fff6da;
   font-weight:800;font-size:12.5px}
 .dev-stages-list button:active{transform:scale(.98);border-color:#ffe9a8}
+
+/* ===== v3.6 owner corrections =====
+   1) No white/half-screen flash on Play: navy everywhere + cover.
+   2) Summon companions: title only at bottom, tap -> smooth rise.
+   3) Full map in landscape: large, side rail, not a small square. */
+html,body,#root{background:#04102a}
+.world-entry-cover{position:fixed;inset:0;z-index:95;pointer-events:none;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;
+  background:radial-gradient(80% 65% at 50% 38%,#123a73,#04102a 72%);
+  color:#ffe9a8;letter-spacing:.14em;font-size:19px;
+  opacity:1;transition:opacity .36s ease}
+.world-entry-cover.fading{opacity:0}
+.world-entry-cover .loading-emblem{width:104px;height:104px;border-radius:24px;
+  border:2.5px solid var(--gold-line);box-shadow:0 18px 44px rgba(0,0,0,.6),0 0 34px rgba(232,170,49,.35)}
+
+/* Collapsible summon tray */
+.hud-party.summon-tray{transition:transform .52s cubic-bezier(.22,1,.36,1)}
+.hud-party.summon-tray.collapsed{transform:translate(-50%,calc(100% - 26px))}
+button.summon-tray-title{cursor:pointer;font-family:inherit;min-height:30px}
+.summon-tray-chevron{color:#2ee6a8;font-size:12px;line-height:1}
+.hud-equipped{transition:opacity .4s ease,transform .52s cubic-bezier(.22,1,.36,1)}
+.hud-equipped.tray-collapsed{opacity:0;pointer-events:none;transform:translateY(30px)}
+
+/* Landscape full map: the map IS the screen, controls in a side rail */
+@media (orientation:landscape){
+  .world-fullmap{
+    display:grid;gap:8px 12px;
+    grid-template-columns:212px 1fr;
+    grid-template-rows:auto auto minmax(0,1fr) auto;
+    grid-template-areas:"head map" "filters map" "legend map" "travel map";
+    padding:calc(8px + var(--safe-top)) 12px calc(8px + var(--safe-bottom));
+  }
+  .world-fullmap-head{grid-area:head;flex-direction:column;align-items:stretch;gap:6px}
+  .world-fullmap-head strong{font-size:21px;color:#ffe9a8}
+  .world-fullmap-head span{flex:none;font-size:11.5px;line-height:1.45;color:#bfe9ff}
+  .world-fullmap-head button{justify-content:center}
+  .map-canvas-wrap{grid-area:map;align-self:center;justify-self:center;
+    width:min(calc(100dvh - 16px),calc(100vw - 248px))}
+  .world-fullmap .map-canvas-wrap canvas{
+    border:2.5px solid rgba(232,170,49,.9);
+    box-shadow:0 22px 54px rgba(0,0,0,.62),0 0 0 5px rgba(7,22,51,.85),
+      0 0 34px rgba(232,170,49,.28),inset 0 0 0 1px rgba(255,246,218,.3)}
+  .map-filters{grid-area:filters;flex-direction:column;align-items:stretch;gap:6px}
+  .map-filters .filter-chip{justify-content:flex-start;min-height:38px;font-size:13px}
+  .world-fullmap-legend{grid-area:legend;flex-direction:column;align-items:flex-start;
+    gap:5px;overflow-y:auto;font-size:11.5px;color:#dbeafe;padding-inline-start:2px}
+  .world-fullmap-travel{grid-area:travel;display:grid;
+    grid-template-columns:repeat(4,1fr);gap:5px;margin-top:0}
+  .world-fullmap-travel button{min-height:34px}
+  .map-pin-card{position:absolute;z-index:6;right:18px;bottom:16px;
+    width:min(300px,40vw);box-shadow:0 18px 44px rgba(0,0,0,.6)}
+  .map-zoom-rail{right:12px;padding:10px 7px;gap:8px}
+  .map-zoom-rail button{width:38px;height:38px;min-height:38px;font-size:22px}
+  .map-zoom-rail input[type='range']{height:min(150px,34dvh)}
+}
+@media (prefers-reduced-motion:reduce){
+  .hud-party.summon-tray,.hud-equipped,.world-entry-cover{transition:none}
+}
+.world-hud-layer .hud-party.summon-tray{transition:transform .52s cubic-bezier(.22,1,.36,1),opacity .45s ease}
+.world-hud-layer .hud-party.summon-tray.open{transform:translate(-50%,0)}
+.world-hud-layer .hud-party.summon-tray.collapsed{transform:translate(-50%,calc(100% - 26px))}
+.hud-party.summon-tray.collapsed .hud-exp{opacity:0;pointer-events:none}
+.summon-tray .hud-exp{transition:opacity .3s ease}
+@media (orientation:landscape) and (max-height:480px){
+  .world-fullmap-head{flex-direction:row;flex-wrap:wrap;align-items:center}
+  .world-fullmap-head strong{font-size:19px}
+  .world-fullmap-head span{display:none}
+  .world-fullmap-head button{min-height:38px;padding:0 12px;font-size:13px}
+  .map-filters{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+  .map-filters .filter-chip{min-height:34px;font-size:12px;padding:3px 7px}
+  .world-fullmap-legend{font-size:10.5px;gap:3px;min-height:0}
+  .world-fullmap-travel button{min-height:30px;height:30px}
+}
+.hud-equipped{visibility:visible}
+.hud-equipped.tray-collapsed{visibility:hidden;transition:opacity .25s ease,transform .52s cubic-bezier(.22,1,.36,1),visibility 0s linear .3s}
