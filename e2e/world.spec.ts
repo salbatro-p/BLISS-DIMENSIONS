@@ -297,6 +297,7 @@ test('world 720x1600: day, panel and night screenshots', async ({ page }) => {
 
 test('bandit training: parts flash, recitation wins, catalogue pays nothing', async ({ page }) => {
   const errors: string[] = [];
+  await page.setViewportSize({ width: 800, height: 360 });
   await page.addInitScript((save) => {
     localStorage.setItem('bliss-dimensions-save', save);
   }, seededSave());
@@ -306,6 +307,21 @@ test('bandit training: parts flash, recitation wins, catalogue pays nothing', as
   const overlay = page.getByTestId('encounter');
   await expect(overlay).toBeVisible();
   await expect(overlay).toHaveAttribute('data-encounter-type', 'bandit-ambush');
+  // v3.7 lesson flow: teach well with worked example FIRST; nothing
+  // flashes and no question until the player presses Skip.
+  await expect(page.getByTestId('encounter-teach')).toBeVisible();
+  await expect(page.getByTestId('encounter-worked-example'))
+    .toBeVisible();
+  await expect(page.getByTestId('encounter-flash')).toHaveCount(0);
+  await expect(page.getByTestId('encounter-produce')).toHaveCount(0);
+  await page.waitForTimeout(2200); // teach never auto-advances
+  await expect(page.getByTestId('encounter-teach')).toBeVisible();
+  await page.screenshot({
+    path: 'qa-screenshots/encounter-teach-800x360.png' });
+  await page.getByTestId('encounter-teach-skip').click();
+  // Only after Skip: quick answered example before the question.
+  await expect(page.getByTestId('encounter-quick-example'))
+    .toBeVisible();
   // Collect the flashing parts in order (each flashes then disappears).
   const parts: string[] = [];
   const seenSteps = new Set<string>();
@@ -709,7 +725,7 @@ test('v2.6 UI grammar: tab shell, bag, box, build, pause, HUD clusters', async (
   expect(errors).toEqual([]);
 });
 
-test('v3.6 landscape: collapsible summon tray + large map', async ({ page }) => {
+test('v3.7 landscape: summon combat + collapsible tray + large map', async ({ page }) => {
   const errors: string[] = [];
   await page.setViewportSize({ width: 800, height: 360 });
   await page.addInitScript((save) => {
@@ -752,6 +768,16 @@ test('v3.6 landscape: collapsible summon tray + large map', async ({ page }) => 
   expect(joy!.x + joy!.width).toBeLessThanOrEqual(tray!.x + 4);
   expect(jump!.x).toBeGreaterThanOrEqual(tray!.x + tray!.width - 4);
   await page.screenshot({ path: 'qa-screenshots/hud-v36-landscape-800x360.png' });
+  // v3.7: summoned starter shows real combat stat in the tray.
+  await page.getByTestId('capsule-wild-blob').click();
+  await expect(page.getByTestId('companion-combat-stat')).toBeVisible();
+  await expect(page.getByTestId('companion-combat-stat'))
+    .toContainText('⚔️');
+  await expect(page.getByTestId('summon-acquire-note')).toBeVisible();
+  await expect(page.getByTestId('summon-acquire-note'))
+    .toContainText('%15');
+  await page.screenshot({
+    path: 'qa-screenshots/hud-v37-summon-combat-800x360.png' });
   // v3.6: landscape full map is LARGE (fills the height), side rail.
   await page.getByTestId('world-open-map').click();
   await expect(page.getByTestId('world-fullmap')).toBeVisible();
