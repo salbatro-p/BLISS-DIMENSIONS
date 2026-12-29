@@ -222,6 +222,7 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
   const setTeamMember = useGame((s) => s.setTeamMember);
   const markIntroduced = useGame((s) => s.markIntroduced);
   const passRing = useGame((s) => s.passRing);
+  const devCompleteToRing = useGame((s) => s.devCompleteToRing);
   const setPlayerPosition = useGame((s) => s.setPlayerPosition);
   const waypoint = world.continent?.waypoint ?? null;
   const setWaypoint = useGame((s) => s.setWaypoint);
@@ -255,6 +256,8 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
   const [rain, setRain] = useState(false);
   const [panel, setPanel] = useState<Panel | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  // TEMPORARY developer stages (owner order, remove at dev end).
+  const [devOpen, setDevOpen] = useState(false);
   // v2.6 UI grammar state: box selection, build recipe, capture
   // shake rehearsal, quit confirm, HUD wake clock.
   const [selectedCreature, setSelectedCreature] = useState<string | null>(null);
@@ -2350,7 +2353,7 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
       data-active={joyActive ? '1' : '0'}
       role="application" aria-label="joystick"
       style={{ position: 'absolute', left: 0, bottom: 0,
-        width: 'min(52vw, 210px)', height: 210, zIndex: 6,
+        width: 'min(38vw, 160px)', height: 170, zIndex: 6,
         touchAction: 'none', userSelect: 'none',
         WebkitUserSelect: 'none' }}>
       <div ref={joyBaseRef}
@@ -2404,6 +2407,11 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
           aria-label={tr ? 'Duraklat / seçenekler' : 'إيقاف مؤقت / الخيارات'}
           onClick={() => { setMenuOpen(false); setPanel('options'); }}>
           <ArrowLeft size={20} />
+        </button>
+        <button type="button" className="dev-stages-btn"
+          data-testid="dev-stages-btn"
+          onClick={() => setDevOpen(true)}>
+          🛠️ {tr ? 'Aşamalar' : 'المراحل'}
         </button>
         <div className="world-vitals" data-testid="world-power">
           <img
@@ -2831,6 +2839,78 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
             </span>
           </div>
         </div>
+
+        {devOpen && (
+          <div className="dev-stages-panel" data-testid="dev-stages-panel"
+            role="dialog" aria-label={tr ? 'Geliştirici aşamaları' : 'مراحل المطور'}>
+            <header>
+              <strong>🛠️ {tr ? 'Geliştirici aşamaları (geçici)' : 'مراحل المطور (مؤقت)'}</strong>
+              <button type="button" data-testid="dev-stages-close"
+                onClick={() => setDevOpen(false)}>✕</button>
+            </header>
+            <p>{tr
+              ? 'Her aşama, sanki bitirmişsin gibi açılır — sınav yok.'
+              : 'كل مرحلة تتفتح كأنك كملتها — بلا امتحانات.'}</p>
+            <div className="dev-stages-list">
+              <button type="button" data-testid="dev-stage-main"
+                onClick={() => { setDevOpen(false);
+                  engineRef.current?.teleportDev(0, 9); }}>
+                🏠 Main
+              </button>
+              {RINGS.map((ring) => (
+                <button key={ring.index} type="button"
+                  data-testid={`dev-stage-ring-${ring.index + 1}`}
+                  onClick={() => {
+                    devCompleteToRing(ring.index + 1);
+                    setDevOpen(false);
+                    engineRef.current?.teleportDev(
+                      0, -(ring.radius - 8));
+                  }}>
+                  {ring.kind === 'review' ? '🔁' : '📚'}{' '}
+                  {ring.lessonTo}.L{ring.kind === 'review'
+                    ? (tr ? ' tekrar' : ' مراجعة') : ''}
+                  {(world.ringsPassed ?? 0) > ring.index ? ' ✓' : ''}
+                </button>
+              ))}
+              {REGIONS.map((r) => (
+                <button key={r.id} type="button"
+                  data-testid={`dev-stage-region-${r.n}`}
+                  onClick={() => {
+                    devCompleteToRing(RINGS.length, r.n === 15);
+                    setDevOpen(false);
+                    engineRef.current?.teleportDev(r.x, r.z + 8);
+                  }}>
+                  🏙️ {tr ? r.nameTr : r.nameAr}
+                </button>
+              ))}
+              <button type="button" data-testid="dev-stage-sea"
+                onClick={() => { devCompleteToRing(RINGS.length);
+                  setDevOpen(false);
+                  engineRef.current?.teleportDev(202, 0); }}>
+                🌊 {tr ? 'Deniz / gemi' : 'البحر / السفينة'}
+              </button>
+              <button type="button" data-testid="dev-stage-continent"
+                onClick={() => { devCompleteToRing(RINGS.length, true);
+                  setDevOpen(false);
+                  engineRef.current?.teleportDev(293, 0); }}>
+                🌍 {tr ? 'Kıta' : 'القارة'}
+              </button>
+              <button type="button" data-testid="dev-stage-gate"
+                onClick={() => { devCompleteToRing(RINGS.length, true);
+                  setDevOpen(false);
+                  engineRef.current?.teleportDev(GATE_SITE.x, GATE_SITE.z - 24); }}>
+                ⛩️ {tr ? 'Kapı açık (8 taş)' : 'البوابة مفتوحة (8 أحجار)'}
+              </button>
+              <button type="button" data-testid="dev-stage-all"
+                onClick={() => { devCompleteToRing(RINGS.length, true);
+                  setDevOpen(false);
+                  showToast(tr ? '🛠️ Her şey tamam sayıldı'
+                    : '🛠️ كل شيء محسوب مكملا'); }}>
+                👑 {tr ? 'Her şeyi tamamla' : 'كمل كل شيء'}
+              </button>
+            </div>
+          </div>
+        )}
         {captureDrama && (
           <div className="capture-drama" data-testid="capture-drama"
             role="status" style={{ borderColor: captureDrama.color }}>
