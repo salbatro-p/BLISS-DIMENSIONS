@@ -255,3 +255,35 @@ Play does not stall on load/compile. E2E asserts collapsed title-only
 tray, smooth rise to bottom-flush, entry cover gone, and landscape
 map canvas >=330px at 800x360. Not device-verified: Galaxy M12
 decides rotation feel and touch.
+
+
+## v3.7.0 — companions actually fight (2026-12-30)
+Owner report: early companions were too weak to help kill enemies
+and had no role; replace/repair any useless summon creature. Audit
+found auto-attack was 3 damage every 2.5s, only vs fully-alerted
+enemies within 18m, invisible, and shielded enemies could never be
+finished by it. Now starter auto-combat is 9 base damage every 1.5s
+(range 28m), smart targeting (attacking/marked/tile-thief/low-HP
+first), shield-pool break then companion can finish, job effect on
+every hit and empowered 4th hit (guard knockback, scout mark, sing
+slow, gather tile recovery, craft shield shred, cook heal), visible
+bolt + damage number, scaling by evolution stage/bond/family/job
+counter, production strike +6..16 companion bonus, tile hit 2->6.
+All 12 summonables have a named combat role in
+SUMMON_COMBAT_ROLES: starters replaced as helper-only (green drop =
+front-line striker, mushroom = slowing controller) and hybrids get
+distinct jobs/families instead of defaulting to gather/guard; tray
+and creature detail show combat stat/role. Tests prove starter kills
+a minion unaided in <=3 hits, breaks shield then finishes a thief,
+and every summonable deals >=14 best-counter / >=9 vs minion.
+Acquisition is now explained visibly in the open summon tray and at
+the top of the creatures panel (family production -> 15% joins,
+40%/70% evolves, hybrid from two parents + two mastered rules;
+wrong 100% detail text corrected). Not device-verified: Galaxy M12
+decides feel.
+Lesson flow (owner order): every encounter rule first TEACHES the
+lesson well (why + full why-card + step-by-step worked answered
+example from a different instance) and stays there with no timer
+until the player presses Skip; only then a quick answered example
+of the current question flashes (1.6s), then part flashes, then
+production. E2E asserts teach-first/no-auto-advance/Skip/quick.
