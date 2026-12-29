@@ -2714,3 +2714,135 @@ button:focus-visible{outline:2px solid var(--gold-pale);outline-offset:2px}
 @media (orientation:portrait){
   .hud-party.summon-tray{width:min(324px,92vw);bottom:calc(136px + var(--safe-bottom))}
 }
+
+/* ===== v3.5 owner correction: LANDSCAPE gameplay, reference HUD =====
+   After Play the phone locks landscape (native plugin). The summon
+   companions live INSIDE one ornate tray flush with the bottom edge,
+   centre screen, exactly like the reference skill bar — never above
+   the buttons, never protruding cards. Portrait only shows a rotate
+   hint while the lock engages. */
+@media (orientation:portrait){
+  .hud-party.summon-tray{width:min(324px,92vw);bottom:calc(6px + var(--safe-bottom))}
+  .app-world .world-main::after{
+    content:'↻  أدر الهاتف للعب أفقيًا · Telefonu yatay çevir';
+    position:fixed;inset:0;z-index:90;display:flex;align-items:center;
+    justify-content:center;text-align:center;padding:24px;
+    background:radial-gradient(80% 60% at 50% 40%,rgba(18,58,115,.88),rgba(4,13,32,.94));
+    color:#ffe9a8;font-size:20px;font-weight:900;letter-spacing:.02em;
+    pointer-events:none;
+  }
+}
+@media (orientation:landscape){
+  /* Top-left identity, like the reference medallion + angled bars */
+  .world-back{left:10px;top:calc(10px + var(--safe-top));width:40px;height:40px}
+  .world-vitals{left:56px;top:calc(8px + var(--safe-top));padding:6px 18px 7px 6px}
+  .world-portrait{width:50px;height:50px}
+  .world-compass-strip{left:56px;top:calc(80px + var(--safe-top));width:188px}
+  .world-nameplate,.world-sea-line{display:none}
+  /* Top-centre currency pills, reference position */
+  .hud-currency{top:calc(10px + var(--safe-top));left:50%;right:auto;
+    transform:translateX(-50%);z-index:5}
+  .hud-currency span{padding:6px 16px;font-size:14px;border-radius:999px;clip-path:none}
+  /* Top-right round minimap medallion + quest tab under it */
+  .world-radar{top:calc(8px + var(--safe-top));right:12px;width:104px;height:104px}
+  .world-radar-btn canvas{width:104px;height:104px}
+  .notice-tab{top:calc(128px + var(--safe-top))}
+  /* Bottom-centre ornate summon tray, flush with the bottom edge */
+  .hud-party.summon-tray{
+    bottom:0;width:min(460px,calc(100vw - 400px));
+    padding:20px 84px 8px 16px;
+    border-bottom:none;border-radius:20px 20px 0 0;
+    background:
+      radial-gradient(120% 130% at 50% -30%,rgba(46,230,168,.16),transparent 55%),
+      linear-gradient(180deg,rgba(16,48,99,.97),rgba(5,16,40,.98) 70%);
+    box-shadow:0 -10px 36px rgba(0,0,0,.55),
+      inset 0 1px 0 rgba(255,246,218,.45),
+      inset 0 0 0 1px rgba(255,233,168,.14);
+  }
+  .hud-party.summon-tray::before,.hud-party.summon-tray::after{
+    content:'◆';position:absolute;bottom:10px;color:var(--gold);
+    font-size:15px;text-shadow:0 0 12px rgba(232,170,49,.9);
+  }
+  .hud-party.summon-tray::before{left:8px}
+  .hud-party.summon-tray::after{right:8px}
+  .summon-tray-title{top:-13px;font-size:12px;padding:4px 20px;
+    transform:translateX(calc(-100% - 6px));
+    box-shadow:0 6px 18px rgba(0,0,0,.5),0 0 18px rgba(232,170,49,.35)}
+  .summon-tray .hud-exp{top:-13px;bottom:auto;width:164px;
+    transform:translateX(6px);padding:4px 12px;font-size:9px;
+    box-shadow:0 6px 18px rgba(0,0,0,.5)}
+  .summon-tray .capsule-bar{gap:8px}
+  .summon-tray .capsule-btn,.summon-tray .capsule-empty{
+    min-height:60px;border-radius:12px;
+    background:radial-gradient(90% 90% at 50% 18%,rgba(64,145,255,.35),transparent 60%),
+      linear-gradient(165deg,#143d7a,#071633);
+    border:2px solid var(--gold-line);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.35),
+      inset 0 0 0 1px rgba(255,233,168,.12),0 8px 18px rgba(0,0,0,.45);
+  }
+  .summon-tray .capsule-btn.out{
+    border-color:#2ee6a8;
+    box-shadow:0 0 0 2px rgba(46,230,168,.35),0 0 22px rgba(46,230,168,.55),
+      inset 0 1px 0 rgba(255,255,255,.4);
+  }
+  .summon-portrait{font-size:27px}
+  .summon-name{font-size:11px}
+  .summon-state{font-size:9px}
+  .summon-tray .capsule-charge{display:none}
+  /* Partner skill seated INSIDE the tray's right end, reference HP/MP
+     corner — no more oval card floating above the tray. */
+  .hud-equipped{
+    right:auto;bottom:8px;z-index:6;
+    left:calc(50% + min(230px,calc((100vw - 400px) / 2)) - 76px);
+  }
+  .partner-skill-btn.equipped-slot{
+    width:60px;height:60px;min-height:60px;border-radius:50%;
+    border:2.5px solid var(--gold);
+    background:radial-gradient(90% 90% at 50% 15%,rgba(255,209,102,.4),transparent 60%),
+      linear-gradient(165deg,#1d4e8f,#071633);
+    box-shadow:0 0 22px rgba(232,170,49,.45),inset 0 1px 0 rgba(255,255,255,.4);
+  }
+  .partner-skill-caption{display:none}
+  /* Thumbs: joystick bottom-left, action arc bottom-right */
+  .world-joystick{left:16px;bottom:calc(14px + var(--safe-bottom));
+    width:108px;height:108px}
+  .world-bottom-end{right:14px;bottom:calc(12px + var(--safe-bottom))}
+  .world-action-arc{width:128px;height:128px}
+  .world-menu-btn{width:54px;height:54px;min-height:54px;border-radius:50%}
+}
+@media (orientation:landscape) and (max-height:420px){
+  .world-portrait{width:44px;height:44px}
+  .world-compass-strip{top:calc(78px + var(--safe-top))}
+  .world-radar,.world-radar-btn canvas{width:92px;height:92px}
+  .notice-tab{top:calc(112px + var(--safe-top))}
+  .hud-party.summon-tray{padding-top:20px}
+  .summon-tray .capsule-btn,.summon-tray .capsule-empty{min-height:54px}
+  .summon-portrait{font-size:24px}
+  .partner-skill-btn.equipped-slot{width:58px;height:58px;min-height:58px}
+  .world-joystick{width:96px;height:96px}
+  .world-action-arc{width:118px;height:118px}
+}
+
+/* TEMPORARY developer stages button/panel (remove at dev end) */
+.dev-stages-btn{position:absolute;left:10px;top:calc(118px + var(--safe-top));
+  z-index:7;padding:7px 12px;border-radius:999px;border:2px dashed #ffd166;
+  background:rgba(74,13,28,.88);color:#ffe9a8;font-weight:900;font-size:12px;
+  box-shadow:0 8px 22px rgba(0,0,0,.5)}
+.dev-stages-panel{position:fixed;inset:auto 12px 12px auto;z-index:80;
+  width:min(430px,calc(100vw - 24px));max-height:calc(100vh - 24px);
+  display:flex;flex-direction:column;gap:8px;padding:14px;
+  background:linear-gradient(180deg,rgba(16,48,99,.98),rgba(5,16,40,.98));
+  border:2px dashed #ffd166;border-radius:18px;color:#fff6da;
+  box-shadow:0 24px 60px rgba(0,0,0,.65)}
+.dev-stages-panel header{display:flex;justify-content:space-between;
+  align-items:center;gap:10px}
+.dev-stages-panel header button{width:34px;height:34px;border-radius:50%;
+  border:1.5px solid var(--gold-line);background:var(--enamel);color:#fff}
+.dev-stages-panel p{margin:0;font-size:12px;color:#bfe9ff}
+.dev-stages-list{display:grid;grid-template-columns:1fr 1fr;gap:7px;
+  overflow-y:auto;padding-inline-end:2px}
+.dev-stages-list button{min-height:42px;padding:7px 9px;text-align:start;
+  border-radius:11px;border:1.5px solid var(--gold-line);
+  background:linear-gradient(165deg,#143d7a,#071633);color:#fff6da;
+  font-weight:800;font-size:12.5px}
+.dev-stages-list button:active{transform:scale(.98);border-color:#ffe9a8}

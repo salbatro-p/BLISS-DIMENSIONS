@@ -18,6 +18,7 @@ import { ChainReaction } from './modes/ChainReaction';
 import { Lessons } from './modes/Lessons';
 import { Title } from './modes/Title';
 import { setSoundSettings } from './lib/sound';
+import { lockGameplayLandscape, lockMenuPortrait } from './lib/orientation';
 
 // Three.js world is code-split: it loads only when the mode opens.
 const World3D = lazy(() =>
@@ -128,6 +129,13 @@ function Home() {
 export default function App() {
   const { lang, screen, go, setLang, saveFailed, clearSaveFailed } = useGame();
   const settings = useGame((s) => s.settings);
+
+  // v3.5 owner correction: Play -> locked landscape gameplay like
+  // the reference; title/menus stay portrait.
+  useEffect(() => {
+    if (screen === 'world') void lockGameplayLandscape();
+    else void lockMenuPortrait();
+  }, [screen]);
 
   // Persisted sound settings drive the procedural SFX module.
   useEffect(() => {
