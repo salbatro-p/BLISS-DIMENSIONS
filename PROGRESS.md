@@ -211,3 +211,29 @@ square tiles), concentric lesson rings from Main restored as the
 organising structure, 8x zoom preserved. Research principle:
 painterly palette + contour/relief + landmarks + readable labels
 only at useful zoom (Zelda/Genshin map grammar, own art).
+
+## v3.5.0 — landscape gameplay + reference summon tray (2026-12-29)
+Owner correction: summon companions still floated above the buttons
+in portrait. After Play the game now locks sensor-landscape via a
+native Capacitor orientation plugin (title/menus portrait, leaving
+the world returns to portrait; portrait shows a rotate hint while
+the lock engages). HUD rearranged to the reference landscape
+grammar: portrait medallion + bars top-left, currency pills
+top-centre, round minimap medallion top-right, quest tab under it,
+joystick bottom-left, round action arc bottom-right, and the
+"رفقاء الاستدعاء" tray flush with the bottom edge centre screen
+with EXP crown, named companion slots and the partner skill seated
+inside the tray frame (no oval card above it). E2E asserts tray
+bottom-flush/centred and skill-inside-tray at 800x360 + 915x412.
+Also in v3.5.0 (owner follow-ups same night): bright ground lines
+removed — region/site/challenge/base flat rings deleted, lesson-ring
+boundary is now physical rune stones, no neon ribbons over scenery.
+Rigidbody fixes: placement colliders replay after Rapier init (race
+ghosting), grounded landing on collider tops, Y hit detection,
+12 substeps, kinematic body sync once, foot capsule matches 2.05 m
+hero, slope/step angles aligned with climb law, analytic obstacle
+push-out while Rapier loads. TEMPORARY developer stages button
+(🛠️ المراحل) in HUD: every ring/region/sea/continent/gate stage
+bypasses as if done (tutorial, mastered rules, territory, partner,
+tokens/ship, stones/gate for all) with teleport, no exams — remove
+when development completes.
