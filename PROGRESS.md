@@ -237,3 +237,21 @@ push-out while Rapier loads. TEMPORARY developer stages button
 bypasses as if done (tutorial, mastered rules, territory, partner,
 tokens/ship, stones/gate for all) with teleport, no exams — remove
 when development completes.
+
+## v3.6.0 — large landscape map, collapsible summon tray, no Play flash (2026-12-30)
+Owner report on v3.5.0 phone screenshots: tapped full map was small
+and badly laid out in landscape; pressing Play flashed half blue /
+half white. Full map in landscape is now a large map filling the
+screen height with a compact side rail (title/return, pin filters,
+legend, travel numbers) and the zoom rail on the map edge; portrait
+layout unchanged. Summon companions follow the owner's suggestion:
+only the «رفقاء الاستدعاء» title shows at the bottom, tapping it
+raises the tray (named companions + partner skill) smoothly, tapping
+again lowers it. Play transition: navy window/WebView/body
+backgrounds (native + web), a navy entry cover painted before
+rotation that fades only once the landscape viewport is stable, and
+the 3D world chunk preloads during idle time on the title screen so
+Play does not stall on load/compile. E2E asserts collapsed title-only
+tray, smooth rise to bottom-flush, entry cover gone, and landscape
+map canvas >=330px at 800x360. Not device-verified: Galaxy M12
+decides rotation feel and touch.
