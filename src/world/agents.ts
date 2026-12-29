@@ -32,8 +32,10 @@ import {
   steerWander, type EnemyIntent,
 } from '../lib/brain';
 import {
-  COMPANION_AUTO_COOLDOWN, HERO_MELEE_DMG, SHIELD_FAMILY,
-  companionAutoResult, finisherDamage, heroMeleeResult,
+  COMPANION_AUTO_RANGE, COMPANION_EMPOWER_EVERY, HERO_MELEE_DMG,
+  SHIELD_FAMILY, companionAutoCooldown, companionAutoDamage,
+  companionAutoResult, companionTargetScore, finisherDamage,
+  heroMeleeResult, type CompanionCombatProfile,
 } from '../lib/summonCombat';
 import type { CreatureJob } from '../lib/world';
 
@@ -1191,25 +1193,103 @@ export class EnemyAgents {
   }
 
   private autoTimer = 0;
-  /** Companion auto-attack chip (never finishes shielded). */
-  companionAutoTick(dt: number, summoned: boolean,
-    x: number, z: number): boolean {
-    if (!summoned) { this.autoTimer = 0; return false; }
+  private autoHits = 0;
+  /**
+   * Companion auto-combat (v3.7): smart targeting (attacking/marked/
+   * tile-thief/low-HP first), real starter damage, shield-pool break,
+   * and a job effect on every 4th (empowered) hit. Returns the hit
+   * so the engine can draw the bolt + damage number — help the
+   * player can SEE, not silent chip damage.
+   */
+  companionAutoTick(
+    dt: number, profile: CompanionCombatProfile | null,
+    heroX: number, heroZ: number, fromX = heroX, fromZ = heroZ,
+  ): {
+    damage: number; x: number; z: number; killed: boolean;
+    shieldBroke: boolean; empowered: boolean; heal: number;
+    kind: AgentKind;
+  } | null {
+    if (!profile) { this.autoTimer = 0; this.autoHits = 0; return null; }
     this.autoTimer -= dt;
-    if (this.autoTimer > 0) return false;
-    this.autoTimer = COMPANION_AUTO_COOLDOWN;
-    let target: Agent | null = null; let bestD = 18;
+    if (this.autoTimer > 0) return null;
+    let target: Agent | null = null; let bestScore = -Infinity;
     for (const a of this.agents) {
-      if (a.mode === 'dead' || a.meter < 1) continue;
-      const d = Math.hypot(a.x - x, a.z - z);
-      if (d < bestD) { bestD = d; target = a; }
+      if (a.mode === 'dead') continue;
+      const heroDist = Math.hypot(a.x - heroX, a.z - heroZ);
+      const fromDist = Math.hypot(a.x - fromX, a.z - fromZ);
+      if (heroDist > COMPANION_AUTO_RANGE
+        && fromDist > COMPANION_AUTO_RANGE) continue;
+      const hostile = a.meter >= 0.55 || a.hp < a.maxHp
+        || a.markedUntil > this.elapsed || a.attackPhase !== 'none'
+        || a.stoleTile;
+      if (!hostile) continue;
+      const score = companionTargetScore({
+        dist: Math.min(heroDist, fromDist),
+        hpFraction: a.hp / Math.max(1, a.maxHp),
+        marked: a.markedUntil > this.elapsed,
+        attacking: a.attackPhase === 'windup'
+          || a.attackPhase === 'strike',
+        stoleTile: a.stoleTile, alert: a.meter,
+      });
+      if (score > bestScore) { bestScore = score; target = a; }
     }
-    if (!target) return false;
-    target.hp = companionAutoResult(target.hp, target.kind).hp;
-    target.flashT = 0.2;
-    target.staggerT = Math.max(target.staggerT, 0.35);
-    this.killIfDead(target);
-    return true;
+    if (!target) { this.autoTimer = 0.2; return null; }
+    this.autoTimer = companionAutoCooldown(profile);
+    this.autoHits += 1;
+    const empowered = this.autoHits % COMPANION_EMPOWER_EVERY === 0;
+    const damage = companionAutoDamage(profile, target.kind, empowered);
+    let shieldBroke = false;
+    if (!target.shieldBroken) {
+      target.shieldHp -= damage * (profile.job === 'craft' ? 1.6 : 1);
+      if (target.shieldHp <= 0) {
+        target.shieldBroken = true;
+        target.breakWindowUntil = this.elapsed + 6;
+        shieldBroke = true;
+      }
+    }
+    const result = companionAutoResult(
+      target.hp, target.kind, damage, target.shieldBroken);
+    target.hp = result.hp;
+    target.flashT = 0.3;
+    target.staggerT = Math.max(target.staggerT, empowered ? 0.9 : 0.45);
+    target.attackPhase = empowered ? 'none' : target.attackPhase;
+    if (target.meter < 1) this.enterCombat(target);
+    target.lastKnownX = heroX; target.lastKnownZ = heroZ;
+    target.lastSeenAt = this.elapsed;
+    let heal = 0;
+    // Minor job identity on EVERY hit, major effect when empowered.
+    if (profile.job === 'sing') {
+      target.slowUntil = Math.max(target.slowUntil, this.elapsed + 1.6);
+    } else if (profile.job === 'scout') {
+      target.markedUntil = Math.max(
+        target.markedUntil, this.elapsed + 3);
+    } else if (profile.job === 'cook') {
+      heal = 1;
+    }
+    if (empowered) {
+      const dx = target.x - fromX; const dz = target.z - fromZ;
+      const inv = 1 / Math.max(0.5, Math.hypot(dx, dz));
+      if (profile.job === 'guard') {
+        target.knockX += dx * inv * 12;
+        target.knockZ += dz * inv * 12;
+      } else if (profile.job === 'scout') {
+        target.markedUntil = this.elapsed + 8;
+      } else if (profile.job === 'sing') {
+        target.slowUntil = this.elapsed + 4;
+      } else if (profile.job === 'gather' && target.stoleTile) {
+        target.stoleTile = false;
+        target.staggerT = Math.max(target.staggerT, 1.6);
+        this.hooks.onThief?.(false, target.x, target.z);
+      } else if (profile.job === 'cook') {
+        heal = 4; // empowered cook feast tick
+      }
+    }
+    const killed = this.killIfDead(target);
+    this.hooks.onEvent('stagger', target.x, target.z);
+    return {
+      damage, x: target.x, z: target.z, killed, shieldBroke,
+      empowered, heal, kind: target.kind,
+    };
   }
 
   partnerSkillFx(

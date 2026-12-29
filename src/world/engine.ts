@@ -35,6 +35,7 @@ import {
   WORLD_SEED, classifyBiome, type PoiSite,
 } from './terrain';
 import { EnemyAgents } from './agents';
+import type { CompanionCombatProfile } from '../lib/summonCombat';
 import {
   chooseCompanionIntent, steerArrive, steerSeparation,
   type CompanionIntent,
@@ -135,6 +136,12 @@ export class WorldEngine {
     from: THREE.Vector3; to: THREE.Vector3;
   } | null = null;
   private partnerFxKind = '';
+  private companionCombat: CompanionCombatProfile | null = null;
+  private companionBolt: {
+    mesh: THREE.Mesh; label: THREE.Sprite; t: number;
+    from: THREE.Vector3; to: THREE.Vector3;
+  } | null = null;
+  private companionLastHit = '';
   private ringGroup: THREE.Group | null = null;
   private ringPassed = -1;
   // Territory law (v2.6 ring seal): verdict ctx set at construction
@@ -994,6 +1001,10 @@ export class WorldEngine {
     }
   }
   summoned(): string | null { return this.summonedId; }
+  /** Combat profile of the summoned companion (job/stage/bond). */
+  setCompanionCombat(profile: CompanionCombatProfile | null): void {
+    this.companionCombat = profile;
+  }
   /**
    * Throw/release drama: sphere arcs from hero, bursts into a ring,
    * companion pops out celebrating at the landing point.
@@ -3308,8 +3319,58 @@ export class WorldEngine {
       state: this.heroStateStr, frozen: this.frozen || this.inputLocked,
       iframes: this.dodgeTimer > 0,
     }, this.timeOfDay);
-    this.agents.companionAutoTick(
-      simDt, this.summonedId !== null, this.heroPos.x, this.heroPos.z);
+    const summonedEntity = this.companions.find(
+      (c) => c.spec.id === this.summonedId);
+    const autoHit = this.agents.companionAutoTick(
+      simDt, this.summonedId ? this.companionCombat : null,
+      this.heroPos.x, this.heroPos.z,
+      summonedEntity?.group.position.x ?? this.heroPos.x,
+      summonedEntity?.group.position.z ?? this.heroPos.z);
+    if (autoHit) {
+      if (autoHit.heal > 0) this.healFromCompanion(autoHit.heal);
+      this.companionReact('celebrate');
+      this.companionLastHit = `${autoHit.damage}:${autoHit.kind}`
+        + `${autoHit.killed ? ':kill' : ''}`
+        + `${autoHit.shieldBroke ? ':shield' : ''}`
+        + `${autoHit.empowered ? ':empowered' : ''}`;
+      if (this.companionBolt) {
+        this.scene.remove(this.companionBolt.mesh, this.companionBolt.label);
+        disposeObject(this.companionBolt.mesh);
+        disposeObject(this.companionBolt.label);
+      }
+      const color = autoHit.empowered ? '#ffd166' : '#2ee6a8';
+      const mesh = new THREE.Mesh(
+        new THREE.SphereGeometry(autoHit.empowered ? 0.34 : 0.24, 12, 8),
+        new THREE.MeshBasicMaterial({ color }));
+      const label = textSprite(`-${autoHit.damage}`, 1.35);
+      const from = summonedEntity
+        ? summonedEntity.group.position.clone()
+        : this.heroPos.clone();
+      from.y += 1.4;
+      const to = new THREE.Vector3(autoHit.x,
+        this.terrain.heightAt(autoHit.x, autoHit.z) + 1.5, autoHit.z);
+      mesh.position.copy(from);
+      label.position.copy(to).y += 1.2;
+      this.scene.add(mesh, label);
+      this.companionBolt = { mesh, label, t: 0, from, to };
+    }
+    if (this.companionBolt && simDt > 0) {
+      const bolt = this.companionBolt;
+      bolt.t += simDt / 0.32;
+      if (bolt.t >= 1.8) {
+        this.scene.remove(bolt.mesh, bolt.label);
+        disposeObject(bolt.mesh); disposeObject(bolt.label);
+        this.companionBolt = null;
+      } else {
+        bolt.mesh.position.lerpVectors(
+          bolt.from, bolt.to, Math.min(1, bolt.t));
+        bolt.mesh.position.y += Math.sin(
+          Math.min(1, bolt.t) * Math.PI) * 1.1;
+        bolt.mesh.visible = bolt.t < 1;
+        bolt.label.position.y = bolt.to.y + 1.2
+          + Math.max(0, bolt.t - 0.7) * 0.8;
+      }
+    }
     for (const mixer of this.figureMixers) mixer.update(simDt);
     for (const mixer of this.decorMixers) mixer.update(simDt);
     this.updateCompanions(simDt);
@@ -4775,6 +4836,7 @@ export class WorldEngine {
       ds.summoned = this.summonedId ?? '';
       ds.companionHp = String(Math.round(this.companionHp));
       ds.partnerFx = this.partnerFxKind;
+      ds.companionLastHit = this.companionLastHit;
       ds.ringsPassed = String(this.ringPassed);
       ds.pixelRatio = this.renderer.getPixelRatio().toFixed(2);
       ds.nearestEnemy = this.agents.nearestDist(
