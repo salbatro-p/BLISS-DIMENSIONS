@@ -2948,7 +2948,30 @@ button.summon-tray-title{cursor:pointer;font-family:inherit;min-height:30px}
   clip-path:none;min-width:42px;padding:10px 4px}
 .notice-drawer{
   right:calc(58px + env(safe-area-inset-right,0px));
-  border:1.5px solid var(--hud-border);border-radius:18px;clip-path:none}
+  border:1.5px solid var(--hud-border);border-radius:18px;clip-path:none;
+  /* Never park the closed drawer off-screen with translateX(105%):
+     its box overflowed the viewport by ~261px at landscape widths
+     (and a stalled transition left even the OPEN drawer outside).
+     It now stays fully inside the viewport in both states and
+     fades in place. */
+  transform:none;opacity:0;pointer-events:none;
+  transition:opacity .22s ease,visibility 0s linear .22s}
+.notice-drawer.open{
+  transform:none;opacity:1;pointer-events:auto;
+  transition:opacity .22s ease}
+/* Landscape map grid must be able to shrink: fixed 212px + 1fr let
+   long travel-button labels force the columns past 640px wide. */
+@media (orientation:landscape){
+  .world-fullmap{grid-template-columns:minmax(0,212px) minmax(0,1fr)}
+  .world-fullmap>*{min-width:0}
+  .world-fullmap-travel button{
+    min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .map-canvas-wrap{max-width:100%}
+  /* Legend is a column in landscape: inherited flex-wrap made it
+     spill into extra columns past the right edge at 640px. */
+  .world-fullmap-legend{flex-wrap:nowrap;overflow-x:hidden}
+  .world-fullmap-legend span{min-width:0;overflow-wrap:anywhere}
+}
 .notice-tab.open{
   right:calc(66px + env(safe-area-inset-right,0px) + min(78vw,318px))}
 @media (orientation:landscape) and (min-width:640px){
