@@ -12,6 +12,7 @@ import {
   DISTRICTS, FAMILY_COLOR, LESSON_CITIES, RULES, RULE_BY_ID,
 } from '../lib/rules';
 import { useGame } from '../lib/store';
+import { registerBackHandler } from '../lib/backStack';
 import { t, type StringKey } from '../lib/i18n';
 import {
   BUILDINGS, BUILDING_BY_ID, CREATURE_BY_ID, CREATURE_BY_FAMILY,
@@ -166,7 +167,7 @@ function heroMode(state: string | undefined, sailing: boolean): HeroMode {
  * elsewhere — move to i18n keys when coordinator adds them). */
 const CONTEXT_LABEL: Record<HeroMode, { tr: string; ar: string }> = {
   ground: { tr: 'Zıpla', ar: 'اقفز' },
-  air: { tr: 'Süzül', ar: 'حلّق' },
+  air: { tr: 'Yavaşça in', ar: 'انزل ببطء' },
   glide: { tr: 'İn', ar: 'انزل' },
   swim: { tr: 'Dal', ar: 'اغطس' },
   dive: { tr: 'Yüzeye çık', ar: 'اصعد' },
@@ -424,9 +425,9 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
                   : `مكان الفريق ${teamNow.indexOf(ev.speciesId) + 1}`)
                 : teamNow.length < TEAM_SLOTS
                   ? (tr ? 'Takımda yer var: Yoldaşlar sekmesinden ekle'
-                    : 'في الفريق مكان: أضفه من تبويب الرفاق')
-                  : (tr ? 'Takım dolu: üste bekliyor'
-                    : 'الفريق ممتلئ: ينتظر في القاعدة')}`,
+                    : 'يوجد مكان فارغ في الفريق. أضفه من قسم «الرفاق».')
+                  : (tr ? 'Takım dolu; kampta bekleyecek.'
+                    : 'الفريق ممتلئ، وسينتظر في القاعدة.')}`,
             rarity: `${RARITY_TEXT[rarity].icon} ${
               tr ? RARITY_TEXT[rarity].tr : RARITY_TEXT[rarity].ar}`,
             color: RARITY_TEXT[rarity].color,
@@ -442,7 +443,7 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
             name: (tr ? sp.stageNamesTr[ev.stage - 1]
               : sp.stageNamesAr[ev.stage - 1]) ?? sp.icon,
             sub: tr ? 'Evrim! Daha güçlü, daha büyük.'
-              : 'تطور! أقوى وأكبر.',
+              : 'تطوَّر! صار أقوى وأكبر.',
             rarity: `⭐ ${ev.stage}/3`, color: '#ffd166',
           });
           sfx.victory();
@@ -774,14 +775,14 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
           const l = langRef.current;
           showToast(l === 'tr'
             ? `⭕ Halka kapalı: ${territoryName(ringsPassedRef.current, l)} testini geç, toprak genişlesin.`
-            : `⭕ الحلقة مغلقة: انجح في اختبار ${territoryName(ringsPassedRef.current, l)} لتتوسع الأرض.`);
+            : `⭕ الحلقة مغلقة: اجتز اختبار ${territoryName(ringsPassedRef.current, l)} حتى تتسع الأرض.`);
         },
         onCompanionFaint: () => {
           faintPartner();
           const l = langRef.current;
           showToast(l === 'tr'
             ? '🔮 Yoldaşın bayıldı, kapsülde dinleniyor. Bağ kaybı yok; kalkan ailesine uygun yoldaş dene!'
-            : '🔮 أغمي على رفيقك وهو يرتاح في الكبسولة. لا خسارة في الرابطة، جرب رفيقا يناسب عائلة الدرع!');
+            : '🔮 أغمي على رفيقك وهو يرتاح في الكبسولة. لن تخسر الرابطة بينكما. جرّب رفيقًا مناسبًا لدرع العدو!');
         },
         onCompanionAutoRecall: () => {
           recallPartner();
@@ -789,7 +790,7 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
           const l = langRef.current;
           showToast(l === 'tr'
             ? '🔮 Yoldaşın kapsüle döndü: suda yüzemez, karada çağır.'
-            : '🔮 عاد رفيقك إلى الكبسولة: لا يسبح، استدعه على اليابسة.');
+            : '🔮 عاد رفيقك إلى الكبسولة لأنه لا يستطيع السباحة. استدعِه عندما تصل إلى اليابسة.');
         },
         lockedDistricts: initial.current.locked,
         companions: initial.current.companions,
@@ -1229,8 +1230,8 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
     engineRef.current?.setCompanionGuard(false);
     if (run.kind === 'storm-shelter') setRain(false);
     showToast(spatialOk
-      ? `🏆 ${tr ? 'Başardın! Şimdi kuralı üret.' : 'نجحت! الآن أنتج القاعدة.'}`
-      : `💨 ${tr ? 'Yetişemedin ama sorun yok: kuralı üret.' : 'لم تصل في الوقت، لا بأس: أنتج القاعدة.'}`);
+      ? `🏆 ${tr ? 'Başardın! Şimdi kuralı ezberden yaz.' : 'نجحت! الآن اكتب القاعدة من ذاكرتك.'}`
+      : `💨 ${tr ? 'Yetişemedin ama sorun yok: kuralı ezberden yaz.' : 'لم تصل في الوقت، لا بأس: اكتب القاعدة من ذاكرتك.'}`);
     startRef.current(run.typeId);
   }, [showToast, tr]);
   const openProductionRef = useRef(openProduction);
@@ -1315,7 +1316,7 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
         sfx.denied();
         showToast(langRef.current === 'tr'
           ? '⚔️ Son Savaş Kapı topraklarında başlar: önce oraya yürü.'
-          : '⚔️ تبدأ المعركة الأخيرة عند أرض البوابة: امشِ إلى هناك أولاً.');
+          : '⚔️ تبدأ المعركة الأخيرة في منطقة البوابة. امشِ إلى هناك أولًا.');
         return;
       }
     }
@@ -1350,7 +1351,7 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
       sfx.denied();
       showToast(langRef.current === 'tr'
         ? `⭕ Halka kapalı: ${territoryName(ringsPassedRef.current, 'tr')} testini geç.`
-        : `⭕ الحلقة مغلقة: انجح في اختبار ${territoryName(ringsPassedRef.current, 'ar')}.`);
+        : `⭕ الحلقة مغلقة: اجتز اختبار ${territoryName(ringsPassedRef.current, 'ar')}.`);
       return;
     }
     const state = useGame.getState();
@@ -1478,7 +1479,7 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
           if (run.kind === 'storm-shelter') setRain(false);
           directorState.current = directorResolved(
             directorState.current, true);
-          showToast(`💨 ${tr ? 'Kaçtın! Olay geride kaldı.' : 'هربت! بقي الحدث خلفك.'}`);
+          showToast(`💨 ${tr ? 'Kaçtın! Olay geride kaldı.' : 'هربت! تركت الحدث خلفك.'}`);
           return;
         }
         if (nowMs >= run.phaseUntil) {
@@ -1720,8 +1721,8 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
         }
       } else if (rule && info && !summoned) {
         showToast(tr
-          ? '🐾 Kılıcın kalkanlıyı bitiremez: yoldaş çağır, üretim vuruş olsun!'
-          : '🐾 سيفك لا ينهي ذا الدرع: استدع رفيقا ليكون الإنتاج ضربة!');
+          ? '🐾 Kılıcın kalkanlıyı bitiremez: yoldaş çağır, yazmak vuruş olsun!'
+          : '🐾 سيفك لا يقضي على صاحب الدرع: استدع رفيقا ليكون كتابة الجواب من الذاكرة ضربة!');
       }
     }
     // Director grace + pity, companion reaction, spatial bonus
@@ -1745,7 +1746,7 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
       const nextPassed = ringsPassedRef.current + 1;
       showToast(tr
         ? `⭕ Halka açıldı! Toprak genişledi: ${territoryName(nextPassed, lang)}`
-        : `⭕ فتحت الحلقة! توسعت الأرض: ${territoryName(nextPassed, lang)}`);
+        : `⭕ فُتحت الحلقة! اتسعت الأرض: ${territoryName(nextPassed, lang)}`);
       sfx.victory();
     }
     tutorialEncounter.current = null;
@@ -1866,8 +1867,8 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
         }
         engineRef.current?.companionReact('celebrate');
         showToast(`❤️ ${tr
-          ? 'Bağ kuruldu! Doğru üretim yeteneği doldurur.'
-          : 'تم الارتباط! الإنتاج الصحيح يملأ المهارة.'}`);
+          ? 'Bağ kuruldu! Her doğru cevap yeteneği doldurur.'
+          : 'صار رفيقك! كل إجابة صحيحة تملأ شريط المهارة.'}`);
         advanceTutorialState();
         break;
       case 'campfire':
@@ -1944,14 +1945,14 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
       if (!switchPartner(id, info?.breakWindow ?? false)) {
         sfx.denied();
         showToast(tr
-          ? '⚡ Değişim 1 güç ister (kalkan kırılınca bedava). Üretimle güç kazan!'
-          : '⚡ التبديل يطلب قوة واحدة ومجاني عند كسر الدرع. اكسب القوة بالإنتاج!');
+          ? '⚡ Değişim 1 güç ister (kalkan kırılınca bedava). Kural yazarak güç kazan!'
+          : '⚡ التبديل يطلب قوة واحدة ومجاني عند كسر الدرع. اكسب القوة بكتابة الجواب من الذاكرة!');
         return false;
       }
       engineRef.current?.setSummoned(id);
       engineRef.current?.throwRelease('#ffd166');
       sfx.victory();
-      showToast(tr ? '🔄 Yoldaş değişti!' : '🔄 تبدل الرفيق!');
+      showToast(tr ? '🔄 Yoldaş değişti!' : '🔄 غيّرت رفيقك!');
       return true;
     }
     if (id) setTeamMember(id);
@@ -1983,7 +1984,7 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
     sfx.tap();
     showToast(tr
       ? '🔮 Kapsüle döndü. Gerektiğinde yine çağır.'
-      : '🔮 عاد إلى الكبسولة. استدعه عند الحاجة.');
+      : '🔮 عاد إلى الكبسولة. استدعِه عند الحاجة.');
   }, [recallPartner, showToast, tr]);
 
   // Partner skill: charged by correct production, never answers.
@@ -2220,6 +2221,29 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
   // Esc closes the TOPMOST layer only. Typing fields are exempt.
   const keyStateRef = useRef({ menuOpen, panel, fullMapOpen });
   keyStateRef.current = { menuOpen, panel, fullMapOpen };
+  // v3.8: Android back / Escape closes ONE layer per press, topmost
+  // first — never exits the app from under an open layer. During an
+  // encounter/exam the press is swallowed (no accidental exit).
+  const layerRef = useRef({
+    devOpen, fullMapOpen, panel, menuOpen, noticeOpen, summonOpen,
+    placing, encounter, examWave,
+  });
+  layerRef.current = {
+    devOpen, fullMapOpen, panel, menuOpen, noticeOpen, summonOpen,
+    placing, encounter, examWave,
+  };
+  useEffect(() => registerBackHandler(() => {
+    const st = layerRef.current;
+    if (st.devOpen) { setDevOpen(false); return true; }
+    if (st.fullMapOpen) { setFullMapOpen(false); return true; }
+    if (st.panel) { setPanel(null); setMenuOpen(true); return true; }
+    if (st.menuOpen) { setMenuOpen(false); return true; }
+    if (st.noticeOpen) { setNoticeOpen(false); return true; }
+    if (st.summonOpen) { setSummonOpen(false); return true; }
+    if (st.placing) { setPlacing(null); return true; }
+    if (st.encounter || st.examWave) return true;
+    return false;
+  }), []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -2232,9 +2256,14 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
         e.preventDefault();
         setFullMapOpen((o) => !o);
       } else if (e.key === 'Escape') {
-        if (st.fullMapOpen) setFullMapOpen(false);
-        else if (st.panel) setPanel(null);
+        // Same one-layer rule as Android back (v3.8).
+        const lr = layerRef.current;
+        if (lr.devOpen) setDevOpen(false);
+        else if (st.fullMapOpen) setFullMapOpen(false);
+        else if (st.panel) { setPanel(null); setMenuOpen(true); }
         else if (st.menuOpen) setMenuOpen(false);
+        else if (lr.noticeOpen) setNoticeOpen(false);
+        else if (lr.summonOpen) setSummonOpen(false);
       } else if (e.key.toLowerCase() === 'm') {
         setFullMapOpen((o) => !o);
       } else if (e.key.toLowerCase() === 'b') {
@@ -2600,7 +2629,7 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
           data-testid="notice-tab"
           data-unread={noticeUnread ? '1' : '0'}
           aria-expanded={noticeOpen}
-          aria-label={tr ? 'Görev ve yazılar' : 'المهمة والكتابة'}
+          aria-label={tr ? 'Görev ve metinler' : 'المهمة والنصوص'}
           onClick={() => setNoticeOpen((o) => !o)}>
           <span className="notice-tab-icon" aria-hidden="true">◆</span>
           <span className="notice-tab-label">
@@ -2658,7 +2687,7 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
               onClick={() => setCaptureShake({
                 speciesId: captureTarget.species.id, beat: 0,
               })}>
-              🔮 {tr ? 'Çağır ve salla' : 'نادِ وهز'}
+              🔮 {tr ? 'Onu çağır ve salla' : 'استدعِه وهزّه'}
             </button>
           </div>
         )}
@@ -2707,10 +2736,10 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
                   skipTutorialState();
                   engineRef.current?.setChallengeMarker(null);
                   showToast(`🌅 ${tr
-                    ? 'Öğretici atlandı, dünya senin!'
-                    : 'تم تخطي التعليم، العالم لك!'}`);
+                    ? 'Şerhi atladın; dünya senin!'
+                    : 'تخطيت الشرح، والعالم لك!'}`);
                 }}>
-                {tr ? 'Biliyorum, atla' : 'أعرف هذا، تخط'}
+                {tr ? 'Biliyorum, atla' : 'أعرف هذا، تخطَّ الشرح'}
               </button>
             </div>
           </div>
@@ -2747,8 +2776,8 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
                 data-testid="challenge-action"
                 onClick={() => openProduction(challenge, true)}>
                 {challenge.kind === 'gather-fishing'
-                  ? (tr ? '🎣 Olta at / topla' : '🎣 ارم الصنارة / اجمع')
-                  : (tr ? '🗼 Tırman' : '🗼 تسلق')}
+                  ? (tr ? '🎣 Olta at / topla' : '🎣 ألقِ الصنارة / اجمع')
+                  : (tr ? '🗼 Tırman' : '🗼 تسلَّقْ')}
               </button>
             )}
           </div>
@@ -2785,8 +2814,8 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
             {softLockGuard(partner.charge, !!partner.summonedId)
               .offerDesperateProduction && (
               <span> {tr
-                ? 'Gücün yok: bir kural üret ya da geri çekil, her zaman kaçabilirsin.'
-                : 'لا قوة عندك: أنتج قاعدة أو انسحب، يمكنك الهرب دائما.'}</span>
+                ? 'Gücün yok: bir kuralları ezberden yaz ya da geri çekil, her zaman kaçabilirsin.'
+                : 'لا قوة عندك: اكتب قاعدة من ذاكرتك أو انسحب، يمكنك الهرب دائما.'}</span>
             )}
           </div>
         )}
@@ -2823,7 +2852,7 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
                     data-testid={`capsule-empty-${slot}`}
                     aria-hidden="true">
                     <span className="summon-empty-mark">✦</span>
-                    <small>{tr ? 'Yoldaş yeri' : 'مكان رفيق'}</small>
+                    <small>{tr ? 'Boş yoldaş yeri' : 'مكان فارغ لرفيق'}</small>
                   </span>
                 );
               }
@@ -2876,8 +2905,8 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
           <p className="summon-acquire-note"
             data-testid="summon-acquire-note">
             {tr
-              ? 'Yeni yoldaş: bir ailenin kurallarını üret, ezber %15 olunca katılır; %40/%70 büyür.'
-              : 'رفيق جديد: أنتج قواعد عائلة واحدة، عند حفظ 15% ينضم إليك؛ وعند 40%/70% يكبر.'}
+              ? 'Yeni yoldaş: bir ailenin kurallarını ezberden yaz, ezber %15 olunca katılır; %40/%70 büyür.'
+              : 'رفيق جديد: اكتب قواعد من ذاكرتك عائلة واحدة، عند حفظ 15% ينضم إليك؛ وعند 40%/70% يكبر.'}
           </p>
         </div>
 
@@ -2891,7 +2920,7 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
             </header>
             <p>{tr
               ? 'Her aşama, sanki bitirmişsin gibi açılır — sınav yok.'
-              : 'كل مرحلة تتفتح كأنك كملتها — بلا امتحانات.'}</p>
+              : 'تُفتح كل مرحلة كأنك أكملتها، دون امتحانات.'}</p>
             <div className="dev-stages-list">
               <button type="button" data-testid="dev-stage-main"
                 onClick={() => { setDevOpen(false);
@@ -2946,8 +2975,8 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
                 onClick={() => { devCompleteToRing(RINGS.length, true);
                   setDevOpen(false);
                   showToast(tr ? '🛠️ Her şey tamam sayıldı'
-                    : '🛠️ كل شيء محسوب مكملا'); }}>
-                👑 {tr ? 'Her şeyi tamamla' : 'كمل كل شيء'}
+                    : '🛠️ اعتُبر كل شيء مكتملًا'); }}>
+                👑 {tr ? 'Her şeyi tamamla' : 'أكمل كل شيء'}
               </button>
             </div>
           </div>
@@ -2985,7 +3014,7 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
               <>
                 <p data-testid="capture-shake-beat">
                   {tr ? `Sallanma ${captureShake.beat + 1}/3`
-                    : `الهزة ${captureShake.beat + 1} من ٣`}
+                    : `الهزة ${captureShake.beat + 1} من 3`}
                   {captureTarget.readout.shakeRuleIds[captureShake.beat]
                     ? `: ${(() => {
                       const r = RULE_BY_ID[captureTarget.readout
@@ -2993,14 +3022,14 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
                       return r ? `${tr ? r.nameTr : r.nameAr} ✅` : '';
                     })()}`
                     : (tr ? ': henüz ustalaşılan kural yok'
-                      : ': لا قاعدة متقنة بعد')}
+                      : ': لم تتقن أي قاعدة بعد')}
                 </p>
                 <button type="button" className="world-action"
                   data-testid="capture-shake-next"
                   onClick={() => setCaptureShake({
                     ...captureShake, beat: captureShake.beat + 1,
                   })}>
-                  {tr ? 'Salla' : 'هز'}
+                  {tr ? 'Salla' : 'هزّه'}
                 </button>
               </>
             ) : (
@@ -3008,13 +3037,13 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
                 <p data-testid="capture-shake-result">
                   {captureTarget.readout.ready
                     ? (tr ? 'Ezber tamam: yoldaş seninle!'
-                      : 'اكتمل الحفظ: الرفيق معك!')
+                      : 'أحسنت! حفظت كل شيء، والرفيق صار معك.')
                     : (tr
-                      ? `Üçüncü sallanma durdu: şans değil, ezber eksik. Şu kuralı üret: ${
+                      ? `Üçüncü sallanma durdu: şans değil, ezber eksik. Şu kuralı ezberden yaz: ${
                         (() => { const r = RULE_BY_ID[captureTarget
                           .readout.missingRuleIds[0] as string];
                           return r ? r.nameTr : ''; })()}`
-                      : `توقفت الهزة الثالثة: ليس حظا، بل حفظ ناقص. أنتج هذه القاعدة: ${
+                      : `توقفت الهزة الثالثة: ليس حظا، بل حفظ ناقص. اكتب هذه القاعدة من ذاكرتك: ${
                         (() => { const r = RULE_BY_ID[captureTarget
                           .readout.missingRuleIds[0] as string];
                           return r ? r.nameAr : ''; })()}`)}
@@ -3083,10 +3112,10 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
                 data-testid="partner-skill-label">
                 {!partner.summonedId
                   ? (tr ? 'Kapsülde · bas çağır (1⚡)'
-                    : 'في الكبسولة · اضغط للاستدعاء')
+                    : 'في الكبسولة · اضغط لاستدعائه (1⚡)')
                   : canUsePartnerSkill(partner)
                   ? (tr ? 'Hazır! Bas: yardım etsin'
-                    : 'جاهز! اضغط ليساعدك')
+                    : 'جاهز! اضغط ليبدأ مساعدتك.')
                   : `${tr ? COMPANION_ABILITIES[activeJob].nameTr
                     : COMPANION_ABILITIES[activeJob].nameAr} ${
                     Math.min(partner.charge, PARTNER_SKILL_COST)}/${
@@ -3301,7 +3330,7 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
               </strong>
               <span className="paused-badge" data-testid="world-paused">
                 ⏸<span className="paused-text"> {tr
-                  ? 'Duraklatıldı' : 'متوقف مؤقتا'}</span>
+                  ? 'Duraklatıldı' : 'متوقفة مؤقتًا'}</span>
               </span>
               <button type="button" className="world-tool sheet-lang"
                 data-testid="lang-toggle" aria-pressed={lang === 'ar'}
@@ -3317,7 +3346,7 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
             </header>
             {/* Persistent tab shell: lateral movement, no corridor. */}
             <nav className="sheet-tabs" data-testid="sheet-tabs"
-              role="tablist" aria-label={tr ? 'Menü sekmeleri' : 'تبويبات القائمة'}>
+              role="tablist" aria-label={tr ? 'Menü sekmeleri' : 'أقسام القائمة'}>
               {tabs.map((tab) => (
                 <button key={tab.id} type="button" role="tab"
                   aria-selected={panel === tab.id}
@@ -3437,11 +3466,11 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
                 <p className="world-note">
                   ⏸ {tr
                     ? 'Oyun duraklatıldı: düşmanlar ve saat bekliyor. İlerlemen otomatik kaydedilir.'
-                    : 'اللعبة متوقفة مؤقتا: الأعداء والساعة ينتظران. تقدمك يحفظ تلقائيا.'}
+                    : 'اللعبة متوقفة مؤقتًا؛ كل شيء متوقف: الأعداء والوقت. يُحفظ تقدمك تلقائيًا.'}
                 </p>
-                <h4>{tr ? 'Ekran göstergesi' : 'مؤشرات الشاشة'}</h4>
+                <h4>{tr ? 'Ekran göstergesi' : 'عناصر الشاشة'}</h4>
                 <div className="chip-row" role="tablist"
-                  aria-label={tr ? 'Gösterge kipi' : 'نمط المؤشرات'}>
+                  aria-label={tr ? 'Gösterge kipi' : 'طريقة عرض العناصر'}>
                   {([
                     ['auto', 'Otomatik gizle', 'إخفاء تلقائي'],
                     ['always', 'Hep göster', 'إظهار دائم'],
@@ -3520,13 +3549,13 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
                   className="world-action world-action-big"
                   data-testid="options-resume"
                   onClick={() => { setPanel(null); setMenuOpen(false); }}>
-                  ▶ {tr ? 'Oyuna dön' : 'عودة إلى اللعبة'}
+                  ▶ {tr ? 'Oyuna dön' : 'ارجع إلى اللعبة'}
                 </button>
                 {!quitConfirm ? (
                   <button type="button" className="world-tool"
                     data-testid="options-quit"
                     onClick={() => setQuitConfirm(true)}>
-                    🚪 {tr ? 'Ana ekrana çık' : 'الخروج إلى الشاشة الرئيسية'}
+                    🚪 {tr ? 'Ana ekrana çık' : 'اخرج إلى الشاشة الرئيسية'}
                   </button>
                 ) : (
                   <div className="quit-confirm" data-testid="quit-confirm">
@@ -3655,7 +3684,7 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
                   className={`filter-chip${buildCat === 'all' ? ' on' : ''}`}
                   data-testid="build-cat-all"
                   onClick={() => setBuildCat('all')}>
-                  🔨 {tr ? 'Hepsi' : 'الكل'}
+                  🔨 {tr ? 'Hepsi' : 'كل الفئات'}
                 </button>
                 {(Object.keys(BUILD_CATEGORY_TEXT) as BuildCategory[])
                   .map((cat) => (
@@ -3690,19 +3719,19 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
                             ? `${helper.species.stageNamesTr[0]} üste yardım eder`
                             : `${helper.species.stageNamesAr[0]} يساعد في القاعدة`}`
                           : (tr
-                            ? 'Usta işli yoldaş yakalarsan inşa yardımcısı olur.'
-                            : 'إن أمسكت رفيقا صانعا صار مساعد بناء.')}
+                            ? 'Usta bir yoldaş yakalarsan inşa yardımcısı olur.'
+                            : 'إذا حصلت على رفيق صانع، سيساعدك في البناء.')}
                       </p>
                     </div>
                   </article>
                 );
               })()}
               <div className="base-workers" data-testid="base-workers">
-                <strong>🧺 {tr ? 'Üste kim çalışıyor?' : 'من يعمل في القاعدة؟'}</strong>
+                <strong>🧺 {tr ? 'Kampta kim çalışıyor?' : 'من يعمل في القاعدة؟'}</strong>
                 {album.filter((a) => a.captured).length === 0 ? (
                   <p className="world-note">{tr
-                    ? 'Henüz yoldaş yok: kuralları ustalaş, yakala, iş ver.'
-                    : 'لا رفيق بعد: أتقن القواعد وامسك وكلفه بعمل.'}</p>
+                    ? 'Henüz yoldaş yok: kurallarda ustalaş, yakala, iş ver.'
+                    : 'ليس عندك رفيق بعد. أتقن القواعد ليحصل لك رفيق، ثم كلّفه بعمل.'}</p>
                 ) : album.filter((a) => a.captured).map((a) => {
                   const job = world.creatures[a.species.id]?.job
                     ?? a.species.job;
@@ -3968,14 +3997,14 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
             <div data-testid="world-creatures">
               <p className="world-note" data-testid="companion-help-note">
                 🐾 {tr
-                  ? 'Yoldaşlar sana yardım eder ama cevabı asla onlar vermez. Doğru üretim aktif yoldaşın yeteneğini doldurur (3 dolunca düğmeye bas). Ailesinin kurallarını ürettikçe beslenir ve büyür; tekrar gecikirse uyur, uyanmak için tekrar et.'
-                  : 'الرفاق يساعدونك لكنهم لا يعطون الجواب أبدا. الإنتاج الصحيح يملأ مهارة الرفيق النشط (عند ٣ اضغط الزر). يتغذى ويكبر بإنتاج قواعد عائلته؛ إن تأخرت المراجعة نام، وراجع ليستيقظ.'}
+                  ? 'Yoldaşlar sana yardım eder ama cevabı asla onlar vermez. Her doğru cevap şu anki yoldaşın yeteneğini doldurur (3 dolunca düğmeye bas). Ailesinin kurallarını ezberden yaztikçe beslenir ve büyür; tekrar gecikirse uyur, uyanmak için tekrar et.'
+                  : 'الرفاق يساعدونك لكنهم لا يعطون الجواب أبدا. كتابة الجواب الصحيح يملأ مهارة رفيقك الحالي (عند 3 اضغط الزر). يتغذى ويكبر بكتابة الجواب من الذاكرة قواعد عائلته؛ إن تأخرت المراجعة نام، وراجع ليستيقظ.'}
               </p>
               <p className="world-note summon-acquire-panel"
                 data-testid="summon-acquire-panel">
                 🐾 {tr
-                  ? 'Yeni hayvan yoldaş nasıl alınır? Bir kural ailesinin kurallarını ezberden üret: aile ezberi %15 olunca o ailenin yoldaşı kendiliğinden katılır, %40 ikinci aşama, %70 + kuralların yarısı ustalaşınca üçüncü aşama. İki ebeveyni yakalayıp iki özel kuralı ustalaşırsan hibrit doğar. Sonra takımına ekleyip 1⚡ ile çağır.'
-                  : 'كيف تكسب رفيقا حيوانيا جديدا؟ أنتج قواعد عائلة واحدة من الذاكرة: عند حفظ العائلة 15% ينضم رفيقها من تلقاء نفسه، وعند 40% المرحلة الثانية، وعند 70% مع إتقان نصف القواعد المرحلة الثالثة. وإن أمسكت الوالدين وأتقنت قاعدتين خاصتين يولد هجين. ثم أضفه إلى فريقك واستدعه بقوة واحدة.'}
+                  ? 'Yeni hayvan yoldaş nasıl alınır? Bir kural ailesinin kurallarını ezberden yaz: aile ezberi %15 olunca o ailenin yoldaşı kendiliğinden katılır, %40 ikinci aşama, %70 + kuralların yarısı ustalaşınca üçüncü aşama. İki ebeveyni yakalayıp iki özel kuralı ustalaşırsan hibrit doğar. Sonra takımına ekleyip 1⚡ ile çağır.'
+                  : 'كيف تكسب رفيقا حيوانيا جديدا؟ اكتب قواعد من ذاكرتك عائلة واحدة من الذاكرة: عند نسبة حفظ قواعد العائلة 15% ينضم رفيقها من تلقاء نفسه، وعند 40% المرحلة الثانية، وعند 70% مع إتقان نصف القواعد المرحلة الثالثة. وإن أمسكت الوالدين وأتقنت قاعدتين خاصتين يولد هجين. ثم أضفه إلى فريقك واستدعه بقوة واحدة.'}
               </p>
               <p className="world-note" data-testid="partner-charge-note">
                 🐾 {partnerChargeText(lang, partner.charge)}
@@ -4009,8 +4038,8 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
                         </button>
                       </>
                     ) : (
-                      <small>{tr ? 'Boş yuva: yakala ve ekle'
-                        : 'مكان فارغ: امسك وأضف'}</small>
+                      <small>{tr ? 'Boş yer: bir yoldaş yakala ve ekle'
+                        : 'مكان فارغ: احصل على رفيق وأضفه'}</small>
                     )}
                   </div>
                 ))}
@@ -4081,7 +4110,7 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
                           </p>
                         )}
                         {entry && (
-                          <p>{tr ? 'Aile ezberi' : 'حفظ العائلة'}{' '}
+                          <p>{tr ? 'Aile ezberi' : 'نسبة حفظ قواعد العائلة'}{' '}
                             {Math.round(entry.avg * 100)}%
                             {entry.captured
                               ? ` · ⭐${entry.stage}/3 · ${tr ? 'Seviye' : 'المستوى'} ${entry.level}`
@@ -4091,7 +4120,7 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
                           {' · '}{state === 'out'
                             ? (tr ? 'Dışarıda' : 'خارج')
                             : state === 'sleep'
-                              ? (tr ? 'Uyuyor: tekrar edince uyanır' : 'نائم: يستيقظ بالمراجعة')
+                              ? (tr ? 'Uyuyor: tekrar edince uyanır' : 'نائم: راجع القواعد ليستيقظ')
                               : (tr ? 'Kapsülde' : 'في الكبسولة')}</p>
                         {captured && (
                           <div className="bag-detail-actions">
@@ -4107,14 +4136,14 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
                               data-testid="box-active"
                               onClick={() => setActivePartner(selId)}>
                               {partner.activeId === selId ? '⭐' : '☆'}{' '}
-                              {tr ? 'Aktif yoldaş' : 'الرفيق النشط'}
+                              {tr ? 'Şu anki yoldaş' : 'رفيقك الحالي'}
                             </button>
                           </div>
                         )}
                         {!captured && entry && (
                           <p>{tr
-                            ? 'Yakalamak için ailesinin kurallarını üret: aile ezberi %15 olunca kendiliğinden katılır.'
-                            : 'لإمساكه أنتج قواعد عائلته: عند حفظ العائلة 15% ينضم من تلقاء نفسه.'}</p>
+                            ? 'Yakalamak için ailesinin kurallarını ezberden yaz: aile ezberi %15 olunca kendiliğinden katılır.'
+                            : 'لإمساكه اكتب قواعد من ذاكرتك عائلته: عند نسبة حفظ قواعد العائلة 15% ينضم من تلقاء نفسه.'}</p>
                         )}
                       </div>
                     </article>
@@ -4139,20 +4168,20 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
                       engineRef.current?.companionReact('celebrate');
                       showToast(tr
                         ? '🍖 Besledin! Bağ +12. Güçlü bağ = yetenek daha kolay dolar.'
-                        : '🍖 أطعمته! الرابطة +١٢. الرابطة القوية تملأ المهارة أسرع.');
+                        : '🍖 أطعمته! زادت الرابطة 12 نقطة. كلما قويت الرابطة امتلأت المهارة أسرع.');
                     } else {
                       sfx.denied();
                       showToast(tr
-                        ? 'Beslemek için 1 köz gerek (üretimden kazan).'
-                        : 'الإطعام يحتاج جمرة واحدة (تكسبها بالإنتاج).');
+                        ? 'Beslemek için 1 köz gerek (kural yazarak kazanırsın).'
+                        : 'الإطعام يحتاج جمرة واحدة (تكسبها بكتابة الجواب من الذاكرة).');
                     }
                   }}>
-                  {tr ? '🍖 Besle (1 köz)' : '🍖 أطعم (جمرة)'}
+                  {tr ? '🍖 Besle (1 köz)' : '🍖 أطعمه (جمرة واحدة)'}
                 </button>
               </div>
               {/* Fusion depth: parents + required rules */}
               <div data-testid="fusion-list">
-                <h3>{tr ? '🧬 Füzyonlar' : '🧬 الاندماجات'}</h3>
+                <h3>{tr ? '🧬 Füzyonlar' : '🧬 الرفاق الهجناء'}</h3>
                 {HYBRIDS.map((hy) => {
                   const owned = world.hybrids.includes(hy.id);
                   return (
@@ -4193,7 +4222,7 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
               <div data-testid="companion-journal">
                 <div className="needs-row" data-testid="companion-needs">
                   <span>{tr ? 'Enerji' : 'الطاقة'} {Math.round(needs.energy * 100)}%</span>
-                  <span>{tr ? 'Neşe' : 'الفرح'} {Math.round(needs.joy * 100)}%</span>
+                  <span>{tr ? 'Neşe' : 'السعادة'} {Math.round(needs.joy * 100)}%</span>
                   <span>{tr ? 'Güven' : 'الثقة'} {Math.round(needs.trust * 100)}%</span>
                 </div>
                 {companionJournal({
@@ -4219,7 +4248,7 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
               </div>
               {partner.activeId && activeJob && (
                 <p className="world-note" data-testid="active-partner">
-                  ⭐ {tr ? 'Aktif yoldaş' : 'الرفيق النشط'}: {activeName}
+                  ⭐ {tr ? 'Şu anki yoldaş' : 'رفيقك الحالي'}: {activeName}
                   {' · '}{COMPANION_ABILITIES[activeJob].icon}{' '}
                   {tr ? COMPANION_ABILITIES[activeJob].nameTr
                     : COMPANION_ABILITIES[activeJob].nameAr}
@@ -4249,7 +4278,7 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
                           data-testid={`world-partner-${id}`}
                           onClick={() => setActivePartner(id)}>
                           {partner.activeId === id ? '⭐' : '☆'}{' '}
-                          {tr ? 'Aktif yoldaş' : 'الرفيق النشط'}
+                          {tr ? 'Şu anki yoldaş' : 'رفيقك الحالي'}
                         </button>
                       </div>
                     </article>
@@ -4349,7 +4378,7 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
                               data-testid={`team-add-${sp.id}`}
                               onClick={() => doSummon(sp.id)}>
                               {tr ? 'Takıma al + çağır (1⚡)'
-                                : 'أضف للفريق واستدع'}
+                                : 'أضفه إلى الفريق واستدعِه (1⚡)'}
                             </button>
                           </>
                         )}
@@ -4361,7 +4390,7 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
                           data-testid={`world-partner-${sp.id}`}
                           onClick={() => setActivePartner(sp.id)}>
                           {partner.activeId === sp.id ? '⭐' : '☆'}{' '}
-                          {tr ? 'Aktif yoldaş' : 'الرفيق النشط'}
+                          {tr ? 'Şu anki yoldaş' : 'رفيقك الحالي'}
                         </button>
                         <button type="button" className="world-action"
                           data-testid={`world-job-${sp.id}`}
@@ -4514,7 +4543,7 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
 
           {panel === 'codex' && (
             <div data-testid="world-codex">
-              <h4>🪜 {tr ? 'Sıradaki açılımlar' : 'الفتحات التالية'}</h4>
+              <h4>🪜 {tr ? 'Sırada açılacaklar' : 'ما سيُفتح بعد ذلك'}</h4>
               <div data-testid="next-unlocks">
                 {sortUnlocks(([
                   {
@@ -4526,17 +4555,17 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
                   },
                   {
                     icon: '⛩️',
-                    nameTr: 'Matematik 2 kapısı', nameAr: 'بوابة الرياضيات ٢',
+                    nameTr: 'Matematik 2 kapısı', nameAr: 'بوابة الرياضيات 2',
                     gateTr: `Siyah taş ${blackStones}/${BLACK_STONES_REQUIRED} (15. bölge Final Savaşı)`,
-                    gateAr: `أحجار سوداء ${blackStones} من ${BLACK_STONES_REQUIRED} (حرب المنطقة ١٥ النهائية)`,
+                    gateAr: `أحجار سوداء ${blackStones} من ${BLACK_STONES_REQUIRED} (حرب المنطقة 15 النهائية)`,
                     done: gateOpen,
                   },
                   ...album.filter((a) => !a.captured).map((a) => ({
                     icon: a.species.icon,
                     nameTr: a.species.stageNamesTr[0],
                     nameAr: a.species.stageNamesAr[0],
-                    gateTr: `Aile ezberi %${Math.round(a.avg * 100)}: kuralları üret, %100 olunca katılır`,
-                    gateAr: `حفظ العائلة ${Math.round(a.avg * 100)} بالمئة: أنتج القواعد، وعند الاكتمال ينضم`,
+                    gateTr: `Aile ezberi %${Math.round(a.avg * 100)}: kuralları ezberden yaz, %100 olunca katılır`,
+                    gateAr: `نسبة حفظ قواعد العائلة ${Math.round(a.avg * 100)} بالمئة: اكتب القواعد من ذاكرتك، وعند الاكتمال ينضم`,
                     done: false,
                   })),
                   ...BUILDINGS.filter((b) => !world.buildings[b.id])
@@ -4544,10 +4573,10 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
                       icon: b.icon, nameTr: b.nameTr, nameAr: b.nameAr,
                       gateTr: b.requires && !world.buildings[b.requires]
                         ? `Önce ${BUILDING_BY_ID[b.requires].nameTr} inşa et`
-                        : 'Malzemeleri doğru üretimle topla, İnşa sekmesinde kur',
+                        : 'Malzemeleri ezberden doğru yazarak topla, İnşa sekmesinde kur',
                       gateAr: b.requires && !world.buildings[b.requires]
                         ? `ابن أولا ${BUILDING_BY_ID[b.requires].nameAr}`
-                        : 'اجمع المواد بالإنتاج الصحيح وابن من تبويب البناء',
+                        : 'اجمع المواد بكتابة الجواب الصحيح وابن من قسم البناء',
                       done: false,
                     })),
                 ] as UnlockFact[])).map((u) => (
@@ -4568,33 +4597,33 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
                 ['⚡ XP', tr
                   ? 'XP güçtür, para değil. Ustalaştığın kurallardan gelir, harcanmaz. Tekrar etmezsen azalır; tekrar edince geri gelir.'
                   : 'XP قوة لا مال. تأتي من القواعد التي تتقنها ولا تنفق. تنقص إن لم تراجع وتعود بالمراجعة.'],
-                ['🪙 ' + (tr ? 'Jeton' : 'الرموز'), tr
-                  ? 'Jeton tek paradır. Yalnızca doğru üretimle kazanılır, pazarda binek, gemi ve eşya alır.'
-                  : 'الرموز هي المال الوحيد. تكسب فقط بالإنتاج الصحيح وتشتري بها الركوب والسفن والأشياء.'],
+                ['🪙 ' + (tr ? 'Jeton' : 'العملات'), tr
+                  ? 'Jeton tek paradır. Yalnızca ezberden doğru yazarak kazanılır, pazarda binek, gemi ve eşya alır.'
+                  : 'العملات هي المال الوحيد. تكسب فقط بكتابة الجواب الصحيح وتشتري بها الركوب والسفن والأشياء.'],
                 ['🏙️ ' + (tr ? 'Ders Şehirleri' : 'مدن الدروس'), tr
-                  ? '15 bölge, 6 şehir. Şehre yaklaş, başkanla konuş, sefere çıkıp kuralları üret. Şehir çevresi güvenlidir: pusu olmaz.'
-                  : '١٥ منطقة و٦ مدن. اقترب من المدينة وكلم الرئيس وانطلق في حملة وأنتج القواعد. حول المدينة آمن: لا كمين.'],
+                  ? '15 bölge, 6 şehir. Şehre yaklaş, başkanla konuş, sefere çıkıp kuralları ezberden yaz. Şehir çevresi güvenlidir: pusu olmaz.'
+                  : '15 منطقة و6 مدن. اقترب من المدينة وكلم الرئيس وانطلق في مهمة واكتب القواعد من ذاكرتك. حول المدينة آمن: لا كمين.'],
                 ['🌊 ' + (tr ? 'Deniz' : 'البحر'), tr
                   ? 'Büyük denizi geçmek için gemi ve güç gerekir: 28/31 kural ustalaşmalı, güç %90 olmalı. Karşıda sınav kıtası var.'
-                  : 'عبور البحر الكبير يحتاج سفينة وقوة: إتقان ٢٨ من ٣١ قاعدة وقوة ٩٠ بالمئة. في الجهة الأخرى قارة الامتحان.'],
+                  : 'عبور البحر الكبير يحتاج سفينة وقوة: إتقان 28 من 31 قاعدة وقوة 90 بالمئة. في الجهة الأخرى قارة الامتحان.'],
                 ['⛩️ ' + (tr ? 'Kapı' : 'البوابة'), tr
                   ? '15. Bölge Final Savaşını kazan, 8 siyah taşı al, Kapıya yerleştir: Matematik 2 açılır.'
-                  : 'اربح حرب المنطقة ١٥ النهائية وخذ الأحجار السوداء الثمانية وضعها في البوابة: تفتح الرياضيات ٢.'],
+                  : 'اربح حرب المنطقة 15 النهائية وخذ الأحجار السوداء الثمانية وضعها في البوابة: تفتح الرياضيات 2.'],
                 ['🗺️ ' + (tr ? 'Harita' : 'الخريطة'), tr
                   ? 'Küçük haritaya dokun, büyük harita açılır. Dokunup işaret koy. Simgeler olay yerleridir: halkanın içine girersen olay başlar.'
-                  : 'المس الخريطة الصغيرة لتفتح الكبيرة. المس لوضع علامة. الرموز أماكن أحداث: ادخل الحلقة فيبدأ الحدث.'],
+                  : 'المس الخريطة الصغيرة لتفتح الكبيرة. المس لوضع علامة. العملات أماكن أحداث: ادخل الحلقة فيبدأ الحدث.'],
                 ['🐾 ' + (tr ? 'Yoldaşlar' : 'الرفاق'), tr
                   ? 'Her yoldaşın işi var: izci gösterir, koruyucu araya girer, şarkıcı ritmi tutar, toplayıcı bulur, usta inşa eder, aşçı dinlendirir. Cevabı asla onlar vermez.'
                   : 'لكل رفيق عمل: الكشاف يدل، والحارس يقف بينكما، والمغني يحفظ الإيقاع، والجامع يجد، والصانع يبني، والطباخ يريحك. لا يعطون الجواب أبدا.'],
                 ['🍲 ' + (tr ? 'Besleme ve büyüme' : 'التغذية والنمو'), tr
-                  ? 'Yoldaş, ailesinin kurallarını doğru ürettikçe beslenir ve büyür (3 aşama). Tekrar gecikirse uyur; ceza yok, tekrar edince uyanır.'
-                  : 'يتغذى الرفيق ويكبر كلما أنتجت قواعد عائلته صحيحة (٣ مراحل). إن تأخرت المراجعة نام؛ لا عقاب، راجع فيستيقظ.'],
+                  ? 'Yoldaş, ailesinin kurallarını doğru yazdıkça beslenir ve büyür (3 aşama). Tekrar gecikirse uyur; ceza yok, tekrar edince uyanır.'
+                  : 'يتغذى الرفيق ويكبر كلما كتبت من ذاكرتك قواعد عائلته صحيحة (3 مراحل). إن تأخرت المراجعة نام؛ لا عقاب، راجع فيستيقظ.'],
                 ['⭐ ' + (tr ? 'Yoldaş yeteneği' : 'مهارة الرفيق'), tr
-                  ? 'Doğru üretim aktif yoldaşın yeteneğini doldurur. 3 dolunca ekrandaki düğmeye bas.'
-                  : 'الإنتاج الصحيح يملأ مهارة الرفيق النشط. عند ٣ اضغط الزر على الشاشة.'],
+                  ? 'Her doğru cevap şu anki yoldaşın yeteneğini doldurur. 3 dolunca ekrandaki düğmeye bas.'
+                  : 'كتابة الجواب الصحيح يملأ مهارة رفيقك الحالي. عند 3 اضغط الزر على الشاشة.'],
                 ['🏴‍☠️ ' + (tr ? 'Olaylar' : 'الأحداث'), tr
-                  ? 'Yolda olaylar önce görünür: kaçabilir ya da yaklaşabilirsin. Sonra parçalar parlar, tamamını ezberden üretirsin. Kaybettiğin jeton geri kazanılır.'
-                  : 'الأحداث تظهر أولا في الطريق: يمكنك الهرب أو الاقتراب. ثم تلمع الأجزاء وتنتج الجواب كاملا من الذاكرة. ما تخسره تستعيده.'],
+                  ? 'Yolda olaylar önce görünür: kaçabilir ya da yaklaşabilirsin. Sonra parçalar parlar, tamamını ezberden yazirsin. Kaybettiğin jeton geri kazanılır.'
+                  : 'الأحداث تظهر أولا في الطريق: يمكنك الهرب أو الاقتراب. ثم تلمع الأجزاء وتكتب من ذاكرتك الجواب كاملا من الذاكرة. ما تخسره تستعيده.'],
               ] as [string, string][]).map(([title, body]) => (
                 <article key={title} className="world-card">
                   <div className="world-card-main">
@@ -4676,7 +4705,7 @@ export function World3D({ onLaunchExpedition }: World3DProps) {
             if (!clamped) {
               showToast(tr
                 ? `⭕ Halka kapalı: ${territoryName(ringsPassed, lang)} testini geç.`
-                : `⭕ الحلقة مغلقة: انجح في اختبار ${territoryName(ringsPassed, lang)}.`);
+                : `⭕ الحلقة مغلقة: اجتز اختبار ${territoryName(ringsPassed, lang)}.`);
               return;
             }
             setWaypoint({

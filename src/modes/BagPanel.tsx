@@ -35,7 +35,7 @@ const SHELF_TEXT: Record<BagCategory | 'all', {
 }> = {
   all: { icon: '🎒', tr: 'Hepsi', ar: 'الكل' },
   material: { icon: '🧰', tr: 'Malzeme', ar: 'المواد' },
-  mount: { icon: '🐴', tr: 'Binek', ar: 'الركوب' },
+  mount: { icon: '🐴', tr: 'Binek', ar: 'المركوب' },
   ship: { icon: '⛵', tr: 'Gemi', ar: 'السفن' },
   gear: { icon: '🛡️', tr: 'Ekipman', ar: 'العتاد' },
   cosmetic: { icon: '🎩', tr: 'Görünüm', ar: 'المظهر' },
@@ -50,8 +50,8 @@ function entries(world: WorldState): BagEntry[] {
     out.push({
       key: `mat-${m}`, category: 'material', icon: def.icon,
       nameTr: def.nameTr, nameAr: def.nameAr,
-      descTr: 'Doğru üretimden kazanılır, inşaatta harcanır.',
-      descAr: 'يكسب بالإنتاج الصحيح وينفق في البناء.',
+      descTr: 'Doğru cevap yazınca kazanılır, inşaatta harcanır.',
+      descAr: 'تكسبه بكتابة الجواب الصحيح وتنفقه في البناء.',
       count: world.materials[m], owned: world.materials[m] > 0,
       equipped: false, equipId: null,
     });
@@ -99,8 +99,8 @@ export function BagPanel(props: BagPanelProps): React.JSX.Element {
     <div data-testid="world-bag">
       <p className="world-note">
         🎒 {tr
-          ? 'Her şey tek bakışta. Soluk gölgeler birikim hedeflerin; jeton harcanır, XP güçtür ve asla harcanmaz.'
-          : 'كل شيء في نظرة واحدة. الظلال الباهتة أهداف ادخارك؛ العملات تنفق، ونقاط القوة لا تنفق أبدا.'}
+          ? 'Her şey tek bakışta. Soluk olanlar biriktirme hedeflerin. Jetonlar harcanır; XP güçtür, asla harcanmaz.'
+          : 'كل شيء في نظرة واحدة. الصور الباهتة هي الأشياء التي تدّخر لها. العملات تُنفق، والقوة لا تُنفق أبدًا.'}
       </p>
       {/* Hero card + equipped slots + stats (centre/right columns) */}
       <div className="bag-hero" data-testid="bag-hero">
@@ -112,17 +112,17 @@ export function BagPanel(props: BagPanelProps): React.JSX.Element {
           </strong>
           <span>⚡ {props.xp}/{props.maxXp} XP · 📚{' '}
             {props.masteredCount}/{props.totalRules}{' '}
-            {tr ? 'ustalaşılan kural' : 'قاعدة متقنة'}</span>
+            {tr ? 'ustalaştığın kural' : 'قاعدة أتقنتها'}</span>
           <span>❤️ {Math.round(props.hpFrac * 100)}% · 🏃{' '}
             {Math.round(props.staminaFrac * 100)}%</span>
-          <span>🪙 {eco.tokens} {tr ? 'jeton (harcanır)' : 'عملة (تنفق)'}
+          <span>🪙 {eco.tokens} {tr ? 'jeton (harcanır)' : 'عملات (تُنفق)'}
             {' · '}⚫ {props.blackStones}/{props.blackStonesRequired}
             {' · '}🧰 {materialTotal}</span>
         </div>
         <div className="bag-equipped" data-testid="bag-equipped">
           <span>{mount ? mount.icon : '🚶'}<small>
             {mount ? (tr ? mount.nameTr : mount.nameAr)
-              : (tr ? 'Yaya' : 'مشيا')}</small></span>
+              : (tr ? 'Yaya' : 'على القدمين')}</small></span>
           <span>{eco.hat ? '🎩' : '⬜'}<small>
             {tr ? 'Şapka' : 'القبعة'}</small></span>
           <span>{eco.capeColor ? '🧣' : '⬜'}<small>
@@ -170,7 +170,7 @@ export function BagPanel(props: BagPanelProps): React.JSX.Element {
           <div>
             <strong>{selected.owned
               ? (tr ? selected.nameTr : selected.nameAr)
-              : (tr ? 'Henüz sende yok' : 'ليس عندك بعد')}</strong>
+              : (tr ? 'Henüz sende yok' : 'ليس لديك بعد')}</strong>
             <p>{tr ? selected.descTr : selected.descAr}</p>
             {selected.count !== null && (
               <p>×{selected.count}</p>
@@ -181,7 +181,7 @@ export function BagPanel(props: BagPanelProps): React.JSX.Element {
                   data-testid="bag-equip"
                   onClick={() => props.onEquip(selected.equipId as string)}>
                   {selected.equipped
-                    ? (tr ? 'Çıkar / değiştir' : 'انزع / بدّل')
+                    ? (tr ? 'Çıkar / değiştir' : 'أزل / بدّل')
                     : (tr ? 'Kuşan' : 'جهّز')}
                 </button>
               )}
@@ -189,7 +189,7 @@ export function BagPanel(props: BagPanelProps): React.JSX.Element {
                 && selected.category !== 'building' && (
                 <button type="button" className="world-tool"
                   data-testid="bag-to-shop" onClick={props.onOpenShop}>
-                  🛒 {tr ? 'Pazarda gör' : 'انظر في السوق'}
+                  🛒 {tr ? 'Dükkânda gör' : 'انظر في المتجر'}
                 </button>
               )}
             </div>

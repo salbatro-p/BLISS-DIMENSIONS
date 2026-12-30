@@ -213,8 +213,8 @@ export function Radar(props: RadarProps): React.JSX.Element {
           aria-pressed={headingUp ? 'true' : 'false'}
           onClick={props.onToggleHeadingUp}
           aria-label={props.lang === 'tr'
-            ? (headingUp ? 'Kuzey yukarı' : 'Yön yukarı')
-            : (headingUp ? 'الشمال إلى الأعلى' : 'الاتجاه إلى الأعلى')}>
+            ? (headingUp ? 'Kuzey yukarıda' : 'Yön yukarıda')
+            : (headingUp ? 'الشمال في الأعلى' : 'الاتجاه في الأعلى')}>
           {headingUp ? '🧭' : 'N'}
         </button>
       )}
@@ -410,7 +410,7 @@ export function FullMap(props: FullMapProps): React.JSX.Element {
     ctx.fillText('⛩️', px(GATE_SITE.x), pz(GATE_SITE.z));
     ctx.fillStyle = '#ffd166';
     ctx.font = `bold ${S / 30}px sans-serif`;
-    ctx.fillText('GATE', px(GATE_SITE.x), pz(GATE_SITE.z) - S / 20);
+    ctx.fillText(props.lang === 'tr' ? 'KAPI' : 'البوابة', px(GATE_SITE.x), pz(GATE_SITE.z) - S / 20);
     ctx.font = `bold ${S / 34}px sans-serif`;
     if (tr) {
       ctx.fillText('SINAV', px(290), pz(-14));
@@ -593,10 +593,10 @@ export function FullMap(props: FullMapProps): React.JSX.Element {
       <div className="world-fullmap-head">
         <strong><MapIcon size={18} /> {tr ? 'Harita' : 'الخريطة'}</strong>
         <span>{tr
-          ? 'Dokun: işaret koy · İki parmak: yakınlaştır'
-          : 'المس: ضع علامة · إصبعان: تكبير'}</span>
+          ? 'İşaret koymak için dokun · Yakınlaştırmak için iki parmağını kullan'
+          : 'اضغط لوضع علامة، واستخدم إصبعين للتكبير'}</span>
         <button type="button" data-testid="world-fullmap-close"
-          onClick={props.onClose}><ArrowLeft size={17} /> {tr ? 'Oyuna Dön' : 'عودة إلى اللعبة'}</button>
+          onClick={props.onClose}><ArrowLeft size={17} /> {tr ? 'Oyuna dön' : 'ارجع إلى اللعبة'}</button>
       </div>
       <div className="map-canvas-wrap">
         <canvas ref={ref} width={960} height={960} onClick={onTap}
@@ -611,7 +611,7 @@ export function FullMap(props: FullMapProps): React.JSX.Element {
             onClick={() => zoomBy(1.65)}>+</button>
           <input type="range" min={0} max={100} step={1}
             data-testid="fullmap-zoom-slider"
-            aria-label={tr ? 'Harita yakınlaştırması' : 'تكبير الخريطة'}
+            aria-label={tr ? 'Yakınlaştırma düzeyi' : 'مستوى التكبير'}
             value={Math.round((Math.log(view.scale) / Math.log(8)) * 100)}
             onChange={(e) => zoomTo(
               Math.exp((Number(e.target.value) / 100) * Math.log(8)))} />
@@ -624,7 +624,7 @@ export function FullMap(props: FullMapProps): React.JSX.Element {
         </div>
       </div>
       <div className="chip-row map-filters" data-testid="map-filters"
-        role="group" aria-label={tr ? 'İşaret süzgeçleri' : 'مرشحات العلامات'}>
+        role="group" aria-label={tr ? 'Haritada göster' : 'إظهار على الخريطة'}>
         {([
           ['cities', '🏙️', 'Şehirler', 'المدن'],
           ['sites', '🏴‍☠️', 'Olaylar', 'الأحداث'],
@@ -660,7 +660,7 @@ export function FullMap(props: FullMapProps): React.JSX.Element {
               oy: -(((MAIN_ISLE.z + 340) / 680 * 960) - 480) * scale,
             });
           }}>
-          🏠 {tr ? 'Üs' : 'القاعدة'}
+          🏠 {tr ? 'Ana kamp' : 'القاعدة'}
         </button>
       </div>
       {selectedRegion !== null && (() => {
@@ -675,8 +675,8 @@ export function FullMap(props: FullMapProps): React.JSX.Element {
             <strong>{r.n}. {tr ? r.nameTr : r.nameAr}</strong>
             <span>
               {visitedSet.has(r.n)
-                ? (tr ? 'Keşfedildi' : 'مكتشفة')
-                : (tr ? 'Henüz keşfedilmedi' : 'غير مكتشفة بعد')}
+                ? (tr ? 'Keşfedildi' : 'تم اكتشافها')
+                : (tr ? 'Henüz keşfedilmedi' : 'لم تُكتشف بعد')}
               {prog ? ` · 📚 ${prog.mastered}/${prog.total}` : ''}
               {' · '}{Math.round(Math.hypot(
                 r.x - props.heroX, r.z - props.heroZ))}m
@@ -685,9 +685,9 @@ export function FullMap(props: FullMapProps): React.JSX.Element {
               data-testid="map-pin-travel" disabled={!travelable}
               onClick={() => props.onTravelRegion(r.n)}>
               {travelable
-                ? (tr ? 'Hızlı git' : 'سفر سريع')
+                ? (tr ? 'Hızlı seyahat et' : 'سافر بسرعة إلى هنا')
                 : (tr ? 'Kilitli: önce yürü ve keşfet'
-                  : 'مقفل: امش واكتشف أولا')}
+                  : 'مقفلة: اذهب إليها ماشيًا واكتشفها أولًا')}
             </button>
             <button type="button" className="world-tool"
               data-testid="map-pin-waypoint"
@@ -703,17 +703,17 @@ export function FullMap(props: FullMapProps): React.JSX.Element {
           {currentRing(props.ringsPassed ?? 0)
             ? '' : ''}
         </span>
-        <span>🏠 {tr ? 'Ana Ada (Main)' : 'الجزيرة الرئيسية'}</span>
+        <span>🏠 {tr ? 'Ana Ada' : 'الجزيرة الرئيسية'}</span>
         <span>1–15 {tr ? 'Ders Şehirleri' : 'مدن الدروس'}</span>
-        <span>⛩️ GATE</span>
+        <span>⛩️ {tr ? 'Kapı' : 'البوابة'}</span>
         <span>📍 {tr ? 'İşaret' : 'العلامة'}</span>
-        <span>❓ {tr ? 'Keşfedilmedi' : 'غير مكتشفة'}</span>
+        <span>❓ {tr ? 'Keşfedilmedi' : 'لم تُكتشف'}</span>
         <span>🏴‍☠️ {tr ? 'Olay yerleri' : 'أماكن الأحداث'}</span>
         <span>🔴 {tr ? 'Düşman' : 'عدو'}</span>
         <span data-testid="fullmap-surveyed">
-          🧭 {tr ? 'Keşfedilen' : 'المكتشفة'}: {props.visited.length}/15
+          🧭 {tr ? 'Keşfedilen bölgeler' : 'المناطق المكتشفة'}: {props.visited.length}/15
         </span>
-        <span>{tr ? 'Kesikli çizgi: yön' : 'الخط المتقطع: اتجاه فقط'}</span>
+        <span>{tr ? 'Kesikli çizgi yönünü gösterir' : 'الخط المتقطع يدل على اتجاهك'}</span>
       </div>
       <div className="world-fullmap-travel">
         {REGIONS.map((r) => {

@@ -259,9 +259,9 @@ export function EncounterOverlay({ type, rules, progress, lang, firstEver,
                     + `1/${1 + correctPrefix(plan, assembled)} = `
                     + asymptoteDistance(plan, assembled).toFixed(2)
                   : type.id === 'derivative-hound'
-                    ? `${tr ? 'tazı hızı' : 'سرعة الكلب'}: `
+                    ? `${tr ? 'Köpek hızı' : 'سرعة الكلب'}: `
                       + `${Math.max(1, 6 - correctPrefix(plan, assembled))}`
-                    : `${tr ? 'doğru karo' : 'قطع صحيحة'}: `
+                    : `${tr ? 'doğru parça' : 'القطع الصحيحة'}: `
                       + `${correctPrefix(plan, assembled)}/${plan.parts.length}`}
             </small>
           </div>
@@ -287,13 +287,13 @@ export function EncounterOverlay({ type, rules, progress, lang, firstEver,
             <strong>{tr ? 'Çözümlü örnek' : 'مثال محلول'}</strong>
             <ol>
               <li>{tr
-                ? 'Soruyu oku: neyin istendiğini bul.'
-                : 'اقرأ السؤال: حدد ما هو المطلوب.'}
+                ? 'Soruyu oku: ne istendiğini bul.'
+                : 'اقرأ السؤال: حدّد المطلوب.'}
                 <span dir="ltr"><Tex tex={worked?.promptTex ?? plan.promptTex} block /></span>
               </li>
               <li>{tr
                 ? `Kuralı uygula: ${rule.whyTr}`
-                : `طبق القاعدة: ${rule.whyAr}`}
+                : `طبّق القاعدة: ${rule.whyAr}`}
               </li>
               <li>{tr ? 'Cevabı yaz:' : 'اكتب الجواب:'}
                 <span dir="ltr">
@@ -315,7 +315,7 @@ export function EncounterOverlay({ type, rules, progress, lang, firstEver,
 
       {phase === 'quick-example' && (
         <div className="encounter-quick" data-testid="encounter-quick-example">
-          <p>{tr ? '⚡ Hızlı çözümlü örnek' : '⚡ مثال سريع محلول'}</p>
+          <p>{tr ? '⚡ Hızlı çözümlü örnek' : '⚡ مثال محلول سريع'}</p>
           <div dir="ltr">
             <Tex tex={`${plan.promptTex} = ${plan.fullAnswer}`} block />
           </div>
@@ -426,8 +426,8 @@ export function EncounterOverlay({ type, rules, progress, lang, firstEver,
                 <p data-testid="encounter-diagnosis"
                   data-category={
                     RULE_WHY_BY_ID[rule.id]!.misconception.category}>
-                  {tr ? 'Tuzağa düştün; onarım kartı aşağıda.'
-                    : 'وقعت في الفخ، وبطاقة الإصلاح في الأسفل.'}
+                  {tr ? 'Tuzağa düştün. Düzeltme kartı aşağıda.'
+                    : 'وقعت في الفخ. بطاقة التصحيح بالأسفل.'}
                 </p>
               )}
               <WhyCard card={RULE_WHY_BY_ID[rule.id]!}
@@ -447,7 +447,7 @@ export function EncounterOverlay({ type, rules, progress, lang, firstEver,
                 onClick={() => {
                   setRepairDone(true); finish(false, true);
                 }}>
-                {tr ? 'Şimdilik geç (geri çekil)' : 'تخط الآن وانسحب'}
+                {tr ? 'Şimdilik geç (geri çekil)' : 'تخطَّ الآن وانسحب'}
               </button>
             </div>
           )}

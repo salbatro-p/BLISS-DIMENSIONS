@@ -369,7 +369,7 @@ function SettingsPanel() {
 
       <div className="setting-row">
         <span>{lang === 'tr'
-          ? 'Mini harita: yön yukarı' : 'الخريطة المصغرة: الاتجاه إلى الأعلى'}</span>
+          ? 'Mini harita: gittiğin yön yukarıda' : 'الخريطة المصغرة: اتجاهك إلى الأعلى'}</span>
         <button
           type="button"
           className={`toggle ${settings.minimapHeadingUp ? 'toggle-on' : ''}`}

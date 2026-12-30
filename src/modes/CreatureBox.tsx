@@ -32,7 +32,7 @@ const JOBS: CreatureJob[] = [
 const STATE_TEXT: Record<string, { icon: string; tr: string; ar: string }> = {
   out: { icon: '🟢', tr: 'Dışarıda', ar: 'خارج' },
   capsule: { icon: '🔮', tr: 'Kapsülde', ar: 'في الكبسولة' },
-  work: { icon: '🧺', tr: 'Üste çalışıyor', ar: 'يعمل في القاعدة' },
+  work: { icon: '🧺', tr: 'Kampta çalışıyor', ar: 'يعمل في القاعدة' },
   sleep: { icon: '💤', tr: 'Uyuyor', ar: 'نائم' },
   fainted: { icon: '🩹', tr: 'Dinleniyor', ar: 'يستريح' },
   empty: { icon: '⬜', tr: 'Boş', ar: 'فارغ' },
@@ -80,7 +80,7 @@ export function CreatureBox(props: CreatureBoxProps): React.JSX.Element {
   return (
     <div className="creature-box" data-testid="creature-box">
       <div className="chip-row" role="tablist"
-        aria-label={tr ? 'İş süzgeci' : 'مرشح العمل'}>
+        aria-label={tr ? 'Görev filtresi' : 'تصفية حسب المهمة'}>
         <button type="button" role="tab" aria-selected={jobFilter === 'all'}
           className={`filter-chip${jobFilter === 'all' ? ' on' : ''}`}
           data-testid="box-filter-all"
@@ -123,7 +123,7 @@ export function CreatureBox(props: CreatureBoxProps): React.JSX.Element {
                 {c.captured
                   ? `${STATE_TEXT[state]?.icon} ${tr
                     ? STATE_TEXT[state]?.tr : STATE_TEXT[state]?.ar}`
-                  : (tr ? 'Yakalanmadı' : 'لم يمسك بعد')}
+                  : (tr ? 'Yakalanmadı' : 'لم يُمسك به بعد')}
                 {props.activeId === c.id ? ' ⭐' : ''}
                 {inTeam ? ' 🎒' : ''}
               </em>
@@ -134,7 +134,7 @@ export function CreatureBox(props: CreatureBoxProps): React.JSX.Element {
           <span key={`empty-${i}`} className="box-cell empty"
             aria-hidden="true">
             <span className="box-cell-icon">⬜</span>
-            <small>{tr ? 'Boş yuva' : 'مكان فارغ'}</small>
+            <small>{tr ? 'Boş yer' : 'مكان فارغ'}</small>
           </span>
         ))}
       </div>
