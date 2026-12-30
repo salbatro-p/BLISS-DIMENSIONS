@@ -735,6 +735,25 @@ test('v3.7 landscape: summon combat + collapsible tray + large map', async ({ pa
   // v3.6: entry cover fades once landscape is stable (no flash).
   await expect(page.getByTestId('world-entry-cover')).toHaveCount(0,
     { timeout: 5000 });
+  // v3.8: quest tab clear of the phone back-gesture edge (>=48px),
+  // and Escape/back closes ONE layer per press.
+  const tabBox = await page.getByTestId('notice-tab').boundingBox();
+  expect(tabBox).not.toBeNull();
+  expect(800 - (tabBox!.x + tabBox!.width)).toBeGreaterThanOrEqual(48);
+  await page.getByTestId('notice-tab').click();
+  await expect(page.getByTestId('notice-drawer'))
+    .toHaveClass(/open/);
+  await page.waitForTimeout(450);
+  const drawerBox2 = await page.getByTestId('notice-drawer').boundingBox();
+  expect(drawerBox2).not.toBeNull();
+  expect(800 - (drawerBox2!.x + drawerBox2!.width))
+    .toBeGreaterThanOrEqual(48);
+  await page.screenshot({
+    path: 'qa-screenshots/hud-v38-quest-inset-800x360.png' });
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('notice-drawer'))
+    .not.toHaveClass(/open/);
+  await expect(page.getByTestId('hud-party')).toBeVisible();
   // v3.6 owner suggestion: only the title shows at the bottom first.
   await expect(page.getByTestId('summon-tray-title')).toBeVisible();
   await expect(page.getByTestId('hud-party'))
