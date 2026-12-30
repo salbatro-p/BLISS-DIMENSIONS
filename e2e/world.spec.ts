@@ -725,6 +725,60 @@ test('v2.6 UI grammar: tab shell, bag, box, build, pause, HUD clusters', async (
   expect(errors).toEqual([]);
 });
 
+test('v3.8 landscape widths: no horizontal overflow', async ({ page }) => {
+  const errors: string[] = [];
+  await page.setViewportSize({ width: 640, height: 360 });
+  await openWorld(page, errors);
+  for (const width of [640, 768, 820]) {
+    await page.setViewportSize({ width, height: Math.round(width * 0.5625) });
+    await page.waitForTimeout(350);
+    const measure = async () => page.evaluate(() => {
+      const drawer = document.querySelector('[data-testid="notice-drawer"]');
+      const r = drawer?.getBoundingClientRect();
+      return {
+        scrollOverflow: document.documentElement.scrollWidth
+          - document.documentElement.clientWidth,
+        drawerLeft: r?.left ?? -1,
+        drawerRight: r?.right ?? 99999,
+        width: window.innerWidth,
+      };
+    });
+    // Closed drawer must not be parked off-screen.
+    let m = await measure();
+    expect(m.scrollOverflow).toBeLessThanOrEqual(1);
+    expect(m.drawerLeft).toBeGreaterThanOrEqual(0);
+    expect(m.drawerRight).toBeLessThanOrEqual(width);
+    // Open drawer fully inside, clear of the back-gesture edge.
+    await page.getByTestId('notice-tab').click();
+    await expect(page.getByTestId('notice-drawer')).toHaveClass(/open/);
+    await page.waitForTimeout(350);
+    m = await measure();
+    expect(m.drawerLeft).toBeGreaterThanOrEqual(0);
+    expect(width - m.drawerRight).toBeGreaterThanOrEqual(48);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('notice-drawer')).not.toHaveClass(/open/);
+    // Full map grid must not push past the viewport either.
+    await page.getByTestId('world-open-map').click();
+    await expect(page.getByTestId('world-fullmap')).toBeVisible();
+    const mapOverflow = await page.evaluate(() => {
+      const w = window.innerWidth;
+      let worst = 0;
+      document.querySelectorAll('[data-testid="world-fullmap"] *')
+        .forEach((el) => {
+          const r = el.getBoundingClientRect();
+          if (r.width && r.height) {
+            worst = Math.max(worst, r.right - w, -r.left);
+          }
+        });
+      return worst;
+    });
+    expect(mapOverflow).toBeLessThanOrEqual(1);
+    await page.getByTestId('world-fullmap-close').click();
+    await expect(page.getByTestId('world-fullmap')).toHaveCount(0);
+  }
+  expect(errors).toEqual([]);
+});
+
 test('v3.7 landscape: summon combat + collapsible tray + large map', async ({ page }) => {
   const errors: string[] = [];
   await page.setViewportSize({ width: 800, height: 360 });
