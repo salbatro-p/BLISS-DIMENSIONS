@@ -586,13 +586,13 @@ function questText(
       tr: `#keeper# ${famTr} kurallarını istiyor`,
       ar: `#keeper# يطلب قواعد ${famAr}`,
       dtr: `#omen# ${target} ${famTr} kuralını ezberden doğru üret. #place# buluşalım.`,
-      dar: `أنتج ${target} من قواعد ${famAr} صحيحة من الذاكرة #omen#. نلتقي #place#.`,
+      dar: `اكتب من ذاكرتك ${target} من قواعد ${famAr} صحيحة من الذاكرة #omen#. نلتقي #place#.`,
     },
     expedition: {
       tr: `${district?.nameTr ?? ''} seferi`,
-      ar: `حملة إلى ${district?.nameAr ?? ''}`,
-      dtr: `#omen# bu Ders Şehrinde ${target} kural üret; sis aralanacak.`,
-      dar: `أنتج ${target} قواعد في مدينة الدرس هذه #omen# وسينقشع الضباب.`,
+      ar: `مهمة إلى ${district?.nameAr ?? ''}`,
+      dtr: `#omen# bu Ders Şehrinde ${target} kuralları ezberden yaz; sis aralanacak.`,
+      dar: `اكتب من ذاكرتك ${target} قواعد في مدينة الدرس هذه #omen# وسينقشع الضباب.`,
     },
     'review-due': {
       tr: 'Gece öncesi nöbet',
@@ -604,13 +604,13 @@ function questText(
       tr: 'Benzerleri ayırt et',
       ar: 'ميز بين المتشابهات',
       dtr: `Karışan ikizlerden ${target} tanesini doğru ayırt ederek üret.`,
-      dar: `أنتج ${target} من التوائم المتشابهة مميزا بينها بدقة.`,
+      dar: `اكتب من ذاكرتك ${target} من التوائم المتشابهة مميزا بينها بدقة.`,
     },
     condition: {
       tr: 'Koşulu hatırla',
       ar: 'تذكر الشرط',
       dtr: `${target} kuralı koşuluyla birlikte doğru üret (+C, mutlak değer, tanım kümesi).`,
-      dar: `أنتج ${target} قواعد صحيحة مع شرطها: الثابت والقيمة المطلقة والمجال.`,
+      dar: `اكتب من ذاكرتك ${target} قواعد صحيحة مع شرطها: الثابت والقيمة المطلقة والمجال.`,
     },
   };
   const t = tpl[kind];
@@ -699,7 +699,7 @@ export const CHAPTERS: ChapterDef[] = [
     id: 'awakening', condition: { kind: 'start' },
     titleTr: 'Uyanış', titleAr: 'اليقظة',
     bodyTr: 'Sisli bir ovada uyandın. Kurallar bu dünyada canlı; onları ürettikçe dünya büyür.',
-    bodyAr: 'استيقظت في سهل ضبابي. القواعد حية في هذا العالم، وكلما أنتجتها كبر العالم.',
+    bodyAr: 'استيقظت في سهل ضبابي. القواعد حية في هذا العالم، وكلما كتبت من ذاكرتكها كبر العالم.',
     teaserTr: 'Siste bir şey kıpırdıyor…', teaserAr: 'شيء يتحرك في الضباب…',
   },
   {

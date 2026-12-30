@@ -540,7 +540,7 @@ export const EVOLUTIONS: Evolution[] = [
     id: 'product-storm', requires: ['product', 'exp', 'sin'],
     nameTr: 'Çarpım Fırtınası', nameAr: 'عاصفة حاصل الضرب',
     descTr: 'Her doğru büyü komboyu ikiye katlar.',
-    descAr: 'كل تعويذة صحيحة تضاعف المضاعف.',
+    descAr: 'كل قاعدة صحيحة تضاعف المضاعف.',
   },
   {
     id: 'integral-nova', requires: ['int-substitution', 'int-parts', 'int-reciprocal'],

@@ -211,7 +211,7 @@ export interface DraftOption {
 
 export const RELICS = [
   {
-    id: 'co-negative', nameTr: 'Ko-Negatif Tılsımı', nameAr: 'تعويذة المرافق السالب',
+    id: 'co-negative', nameTr: 'Ko-Negatif Tılsımı', nameAr: 'قاعدة المرافق السالب',
     descTr: 'Trigonometri büyülerinde işaret hatası kalkanı verir.',
     descAr: 'درع ضد خطأ الإشارة في تعويذات المثلثات.',
   },

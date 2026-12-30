@@ -125,8 +125,8 @@ export const SHOP_ITEMS: ShopItem[] = [
   {
     id: 'creature-collar', kind: 'gear', icon: '🔔', price: 50, levelGate: 1, gateGate: 0,
     nameTr: 'Yaratık Tasması', nameAr: 'طوق المخلوقات',
-    descTr: 'Yoldaşların üste %25 daha çok içgörü üretir.',
-    descAr: 'رفاقك ينتجون بصيرة أكثر بنسبة 25 بالمئة في القاعدة.',
+    descTr: 'Yoldaşların üste %25 daha çok ışık üretir.',
+    descAr: 'رفاقك ينتجون نقاط معرفة أكثر بنسبة 25 بالمئة في القاعدة.',
   },
   {
     id: 'creature-armor', kind: 'gear', icon: '🛡️', price: 110, levelGate: 3, gateGate: 1,

@@ -200,6 +200,6 @@ export function forgettingText(
       : field.level === 'fog' ? 'ضباب النسيان' : 'غشاوة النسيان',
     body: `${field.overdueCount} قاعدة تنتظر المراجعة`
       + (ruleName ? ` — أولا: ${ruleName}` : '')
-      + `. أنتجها فيتبدد الضباب وتعود قوتك.`,
+      + `. اكتبها من ذاكرتك فيتبدد الضباب وتعود قوتك.`,
   };
 }

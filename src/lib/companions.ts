@@ -25,9 +25,9 @@ export const COMPANION_ABILITIES: Record<CreatureJob, CompanionAbility> = {
     descTr: 'Önde koşar, gizli yerleri ve olayları gösterir.',
     descAr: 'يركض في الأمام ويدلك على الأماكن الخفية والأحداث.',
     skillTr: 'En yakın olayı işaretler',
-    skillAr: 'يعلم أقرب حدث',
+    skillAr: 'يضع علامة على أقرب حدث',
     benefitTr: 'Sana faydası: en yakın olayı işaretler; nereye gideceğini bilirsin, zaman kaybetmezsin.',
-    benefitAr: 'فائدته لك: يعلم أقرب حدث، فتعرف إلى أين تذهب ولا تضيع الوقت.',
+    benefitAr: 'فائدته لك: يضع علامة على أقرب حدث، فتعرف إلى أين تذهب ولا تضيع الوقت.',
   },
   guard: {
     job: 'guard', icon: '🛡️',
@@ -46,8 +46,8 @@ export const COMPANION_ABILITIES: Record<CreatureJob, CompanionAbility> = {
     descAr: 'يكرر الأجزاء اللامعة على الإيقاع.',
     skillTr: 'Sonraki olayda bir ekstra parlama turu',
     skillAr: 'جولة لمعان إضافية في الحدث التالي',
-    benefitTr: 'Sana faydası: karşılaşmada parçalar bir kez daha parlar; görmen kolaylaşır, cevabı yine sen üretirsin.',
-    benefitAr: 'فائدته لك: في المواجهة تلمع الأجزاء مرة إضافية، فيسهل أن تراها، وأنت تنتج الجواب بنفسك.',
+    benefitTr: 'Sana faydası: karşılaşmada parçalar bir kez daha parlar; görmen kolaylaşır, cevabı yine sen yazarsın.',
+    benefitAr: 'فائدته لك: في المواجهة تلمع الأجزاء مرة إضافية، فيسهل أن تراها، وأنت تكتب الجواب بنفسك.',
   },
   gather: {
     job: 'gather', icon: '🧺',
@@ -55,9 +55,9 @@ export const COMPANION_ABILITIES: Record<CreatureJob, CompanionAbility> = {
     descTr: 'Parıltıları ve balık noktalarını bulur.',
     descAr: 'يجد البريق ونقاط الصيد.',
     skillTr: 'En yakın parıltıyı işaretler',
-    skillAr: 'يعلم أقرب بريق',
+    skillAr: 'يضع علامة على أقرب بريق',
     benefitTr: 'Sana faydası: en yakın parıltıyı işaretler; gidip toplarsın ve ödülü alırsın.',
-    benefitAr: 'فائدته لك: يعلم أقرب بريق، فتذهب وتجمعه وتأخذ المكافأة.',
+    benefitAr: 'فائدته لك: يضع علامة على أقرب بريق، فتذهب وتجمعه وتأخذ المكافأة.',
   },
   craft: {
     job: 'craft', icon: '🔨',
@@ -235,7 +235,7 @@ export type BarkKind =
 /** TR/AR barks tied to real state. Short, child-simple, never the answer. */
 export const COMPANION_BARKS: Record<BarkKind, { tr: string; ar: string }> = {
   'demand-review': {
-    tr: 'Sis kalınlaşıyor… bir kural üretelim mi?',
+    tr: 'Sis kalınlaşıyor… bir kuralları ezberden yazelim mi?',
     ar: 'الضباب يزداد… هل ننتج قاعدة معا؟',
   },
   warn: {
@@ -267,7 +267,7 @@ export const COMPANION_BARKS: Record<BarkKind, { tr: string; ar: string }> = {
     ar: 'وجدت البريق، انظر هنا!',
   },
   morning: {
-    tr: 'Günaydın! Bugün hangi kuralı üreteceğiz?',
+    tr: 'Günaydın! Bugün hangi kuralı yazacağız?',
     ar: 'صباح الخير! أي قاعدة سننتج اليوم؟',
   },
   night: {
@@ -282,7 +282,7 @@ export function companionBark(
   const base = COMPANION_BARKS[kind][lang];
   if (kind === 'demand-review' && ruleName) {
     return lang === 'tr'
-      ? `Sis kalınlaşıyor… önce ${ruleName} kuralını üretelim mi?`
+      ? `Sis kalınlaşıyor… önce ${ruleName} kuralını yazalım mi?`
       : `الضباب يزداد… هل ننتج قاعدة ${ruleName} أولا؟`;
   }
   return base;
@@ -338,7 +338,7 @@ export function companionJournal(args: {
       bodyAr: `${args.overdueCount} قاعدة تنتظر المراجعة`
         + (args.weakestRuleNameAr
           ? ` — أولا ${args.weakestRuleNameAr}.` : '.')
-        + ' عندما تنتجها يتبدد الضباب ويستيقظ رفيقك.',
+        + ' عندما تكتبها من ذاكرتك يتبدد الضباب ويستيقظ رفيقك.',
       done: false,
     });
   } else {
@@ -357,10 +357,10 @@ export function companionJournal(args: {
     titleAr: 'قوة الرفيق',
     bodyTr: args.charge >= PARTNER_SKILL_COST
       ? 'Güç doldu! Yoldaş becerisini kullanabilirsin.'
-      : `Güç ${args.charge}/${PARTNER_SKILL_COST} — doğru üretim doldurur.`,
+      : `Güç ${args.charge}/${PARTNER_SKILL_COST} — her doğru cevap doldurur.`,
     bodyAr: args.charge >= PARTNER_SKILL_COST
       ? 'اكتملت القوة! يمكنك استعمال مهارة الرفيق.'
-      : `القوة ${args.charge}/${PARTNER_SKILL_COST} — الإنتاج الصحيح يملؤها.`,
+      : `القوة ${args.charge}/${PARTNER_SKILL_COST} — كتابة الجواب الصحيح تملؤها.`,
     done: args.charge >= PARTNER_SKILL_COST,
   });
   return entries;
@@ -398,8 +398,8 @@ export function partnerChargeText(
 ): string {
   const shown = Math.min(charge, PARTNER_SKILL_COST);
   return lang === 'tr'
-    ? `Yoldaş gücü ${shown}/${PARTNER_SKILL_COST}: doğru ürettikçe dolar. Dolunca pati düğmesine bas, yoldaşın sana yardım etsin.`
-    : `قوة الرفيق ${shown}/${PARTNER_SKILL_COST}: تمتلئ كلما أنتجت صحيحا. عند الامتلاء اضغط زر المخلب ليساعدك رفيقك.`;
+    ? `Yoldaş gücü ${shown}/${PARTNER_SKILL_COST}: doğru yazdıkça dolar. Dolunca pati düğmesine bas, yoldaşın sana yardım etsin.`
+    : `قوة الرفيق ${shown}/${PARTNER_SKILL_COST}: تمتلئ كلما كتبت الجواب الصحيح. عند الامتلاء اضغط زر المخلب ليساعدك رفيقك.`;
 }
 
 export type CompanionHelpKind =
@@ -418,8 +418,8 @@ export function companionHelpLabel(
       ? '🟢 Topladın! Yeşil Damla böyle yardım eder: parıltıları bulur, sen toplarsın.'
       : '🟢 جمعته! هكذا تساعد القطرة الخضراء: تجد البريق وأنت تجمعه.';
     case 'sing-flash': return tr
-      ? '🍄 Mantar Dost yardım etti: şarkı söyledi, parçalar bir kez daha parlayacak! Cevabı yine sen üreteceksin.'
-      : '🍄 ساعدك صديق الفطر: غنى، فستلمع الأجزاء مرة إضافية! وأنت تنتج الجواب بنفسك.';
+      ? '🍄 Mantar Dost yardım etti: şarkı söyledi, parçalar bir kez daha parlayacak! Cevabı yine sen yazacaksın.'
+      : '🍄 ساعدك صديق الفطر: غنى، فستلمع الأجزاء مرة إضافية! وأنت تكتب الجواب بنفسك.';
     case 'guard-shield': return tr
       ? '🛡️ Koruyucun yardım etti: sonraki pusu bahissiz, kaybetsen de bir şey gitmez.'
       : '🛡️ ساعدك حارسك: الكمين التالي بلا رهان، فإن خسرت لم يذهب شيء.';
@@ -541,7 +541,7 @@ export const WORK_STATION: Record<CreatureJob, {
 }> = {
   gather: { icon: '🧺', tr: 'Bahçe ve parıltı toplama',
     ar: 'الحديقة وجمع البريق',
-    outputTr: 'Her gün içgörü toplar', outputAr: 'يجمع البصيرة كل يوم' },
+    outputTr: 'Her gün ışık toplar', outputAr: 'يجمع نقاط المعرفة كل يوم' },
   craft: { icon: '🔨', tr: 'Demirci tezgahı', ar: 'طاولة الحداد',
     outputTr: 'İnşaatı hızlandırır', outputAr: 'يسرع البناء' },
   cook: { icon: '🍲', tr: 'Kamp ateşi mutfağı', ar: 'مطبخ نار المخيم',
@@ -568,6 +568,6 @@ export function canSummon(partner: PartnerState): boolean {
 }
 export function summonText(lang: 'tr' | 'ar', charge: number): string {
   return lang === 'tr'
-    ? 'Yoldaş kapsülde bekler, peşine yapışmaz. Çağırmak 1 güç ister; güç yalnız doğru üretimle (ezber testi) dolar. Gücün: ' + charge
-    : 'الرفيق ينتظر في الكبسولة ولا يلتصق بك. الاستدعاء يحتاج قوة واحدة؛ والقوة تمتلئ بالإنتاج الصحيح فقط (اختبار الحفظ). قوتك: ' + charge;
+    ? 'Yoldaş kapsülde bekler, peşine yapışmaz. Çağırmak 1 güç ister; güç yalnız ezberden doğru yazarak (ezber testi) dolar. Gücün: ' + charge
+    : 'الرفيق ينتظر في الكبسولة ولا يلتصق بك. الاستدعاء يحتاج قوة واحدة؛ والقوة تمتلئ بكتابة الجواب الصحيح فقط (اختبار الحفظ). قوتك: ' + charge;
 }

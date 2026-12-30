@@ -286,7 +286,7 @@ export const JOB_FINISHERS: Record<CreatureJob, JobFinisher> = {
     job: 'scout', nameTr: 'Zayıf Nokta İşareti', nameAr: 'علامة نقطة الضعف',
     damage: 18, counters: ['stalker', 'mirror', 'echo-mimic'],
     descTr: 'Kalkanı gösterir; sonraki üretim kalkanı iki kat kırar.',
-    descAr: 'يكشف الدرع، والإنتاج التالي يكسر الدرع ضعفا.',
+    descAr: 'يكشف الدرع، وكتابة الجواب من الذاكرة التالي يكسر الدرع ضعفا.',
   },
   sing: {
     job: 'sing', nameTr: 'Rezonans Şarkısı', nameAr: 'أغنية الرنين',
@@ -370,8 +370,8 @@ export function counterReport(
     gather: 'الجامع', craft: 'الصانع', cook: 'الطباخ',
   };
   return lang === 'tr'
-    ? `Kalkan: ${famTr[shield]}. Aynı aile güçlü vurur. ${jobTr[job]} durdurur. Kılıcın bitiremez; yoldaşını çağır, kuralı üret!`
-    : `الدرع: ${famAr[shield]}. العائلة نفسها تضرب بقوة. ${jobAr[job]} يوقفه. سيفك لا ينهيه، استدع رفيقك وأنتج القاعدة!`;
+    ? `Kalkan: ${famTr[shield]}. Aynı aile güçlü vurur. ${jobTr[job]} durdurur. Kılıcın bitiremez; yoldaşını çağır, kuralı ezberden yaz!`
+    : `الدرع: ${famAr[shield]}. العائلة نفسها تضرب بقوة. ${jobAr[job]} يوقفه. سيفك لا ينهيه، استدع رفيقك واكتب القاعدة من ذاكرتك!`;
 }
 
 /** Hits-to-kill table helper (QA gate, plan §6.3). */

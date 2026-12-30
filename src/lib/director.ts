@@ -45,7 +45,7 @@ export const MICRO_BEAT_TEXT: Record<MicroBeatKind, {
   sparkle: {
     icon: '✨',
     tr: 'Parıltı! Yoldaşın bir şey buldu, işaretin yanına git.',
-    ar: 'بريق! وجد رفيقك شيئا، اذهب إلى العلامة.',
+    ar: 'بريق! وجد رفيقك شيئًا، اذهب إلى العلامة.',
   },
   'lore-stone': {
     icon: '🪨',
@@ -54,8 +54,8 @@ export const MICRO_BEAT_TEXT: Record<MicroBeatKind, {
   },
   'companion-find': {
     icon: '🐾',
-    tr: 'Yoldaşın kokladı ve koştu: bir şey var!',
-    ar: 'شم رفيقك وركض: هناك شيء!',
+    tr: 'Yoldaşın bir koku aldı ve koştu: bir şey var!',
+    ar: 'شمّ رفيقك شيئًا وركض: هناك شيء!',
   },
   vista: {
     icon: '🌅',
@@ -74,8 +74,8 @@ export const MICRO_BEAT_TEXT: Record<MicroBeatKind, {
   },
   'fishing-spot': {
     icon: '🎣',
-    tr: 'Su kıpırdıyor: balık noktası!',
-    ar: 'الماء يتحرك: نقطة صيد!',
+    tr: 'Su kıpırdıyor: balık tutma yeri!',
+    ar: 'الماء يتحرك: مكان صيد!',
   },
 };
 
