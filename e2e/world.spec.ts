@@ -537,7 +537,8 @@ test('Arabic RTL: text mirrors, controls stay on physical sides', async ({ page 
   await openMenu(page);
   await page.getByTestId('lang-toggle').click();
   await expect(page.locator('.app-world')).toHaveAttribute('dir', 'rtl');
-  await expect(page.getByTestId('world-menu')).toContainText('عالم البقاء');
+  // v3.8 plain-language rename: عالم البقاء -> عالم النجاة.
+  await expect(page.getByTestId('world-menu')).toContainText('عالم النجاة');
   await page.screenshot({ path: 'qa-screenshots/world-menu-ar-360x800.png' });
   await page.getByTestId('world-menu-close').click();
   await expect(page.getByTestId('world-jump')).toBeVisible();
@@ -711,10 +712,16 @@ test('v2.6 UI grammar: tab shell, bag, box, build, pause, HUD clusters', async (
   await expect(page.getByTestId('world-options')).toBeVisible();
   await page.getByTestId('options-hud-always').click();
   await page.screenshot({ path: 'qa-screenshots/v26-pause-tr-360x800.png' });
-  // Esc closes the topmost layer (the sheet), game resumes.
+  // v3.8 one-layer-per-press: first Esc leaves the options panel
+  // back to the menu (HUD still hidden under it), second Esc
+  // closes the menu and the game/HUD resume.
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('world-panel')).toHaveCount(0);
+  await expect(page.getByTestId('world-menu')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('world-menu')).toHaveCount(0);
   await expect(page.getByTestId('hud-party')).toBeVisible();
+  await expect(page.getByTestId('summon-tray-title')).toBeVisible();
   // Full map: pin filters + jump buttons.
   await page.getByTestId('world-open-map').click();
   await expect(page.getByTestId('map-filters')).toBeVisible();
