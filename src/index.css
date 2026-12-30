@@ -2936,3 +2936,22 @@ button.summon-tray-title{cursor:pointer;font-family:inherit;min-height:30px}
   .encounter-teach{max-height:46vh}
   .encounter-head{padding-bottom:2px}
 }
+
+/* ===== v3.8 owner corrections =====
+   Quest tab was glued to the right edge, exactly where the phone
+   back gesture/button lives: tapping «المهمة» exited the app.
+   The tab and drawer now sit 58px inside the gesture edge, fully
+   rounded, clear of system navigation on both landscape sides. */
+.notice-tab{
+  right:calc(58px + env(safe-area-inset-right,0px));
+  border:1.5px solid var(--gold);border-radius:14px;
+  clip-path:none;min-width:42px;padding:10px 4px}
+.notice-drawer{
+  right:calc(58px + env(safe-area-inset-right,0px));
+  border:1.5px solid var(--hud-border);border-radius:18px;clip-path:none}
+.notice-tab.open{
+  right:calc(66px + env(safe-area-inset-right,0px) + min(78vw,318px))}
+@media (orientation:landscape) and (min-width:640px){
+  .notice-tab.open{
+    right:calc(66px + env(safe-area-inset-right,0px) + min(38vw,340px))}
+}

@@ -18,7 +18,10 @@ import { ChainReaction } from './modes/ChainReaction';
 import { Lessons } from './modes/Lessons';
 import { Title } from './modes/Title';
 import { setSoundSettings } from './lib/sound';
-import { lockGameplayLandscape, lockMenuPortrait } from './lib/orientation';
+import {
+  hideTransitionCover, lockGameplayLandscape, lockMenuPortrait,
+} from './lib/orientation';
+import { consumeBack } from './lib/backStack';
 
 // Three.js world is code-split: it loads only when the mode opens.
 const World3D = lazy(() =>
@@ -39,21 +42,33 @@ function WorldEntryCover() {
     let raf1 = 0; let raf2 = 0; let done = false;
     const finish = () => {
       if (done) return; done = true;
+      void hideTransitionCover();
       setFading(true);
       window.setTimeout(() => setGone(true), 380);
     };
+    // Landscape must hold the SAME width across several frames:
+    // a single wide frame mid-rotation is exactly the split-screen
+    // flash the owner photographed.
+    let stableWidth = 0; let stableFrames = 0;
     const check = () => {
-      if (window.innerWidth > window.innerHeight) {
+      if (window.innerWidth <= window.innerHeight) {
+        stableWidth = 0; stableFrames = 0; return;
+      }
+      if (window.innerWidth === stableWidth) stableFrames += 1;
+      else { stableWidth = window.innerWidth; stableFrames = 1; }
+      if (stableFrames >= 4) {
         raf1 = requestAnimationFrame(() => {
           raf2 = requestAnimationFrame(finish);
         });
       }
     };
     check();
+    const poll = window.setInterval(check, 90);
     window.addEventListener('resize', check);
-    const fallback = window.setTimeout(finish, 900);
+    const fallback = window.setTimeout(finish, 2600);
     return () => {
       window.removeEventListener('resize', check);
+      window.clearInterval(poll);
       window.clearTimeout(fallback);
       cancelAnimationFrame(raf1); cancelAnimationFrame(raf2);
     };
@@ -203,10 +218,12 @@ export default function App() {
     setSoundSettings(settings.soundOn, settings.volume);
   }, [settings.soundOn, settings.volume]);
 
-  // Hardware back: title is the root (exit there); world/home return
-  // to title; training modes return home. Never exit mid-game.
+  // Hardware back (v3.8): an open world layer (map, panel, menu,
+  // quest drawer, summon tray...) closes FIRST, one per press.
+  // Only with nothing open does back navigate; title is the root.
   useEffect(() => {
     const sub = CapacitorApp.addListener('backButton', () => {
+      if (consumeBack()) return;
       const current = useGame.getState().screen;
       if (current === 'title') void CapacitorApp.exitApp();
       else if (current === 'world' || current === 'home') go('title');
