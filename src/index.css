@@ -2972,8 +2972,19 @@ button.summon-tray-title{cursor:pointer;font-family:inherit;min-height:30px}
   .world-fullmap-legend{flex-wrap:nowrap;overflow-x:hidden}
   .world-fullmap-legend span{min-width:0;overflow-wrap:anywhere}
 }
+/* Portrait: the 58px gesture inset must shrink the drawer, not
+   push it over the centre/hero (360px wide: x was 21px). Width
+   leaves the 58px inset plus a 64px clear strip on the left, so
+   the open drawer stays a side drawer (x >= 64px). */
+@media (orientation:portrait){
+  .notice-drawer{
+    width:min(78vw,318px,calc(100vw - 122px
+      - env(safe-area-inset-right,0px)))}
+}
 .notice-tab.open{
-  right:calc(66px + env(safe-area-inset-right,0px) + min(78vw,318px))}
+  right:calc(66px + env(safe-area-inset-right,0px)
+    + min(78vw,318px,calc(100vw - 122px
+      - env(safe-area-inset-right,0px))))}
 @media (orientation:landscape) and (min-width:640px){
   .notice-tab.open{
     right:calc(66px + env(safe-area-inset-right,0px) + min(38vw,340px))}
