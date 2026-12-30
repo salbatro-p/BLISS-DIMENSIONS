@@ -311,4 +311,8 @@ and üret/üretim -> اكتب من ذاكرتك / ezberden yaz, الرموز -> 
 (فتحتَ الصندوق, جارٍ تحميل, اشترِ, جهّز, طوّر, امشِ, غطِّ),
 Moroccan maths wording (مجموعة التعريف, النقطة), Western digits
 standardized, GATE label localized, map guidance clarified.
+CI alignment fixes: Arabic E2E expects the plain-language title
+عالم النجاة; portrait quest drawer shrinks for the 58px gesture
+inset instead of covering the centre (x >= 64px at 360px wide);
+v2.6 E2E asserts one-layer-per-press (panel -> menu -> HUD).
 Not device-verified: Galaxy M12 decides gesture, rotation, touch.
