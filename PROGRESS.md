@@ -287,3 +287,28 @@ example from a different instance) and stays there with no timer
 until the player presses Skip; only then a quick answered example
 of the current question flashes (1.6s), then part flashes, then
 production. E2E asserts teach-first/no-auto-advance/Skip/quick.
+
+## v3.8.0 — quest tab, back layers, rotation cover, plain language (2026-12-30)
+Owner screenshots: quest tab glued to the right edge where the phone
+back gesture lives (tapping it exited the app), and the Play
+transition still split half light-blue / half dark with the logo
+bottom-left. Quest tab + drawer now sit 58px inside the gesture
+edge, fully rounded. Android back (and Escape) closes ONE layer per
+press — dev stages, map, panel, menu, quest drawer, summon tray,
+placing — and is swallowed during encounter/exam; only with nothing
+open does back navigate. Rotation cover is now a NATIVE Android
+overlay added to the decor view before rotating (MATCH_PARENT,
+emblem centred in both orientations, safety auto-hide); JS hides it
+only after the landscape width is stable across frames. The old
+in-WebView cover painted only the portrait-width half — that was
+the split screen.
+Language audit (owner: guidance language difficult, sometimes
+incomprehensible/wrong): tutorial rewritten step-by-step in plain
+Arabic + Turkish; invented terms replaced everywhere — أنتج/الإنتاج
+and üret/üretim -> اكتب من ذاكرتك / ezberden yaz, الرموز -> العملات,
+البصيرة -> نقاط المعرفة, التعويذة -> القاعدة, الحملة -> المهمة,
+تبويب -> قسم, يعلم -> يضع علامة على; grammar/diacritic fixes
+(فتحتَ الصندوق, جارٍ تحميل, اشترِ, جهّز, طوّر, امشِ, غطِّ),
+Moroccan maths wording (مجموعة التعريف, النقطة), Western digits
+standardized, GATE label localized, map guidance clarified.
+Not device-verified: Galaxy M12 decides gesture, rotation, touch.
