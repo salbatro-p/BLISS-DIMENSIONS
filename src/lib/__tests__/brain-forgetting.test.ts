@@ -293,7 +293,7 @@ describe('companion benefit clarity (v2.5 follow-up)', () => {
   });
   it('charge text says how it fills and what tapping does', () => {
     expect(partnerChargeText('tr', 1)).toContain('1/3');
-    expect(partnerChargeText('tr', 1)).toContain('doğru ürettikçe dolar');
+    expect(partnerChargeText('tr', 1)).toContain('doğru yazdıkça dolar');
     expect(partnerChargeText('tr', 9)).toContain('3/3');
     expect(partnerChargeText('ar', 2)).toContain('2/3');
     expect(partnerChargeText('ar', 2)).toContain('اضغط زر المخلب');
@@ -306,7 +306,7 @@ describe('companion benefit clarity (v2.5 follow-up)', () => {
     expect(companionHelpLabel('sing-flash', 'tr'))
       .toContain('bir kez daha parlayacak');
     expect(companionHelpLabel('sing-flash', 'tr'))
-      .toContain('sen üreteceksin');
+      .toContain('sen yazacaksın');
     expect(companionHelpLabel('sing-flash', 'ar'))
       .toContain('صديق الفطر');
   });
@@ -325,7 +325,7 @@ describe('companion benefit clarity (v2.5 follow-up)', () => {
       .toBeLessThan(order.indexOf('bond'));
     expect(TUTORIAL_TEXT['blob-help'].actionTr).toContain('Çağır');
     expect(TUTORIAL_TEXT['mushroom-help'].guideTr)
-      .toContain('bir kez daha parlayacak');
+      .toContain('bir kez daha gösterecek');
     expect(TUTORIAL_TEXT.companion.guideAr).toContain('الكبسولات');
   });
 });
